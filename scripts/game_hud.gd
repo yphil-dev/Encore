@@ -373,7 +373,7 @@ func _build_hud() -> void:
 	b_box.add_child(_briefing_title_lbl)
 
 	var b_hints := Label.new()
-	b_hints.text = "SHATTER %d PILLARS BEFORE CRITICAL OVERLOAD\n\n[R2 / R1 / SPACE] THRUST   |   [L2 / L1] BRAKE\n[X / CTRL] LASERS   |   [SQUARE / B] MISSILES   |   [TRIANGLE] LOCK" % int(lvl_data.get("goal", 6))
+	b_hints.text = "SHATTER %d PILLARS TO CLEAR THE SECTOR\n\n[R2 / R1 / SPACE] THRUST   |   [L2 / L1] BRAKE\n[X / CTRL] LASERS   |   [SQUARE / B] MISSILES   |   [TRIANGLE] LOCK" % int(lvl_data.get("goal", 6))
 	b_hints.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b_hints.add_theme_font_override("font", font_small)
 	b_hints.add_theme_font_size_override("font_size", 17)
@@ -566,27 +566,26 @@ func update_hull(current_hull: int, max_hull_val: int) -> void:
 
 func update_lattice_density(active_count: int, max_count: int, destroyed_count: int, goal_count: int) -> void:
 	_ensure_built()
-	var pct := int(roundf((float(active_count) / float(maxi(max_count, 1))) * 100.0))
-	if is_instance_valid(_lattice_label):
-		_lattice_label.text = "SECTOR 0%d  |  PILLARS: %d / %d  |  ARENA: %d / %d (%d%%)" % [
-			GameData.current_level, destroyed_count, goal_count, active_count, max_count, pct
-		]
-		_lattice_label.add_theme_color_override("font_color", Color(1.0, 0.22, 0.22) if pct >= 80 else Color(0.2, 0.95, 1.0))
+	var pct := clampi(int(roundf((float(active_count) / float(maxi(max_count, 1))) * 100.0)), 0, 100)
+	if not is_instance_valid(_lattice_label):
+		return
 
-	if is_instance_valid(_danger_label):
-		if pct >= 80 and not get_tree().paused:
-			var prev_sin := sin(_warn_pulse)
-			_warn_pulse += get_process_delta_time() * 9.0
-			var cur_sin := sin(_warn_pulse)
-			_danger_label.visible = true
-			_danger_label.text = "WARNING: LATTICE AT %d%% CAPACITY (%d / %d)" % [pct, active_count, max_count]
-			_danger_label.modulate.a = 0.45 + 0.55 * (0.5 + 0.5 * cur_sin)
-			if prev_sin < 0.0 and cur_sin >= 0.0:
-				SFX.play("pillar_warn", -6.0, 0.0)
-		else:
-			_danger_label.visible = false
-			_warn_pulse = 0.0
+	_lattice_label.text = "SECTOR 0%d  |  PILLARS: %d / %d  |  ROOM: %d%%" % [
+		GameData.current_level, destroyed_count, goal_count, pct
+	]
 
+	if pct >= 85:
+		# Smooth critical red pulse (no extra label or timer needed)
+		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.012)
+		var warn_col := Color(1.0, 0.15, 0.25).lerp(Color(1.0, 0.85, 0.85), pulse * 0.45)
+		_lattice_label.add_theme_color_override("font_color", warn_col)
+		_lattice_label.scale = Vector2.ONE * (1.0 + pulse * 0.05)
+	elif pct >= 70:
+		_lattice_label.add_theme_color_override("font_color", Color(1.0, 0.55, 0.12))
+		_lattice_label.scale = Vector2.ONE
+	else:
+		_lattice_label.add_theme_color_override("font_color", Color(0.2, 0.95, 1.0))
+		_lattice_label.scale = Vector2.ONE
 
 
 func show_level_clear(completed_level: int, next_level_name: String) -> void:
@@ -794,13 +793,16 @@ func update_invert_y(inverted: bool) -> void:
 			Color(0.2, 0.95, 1.0) if inverted else Color(1.0, 0.85, 0.2)
 		)
 
+
 func show_structural_collapse() -> void:
 	_ensure_built()
 	show_game_over()
 	if is_instance_valid(_game_over_panel):
 		var title := _game_over_panel.find_child("Title", true, false) as Label
 		if is_instance_valid(title):
-			title.text = "STRUCTURAL COLLAPSE\nLATTICE OVERLOAD"
+			title.text = "STRUCTURAL COLLAPSE\nROOM CAPACITY OVERLOAD"
+			title.add_theme_color_override("font_color", Color(1.0, 0.55, 0.12))
+
 
 func flash_whiteout(duration: float = 1.3) -> void:
 	_ensure_built()

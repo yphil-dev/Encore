@@ -65,6 +65,10 @@ func _process(delta: float) -> void:
 		_player = get_parent().get_node_or_null("PlayerShip")
 
 	var lvl: Dictionary = GameData.get_level_data()
+
+	if _lattice_collapsed or _level_completing:
+		return
+
 	var level_rhythm: float = maxf(lvl.get("branch_interval", 7.5), 1.0)
 
 	# 1. If the player cleared all pillars, seed a fresh vertical root pillar
@@ -89,19 +93,13 @@ func _process(delta: float) -> void:
 			_try_spawn_vertical_pillar()
 
 	var room_cap := _get_room_capacity()
+	var active_count := _occupied.size()
 	var hud := get_tree().current_scene.get_node_or_null("GameHUD")
 	if is_instance_valid(hud) and hud.has_method("update_lattice_density"):
 		var goal: int = lvl.get("goal", 6)
-		hud.update_lattice_density(_occupied.size(), room_cap, _pillars_destroyed, goal)
+		hud.update_lattice_density(active_count, room_cap, _pillars_destroyed, goal)
 
-	var active_count := _occupied.size()
-	var crit_limit: int = lvl.get("critical_limit", 24)
-	var overload_hud := get_tree().current_scene.get_node_or_null("GameHUD")
-	if is_instance_valid(overload_hud) and overload_hud.has_method("update_lattice_density"):
-		var goal: int = lvl.get("goal", 6)
-		overload_hud.update_lattice_density(active_count, crit_limit, _pillars_destroyed, goal)
-
-	if active_count >= crit_limit and not _lattice_collapsed and not _level_completing:
+	if active_count >= room_cap and not _lattice_collapsed and not _level_completing:
 		_trigger_structural_collapse()
 
 func _try_spawn_vertical_pillar() -> void:
@@ -182,11 +180,12 @@ func _spawn_lattice_beam(key: String, start_pos: Vector3, beam_axis: Vector3, be
 		_spawn_orthogonal_branch
 	)
 
+
 func _get_room_capacity() -> int:
-	var xz_cells := int(grid_size / cell_size)
-	var y_cells := int(wall_height / cell_size)
-	# Vertical columns (xz * xz) + Horizontal X-beams (xz * y) + Horizontal Z-beams (xz * y)
-	return (xz_cells * xz_cells) + (xz_cells * y_cells * 2)
+	var lvl := GameData.get_level_data()
+	var goal := int(lvl.get("goal", 6))
+	# Scales from ~60 beams (Sector 1) to ~120 beams (Sector 6) so overload is a real threat
+	return clampi(24 + (goal * 6), 45, 130)
 
 
 func _build_base_grid() -> void:
@@ -372,7 +371,6 @@ func on_pillar_destroyed() -> void:
 
 func _trigger_structural_collapse() -> void:
 	_lattice_collapsed = true
-	SFX.voice_muted = true
 	SFX.stop_all_sfx()
 
 	# Tint arena grid lines & walls warning red
