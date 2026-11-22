@@ -1,11 +1,65 @@
 class_name Bonus
 extends Node3D
 
-var bonus_type: String = "life" # "life", "missiles", "homing_missiles"
+const BONUS_CATALOG := {
+	"life": {
+		"name": "EXTRA LIFE",
+		"scene": preload("res://models/life.glb"),
+		"radar_color": Color(0.18, 1.0, 0.42, 1.0), # Bright Green
+		"use_embedded_mats": true,
+		"surface_mats": [
+			preload("res://materials/life/Face.tres"),
+			preload("res://materials/life/Side.tres"),
+		],
+		"audio": "life",
+	},
+	"repair": {
+		"name": "HULL REPAIR",
+		"scene": preload("res://models/repair.glb"),
+		"radar_color": Color(1.0, 0.82, 0.15, 1.0), # Amber / Gold Wrench
+		"use_embedded_mats": true,
+		"audio": "repair",
+	},
+	"missiles": {
+		"name": "MISSILES",
+		"scene": preload("res://models/missile.glb"),
+		"radar_color": Color(0.2, 0.72, 1.0, 1.0), # Electric Blue
+		"use_embedded_mats": true,
+		"surface_mats": [
+			preload("res://materials/missile/Body_straight.tres"),
+			null,
+			null,
+			null,
+		],
+		"audio": "missiles",
+	},
+	"homing_missiles": {
+		"name": "HOMING MISSILES",
+		"scene": preload("res://models/missile.glb"),
+		"radar_color": Color(1.0, 0.48, 0.10, 1.0), # Vivid Orange
+		"use_embedded_mats": true,
+		"surface_mats": [
+			preload("res://materials/missile/Body_homing.tres"),
+			null,
+			null,
+			null,
+		],
+		"audio": "homing_missiles",
+	},
+	"shield": {
+		"name": "AEGIS SHIELD",
+		"scene": preload("res://models/shield.glb"),
+		"radar_color": Color(0.25, 1.0, 0.78, 1.0), # Ice Mint
+		"use_embedded_mats": true,
+		"audio": "shield",
+	},
+}
+
+
+var bonus_type: String = "life"
 var heal_amount: int = 4
 var collect_radius: float = 12.0
 var hit_radius: float = 14.0
-
 var lifetime: float = 10.0
 
 var _model_holder: Node3D
@@ -21,36 +75,29 @@ func _ready() -> void:
 	_base_y = global_position.y
 	_player = get_tree().current_scene.get_node_or_null("PlayerShip")
 
-	var model_path := "res://models/missile.glb"
-	match bonus_type:
-		"life":
-			model_path = "res://models/life.glb"
-		"shield":
-			model_path = "res://models/shield.glb"
-	var icon_color := get_icon_color()
-	var bubble_color := get_radar_color()
+	var entry: Dictionary = BONUS_CATALOG.get(bonus_type, BONUS_CATALOG["life"])
+	var bubble_color: Color = entry.get("radar_color", Color(0.25, 1.0, 0.78, 1.0))
 
-	var shield_mat := StandardMaterial3D.new()
-	shield_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	shield_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	shield_mat.albedo_color = icon_color
-
-	# 1. Load, tint & spin 3D icon inside the bubble
+	# 1. Instantiate & apply materials from BONUS_CATALOG
 	_model_holder = Node3D.new()
 	add_child(_model_holder)
-	if ResourceLoader.exists(model_path):
-		var scene: PackedScene = load(model_path)
-		if scene != null:
-			var inst := scene.instantiate()
-			inst.scale = Vector3.ONE * 3.5
-			if bonus_type != "shield":
-				var mat := StandardMaterial3D.new()
-				mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-				mat.albedo_color = icon_color
-				_apply_material_recursive(inst, mat)
-			_model_holder.add_child(inst)
+	var scene: PackedScene = entry.get("scene")
+	if scene != null:
+		var inst := scene.instantiate()
+		inst.scale = Vector3.ONE * 3.5
 
-	# 2. Translucent energy bubble
+		if entry.has("surface_mats"):
+			var mats: Array = entry["surface_mats"]
+			_apply_surface_materials(inst, mats)
+		if not bool(entry.get("use_embedded_mats", false)):
+			var mat := StandardMaterial3D.new()
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.albedo_color = entry.get("icon_color", bubble_color)
+			_apply_material_recursive(inst, mat)
+
+		_model_holder.add_child(inst)
+
+	# 2. Translucent energy bubble tinted to radar_color
 	_bubble_mesh = MeshInstance3D.new()
 	var sph := SphereMesh.new()
 	sph.radius = 5.4
@@ -87,27 +134,24 @@ func _apply_material_recursive(node: Node, mat: Material) -> void:
 	for child in node.get_children():
 		_apply_material_recursive(child, mat)
 
-func get_icon_color() -> Color:
-	match bonus_type:
-		"life":
-			return Color(1.0, 0.14, 0.22, 1.0) # Rescue Red
-		"missiles":
-			return Color(0.15, 0.58, 1.0, 1.0) # Cobalt / Electric Blue
-		"homing_missiles":
-			return Color(1.0, 0.12, 0.18, 1.0) # Crimson / Homing Red
-		_:
-			return Color(0.25, 1.0, 0.78, 1.0)
+func _apply_surface_materials(node: Node, mats: Array) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		mi.material_override = null
+		var count := mini(mi.get_surface_override_material_count(), mats.size())
+		for s in range(count):
+			if mats[s] is Material:
+				mi.set_surface_override_material(s, mats[s])
+	for child in node.get_children():
+		_apply_surface_materials(child, mats)
 
 func get_radar_color() -> Color:
-	match bonus_type:
-		"life":
-			return Color(1.0, 0.18, 0.28, 1.0) # Rescue Red
-		"missiles":
-			return Color(0.2, 0.72, 1.0, 1.0)  # Electric Blue
-		"homing_missiles":
-			return Color(1.0, 0.22, 0.15, 1.0) # Hot Red-Orange
-		_:
-			return Color(0.25, 1.0, 0.78, 1.0)
+	var entry: Dictionary = BONUS_CATALOG.get(bonus_type, BONUS_CATALOG["life"])
+	return entry.get("radar_color", Color(0.25, 1.0, 0.78, 1.0))
+
+func get_bonus_name() -> String:
+	var entry: Dictionary = BONUS_CATALOG.get(bonus_type, BONUS_CATALOG["life"])
+	return str(entry.get("name", "BONUS"))
 
 func _process(delta: float) -> void:
 	if _collected:
@@ -137,11 +181,9 @@ func _process(delta: float) -> void:
 		if global_position.distance_to(_player.global_position) <= collect_radius:
 			_pop_and_collect()
 
-
 func collect() -> void:
 	if not _collected:
 		_pop_and_collect()
-
 
 func _pop_and_collect() -> void:
 	_collected = true
@@ -155,6 +197,9 @@ func _pop_and_collect() -> void:
 				break
 		match bonus_type:
 			"life":
+				if _player.has_method("add_life"):
+					_player.add_life(1)
+			"repair":
 				if _player.has_method("heal_hull"):
 					_player.heal_hull(heal_amount)
 			"missiles":

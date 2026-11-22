@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 var _lives_label: Label
+var _hull_label: Label
 var _score_label: Label
 
 var _missile_pips: Array[ColorRect] = []
@@ -106,6 +107,18 @@ func _build_hud() -> void:
 	_score_label.add_theme_font_override("font", font_big)
 	_score_label.add_theme_color_override("font_color", Color(1.0, 0.3, 0.7))
 	top_left.add_child(_score_label)
+
+	_lives_label = Label.new()
+	_lives_label.text = "LIVES: ▲ ▲ ▲"
+	_lives_label.add_theme_font_override("font", font_big)
+	_lives_label.add_theme_color_override("font_color", Color(0.25, 1.0, 0.78))
+	top_left.add_child(_lives_label)
+
+	_hull_label = Label.new()
+	_hull_label.text = "HULL: ■ ■ ■ ■ ■ ■ ■ ■"
+	_hull_label.add_theme_font_override("font", font_big)
+	_hull_label.add_theme_color_override("font_color", Color(0.2, 0.95, 1.0))
+	top_left.add_child(_hull_label)
 
 	# BOTTOM-LEFT: Laser Heat / Cooldown Gauge + Missiles Magazine
 	var bot_left := VBoxContainer.new()
@@ -515,11 +528,25 @@ func update_lives(lives: int) -> void:
 	var icons := ""
 	for i in range(maxi(lives, 0)):
 		icons += "▲ "
-	_lives_label.text = "HULL INTEGRITY: " + (icons if lives > 0 else "CRITICAL")
-	if lives <= 1:
-		_lives_label.add_theme_color_override("font_color", Color(1.0, 0.2, 0.3))
+	_lives_label.text = "LIVES: " + (icons if lives > 0 else "0")
+	_lives_label.add_theme_color_override("font_color", Color(1.0, 0.2, 0.3) if lives <= 1 else Color(0.25, 1.0, 0.78))
+
+
+func update_hull(current_hull: int, max_hull_val: int) -> void:
+	_ensure_built()
+	if not is_instance_valid(_hull_label):
+		return
+	var bars := ""
+	for i in range(maxi(max_hull_val, 0)):
+		bars += "■ " if i < current_hull else "□ "
+	_hull_label.text = "HULL: " + bars
+	var ratio := float(current_hull) / float(maxi(max_hull_val, 1))
+	if ratio <= 0.25:
+		_hull_label.add_theme_color_override("font_color", Color(1.0, 0.2, 0.3))
+	elif ratio <= 0.5:
+		_hull_label.add_theme_color_override("font_color", Color(1.0, 0.72, 0.12))
 	else:
-		_lives_label.add_theme_color_override("font_color", Color(0.2, 0.95, 1.0))
+		_hull_label.add_theme_color_override("font_color", Color(0.2, 0.95, 1.0))
 
 
 func update_lattice_density(active_count: int, max_count: int, destroyed_count: int, goal_count: int) -> void:

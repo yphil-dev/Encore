@@ -32,31 +32,7 @@ func _process(delta: float) -> void:
 		return
 	_bonus_timer -= delta
 	if _bonus_timer <= 0.0:
-		var types := ["life", "missiles", "homing_missiles", "shield"]
-		var chosen_type: String = types[randi() % types.size()]
-
-		_active_bonus = Bonus.new()
-		_active_bonus.bonus_type = chosen_type
-		_active_bonus.lifetime = _bonus_duration
-
-		var player := get_tree().current_scene.get_node_or_null("PlayerShip") as Node3D
-		if is_instance_valid(player):
-			var fwd := -player.global_transform.basis.z.normalized()
-			var right := player.global_transform.basis.x.normalized()
-			var spawn_pos := player.global_position + fwd * randf_range(95.0, 150.0) + right * randf_range(-55.0, 55.0)
-			spawn_pos.x = clampf(spawn_pos.x, -230.0, 230.0)
-			spawn_pos.y = clampf(spawn_pos.y, 35.0, 145.0)
-			spawn_pos.z = clampf(spawn_pos.z, -230.0, 230.0)
-			_active_bonus.position = spawn_pos
-		else:
-			_active_bonus.position = Vector3(randf_range(-160.0, 160.0), 75.0, randf_range(-160.0, 160.0))
-
-		get_tree().current_scene.add_child(_active_bonus)
-		SFX.play(chosen_type, 2.0, 0.0)
-		_bonus_timer = _bonus_interval
-
-	if _bonus_timer <= 0.0:
-		var types := ["life", "missiles", "homing_missiles", "shield"]
+		var types := ["life", "repair", "missiles", "homing_missiles", "shield"]
 		var chosen_type: String = types[randi() % types.size()]
 
 		var player := get_tree().current_scene.get_node_or_null("PlayerShip") as Node3D
@@ -86,10 +62,14 @@ func spawn_bonus(chosen_type: String, spawn_pos: Vector3) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	var player := get_tree().current_scene.get_node_or_null("PlayerShip") as Node3D
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_S and is_instance_valid(player):
-			var forward := -player.global_transform.basis.z.normalized()
-			var spawn_pos := player.global_position + forward * 45.0
+	if event is InputEventKey and event.pressed and not event.echo and is_instance_valid(player):
+		var forward := -player.global_transform.basis.z.normalized()
+		var spawn_pos := player.global_position + forward * 45.0
+		if event.keycode == KEY_1:
+			spawn_bonus("life", spawn_pos)
+		elif event.keycode == KEY_2:
+			spawn_bonus("repair", spawn_pos)
+		elif event.keycode == KEY_3:
 			spawn_bonus("shield", spawn_pos)
 
 

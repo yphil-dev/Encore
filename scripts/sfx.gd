@@ -15,7 +15,7 @@ var _level_music: Dictionary = {}
 var _active_music_level: int = -1
 
 const SAMPLE_RATE := 16000
-const RADIO_SOUNDS := ["luck", "life", "missiles", "homing_missiles", "shield"]
+const RADIO_SOUNDS := ["luck", "life", "repair", "missiles", "homing_missiles", "shield"]
 
 var _sounds: Dictionary = {}
 var _players: Array[AudioStreamPlayer] = []
@@ -74,6 +74,9 @@ func _ready() -> void:
 
 	if ResourceLoader.exists("res://audio/shield.wav"):
 		_sounds["shield"] = load("res://audio/shield.wav")
+
+	if ResourceLoader.exists("res://audio/repair.wav"):
+		_sounds["repair"] = load("res://audio/repair.wav")
 
 	if ResourceLoader.exists("res://audio/bonus.ogg"):
 		var bonus_stream := load("res://audio/bonus.ogg")

@@ -94,17 +94,28 @@ var _shield_visual: Node3D
 
 func _ready() -> void:
 
+	lives = max_lives
+	hull = max_hull
+
 	if is_instance_valid(camera):
 		_base_cam_pos = camera.position
 		_base_cam_fov = camera.fov
+
 	if is_instance_valid(ship_mesh):
 		_base_mesh_pos = ship_mesh.position
 		ship_mesh.visible = false
 	_intro_timer = 1.65
+
 	if is_instance_valid(_hud):
 		_hud.update_lives(lives)
 		if _hud.has_method("update_hull"):
 			_hud.update_hull(hull, max_hull)
+
+	if is_instance_valid(_hud):
+		_hud.update_lives(lives)
+		if _hud.has_method("update_hull"):
+			_hud.update_hull(hull, max_hull)
+
 
 	var cube_mi := get_node_or_null("player_ship/Cube") as MeshInstance3D
 	if is_instance_valid(cube_mi):
@@ -311,6 +322,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				_hud.set_god_mode(god_mode)
 		elif event.keycode == KEY_T:
 			_spawn_enemy_showcase()
+		elif event.keycode == KEY_B:
+			_spawn_bonus_showcase()
+
 
 func _build_reticle() -> void:
 	_reticle_root = Node3D.new()
@@ -623,17 +637,26 @@ func take_damage(amount: int = 1, hit_pos: Vector3 = Vector3.INF) -> void:
 
 	_play_hit_feedback(hit_pos)
 
-
-	lives -= amount
+	hull -= amount
 	_invuln_timer = 1.6
 	SFX.play("hull_hit", 2.0, 0.05)
 
+	if hull <= 0:
+		lives -= 1
+		if lives > 0:
+			hull = max_hull
+		else:
+			hull = 0
+
 	if is_instance_valid(_hud):
 		_hud.update_lives(lives)
+		if _hud.has_method("update_hull"):
+			_hud.update_hull(hull, max_hull)
 		_hud.trigger_flash(Color(1.0, 0.15, 0.25, 0.55))
 
 	if lives <= 0:
 		_die()
+
 
 func _init_hit_burst() -> void:
 	_hit_burst = GPUParticles3D.new()
@@ -864,6 +887,24 @@ func _spawn_enemy_showcase() -> void:
 		e.set("_hover_timer", 1.0)
 	SFX.play("lock_on", -2.0, 0.0)
 
+
+func _spawn_bonus_showcase() -> void:
+	var cam: Node3D = camera if is_instance_valid(camera) else self
+	var fwd: Vector3 = -cam.global_transform.basis.z.normalized()
+	var right: Vector3 = cam.global_transform.basis.x.normalized()
+	var base_center: Vector3 = cam.global_position + fwd * 110.0
+
+	var types := ["life", "repair", "missiles", "homing_missiles", "shield"]
+	for i in range(types.size()):
+		var b := Bonus.new()
+		b.bonus_type = types[i]
+		b.lifetime = 60.0
+		var offset_x := (float(i) - 1.0) * 34.0
+		b.position = base_center + right * offset_x
+		get_tree().current_scene.add_child(b)
+	SFX.play("lock_on", -2.0, 0.0)
+
+
 func _play_hit_feedback(hit_pos: Vector3 = Vector3.INF) -> void:
 	# 1. Brief bright flash across all 6 custom surfaces, then restore them cleanly
 	var hit_mat := StandardMaterial3D.new()
@@ -976,15 +1017,21 @@ func _flash_gun_muzzle(gun_marker: Marker3D) -> void:
 func heal_hull(amount: int = 4) -> void:
 	if _is_dead:
 		return
-	if hull < max_hull:
-		hull = mini(max_hull, hull + amount)
-	elif lives < max_lives:
-		lives += 1
+	hull = mini(max_hull, hull + amount)
+	if is_instance_valid(_hud):
+		if _hud.has_method("update_hull"):
+			_hud.update_hull(hull, max_hull)
+		_hud.trigger_flash(Color(1.0, 0.72, 0.12, 0.3))
+
+
+func add_life(amount: int = 1) -> void:
+	if _is_dead:
+		return
+	lives += amount
 	if is_instance_valid(_hud):
 		if _hud.has_method("update_lives"):
 			_hud.update_lives(lives)
-		if _hud.has_method("update_hull"):
-			_hud.update_hull(hull, max_hull)
+		_hud.trigger_flash(Color(0.18, 1.0, 0.42, 0.35))
 
 
 func has_homing_missiles() -> bool:

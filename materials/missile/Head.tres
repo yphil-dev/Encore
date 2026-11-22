@@ -3,5 +3,5 @@
 [resource]
 resource_name = "Head"
 cull_mode = 2
-albedo_color = Color(0.9063318, 0.9063318, 0.9063318, 1)
+albedo_color = Color(0.9764706, 1, 0, 1)
 roughness = 0.5

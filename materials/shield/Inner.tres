@@ -2,8 +2,5 @@
 
 [resource]
 resource_name = "Inner"
-transparency = 1
-blend_mode = 1
-cull_mode = 2
 shading_mode = 0
 albedo_color = Color(0.14901961, 0.9019608, 1, 1)

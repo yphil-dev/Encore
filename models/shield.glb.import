@@ -42,19 +42,24 @@ materials/extract_format=0
 materials/extract_path=""
 _subresources={
 "materials": {
+"CenterSpike": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://materials/shield/CenterSpike.tres",
+"use_external/path": "uid://1nvejkpili2"
+},
 "Inner": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/Inner.tres",
+"use_external/fallback_path": "res://materials/shield/Inner.tres",
 "use_external/path": "uid://cbv4u2aibmdow"
 },
 "Outer": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/Outer.tres",
+"use_external/fallback_path": "res://materials/shield/Outer.tres",
 "use_external/path": "uid://dshk3k1401b4i"
 },
 "Spikes": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/Spikes.tres",
+"use_external/fallback_path": "res://materials/shield/Spikes.tres",
 "use_external/path": "uid://c88nhflw0ol2g"
 }
 }
