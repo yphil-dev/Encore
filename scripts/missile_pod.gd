@@ -22,6 +22,10 @@ var _fire_was_pressed: bool = false
 
 
 func _ready() -> void:
+	has_regular_mag = "missiles" in GameData.unlocked_weapons
+	has_homing_mag = "homing_missiles" in GameData.unlocked_weapons
+	regular_missiles = GameData.regular_missiles
+	homing_missiles = GameData.homing_missiles
 	_sync_hud(false)
 
 
@@ -42,17 +46,17 @@ func _physics_process(delta: float) -> void:
 	if pressed and not _fire_was_pressed:
 		var locked_target: Area3D = _ship.get_locked_target() if is_instance_valid(_ship) else null
 		if is_instance_valid(locked_target):
-			# Firing while locked consumes the Homing magazine
 			if homing_missiles > 0:
 				homing_missiles -= 1
+				GameData.homing_missiles = homing_missiles
 				_sync_hud(false)
 				_launch(locked_target, true)
 			else:
 				SFX.play("dry_fire", -2.0, 0.0)
 		else:
-			# Firing without a lock consumes the Regular magazine
 			if regular_missiles > 0:
 				regular_missiles -= 1
+				GameData.regular_missiles = regular_missiles
 				_sync_hud(false)
 				_launch(null, false)
 			else:
@@ -120,11 +124,17 @@ func _launch(target: Area3D, is_homing: bool) -> void:
 
 func reload_missiles(homing: bool) -> void:
 	if homing:
+		if not ("homing_missiles" in GameData.unlocked_weapons):
+			GameData.unlocked_weapons.append("homing_missiles")
 		has_homing_mag = true
 		homing_missiles = max_missiles
+		GameData.homing_missiles = homing_missiles
 	else:
+		if not ("missiles" in GameData.unlocked_weapons):
+			GameData.unlocked_weapons.append("missiles")
 		has_regular_mag = true
 		regular_missiles = max_missiles
+		GameData.regular_missiles = regular_missiles
 	_sync_hud(true)
 	SFX.play("lock_on", 3.5 if homing else 2.0, 0.0)
 

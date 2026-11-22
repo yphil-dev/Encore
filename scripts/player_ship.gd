@@ -94,8 +94,18 @@ var _shield_visual: Node3D
 
 func _ready() -> void:
 
-	lives = max_lives
-	hull = max_hull
+	lives = GameData.saved_lives if GameData.saved_lives > 0 else max_lives
+	hull = GameData.saved_hull if GameData.saved_hull > 0 else max_hull
+	GameData.saved_lives = lives
+	GameData.saved_hull = hull
+
+	if is_instance_valid(_hud):
+		_hud.update_lives(lives)
+		if _hud.has_method("update_hull"):
+			_hud.update_hull(hull, max_hull)
+
+	# Always grant/activate the starter "laser" weapon at level start
+	grant_weapon_bonus("laser")
 
 	if is_instance_valid(camera):
 		_base_cam_pos = camera.position
@@ -657,6 +667,9 @@ func take_damage(amount: int = 1, hit_pos: Vector3 = Vector3.INF) -> void:
 	if lives <= 0:
 		_die()
 
+	GameData.saved_lives = lives
+	GameData.saved_hull = hull
+
 
 func _init_hit_burst() -> void:
 	_hit_burst = GPUParticles3D.new()
@@ -1022,6 +1035,7 @@ func heal_hull(amount: int = 4) -> void:
 		if _hud.has_method("update_hull"):
 			_hud.update_hull(hull, max_hull)
 		_hud.trigger_flash(Color(1.0, 0.72, 0.12, 0.3))
+	GameData.saved_hull = hull
 
 
 func add_life(amount: int = 1) -> void:
@@ -1032,7 +1046,7 @@ func add_life(amount: int = 1) -> void:
 		if _hud.has_method("update_lives"):
 			_hud.update_lives(lives)
 		_hud.trigger_flash(Color(0.18, 1.0, 0.42, 0.35))
-
+	GameData.saved_lives = lives
 
 func has_homing_missiles() -> bool:
 	for child in get_children():
@@ -1109,3 +1123,10 @@ func _pop_shield_bubble() -> void:
 	tween.tween_property(pop_mesh, "scale", Vector3.ONE * 1.85, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.tween_property(mat, "albedo_color:a", 0.0, 0.28)
 	tween.chain().tween_callback(pop_mesh.queue_free)
+
+
+func grant_weapon_bonus(weapon_id: String) -> void:
+	if not (weapon_id in GameData.unlocked_weapons):
+		GameData.unlocked_weapons.append(weapon_id)
+	if is_instance_valid(_hud) and _hud.has_method("flash_weapon_slot"):
+		_hud.flash_weapon_slot(weapon_id)

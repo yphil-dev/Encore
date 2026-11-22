@@ -2,6 +2,12 @@ class_name Bonus
 extends Node3D
 
 const BONUS_CATALOG := {
+	"laser": {
+		"name": "PULSE LASER",
+		"radar_color": Color(0.2, 0.95, 1.0, 1.0), # Cyan
+		"levels": [],
+		"frequency": 0.0, # Starter weapon (granted automatically, never spawns as pickup)
+		},
 	"life": {
 		"name": "EXTRA LIFE",
 		"scene": preload("res://models/life.glb"),

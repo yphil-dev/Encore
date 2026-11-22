@@ -7,7 +7,21 @@ var _score_label: Label
 var _heat_bar: ColorRect
 var _heat_bg: ColorRect
 var _overheat_label: Label
+
+var _bot_left: VBoxContainer
+const BOT_LEFT_BASE_Y := -62.0 # Flush at the real bottom-left when only Laser Heat is shown
+
 var _game_over_panel: CenterContainer
+var _game_over_restart_btn: Button
+var _game_over_menu_btn: Button
+var _pause_invert_btn: Button
+var _pause_voice_btn: Button
+
+var _pause_music_slider: HSlider
+var _pause_music_val_lbl: Label
+var _pause_sfx_slider: HSlider
+var _pause_sfx_val_lbl: Label
+
 var _final_score_label: Label
 var _flash_rect: ColorRect
 var _pitch_label: Label
@@ -75,6 +89,16 @@ func _bind_joypad_ui_actions() -> void:
 	if not InputMap.action_has_event("ui_down", down_ev):
 		InputMap.action_add_event("ui_down", down_ev)
 
+	var left_ev := InputEventJoypadButton.new()
+	left_ev.button_index = JOY_BUTTON_DPAD_LEFT
+	if not InputMap.action_has_event("ui_left", left_ev):
+		InputMap.action_add_event("ui_left", left_ev)
+
+	var right_ev := InputEventJoypadButton.new()
+	right_ev.button_index = JOY_BUTTON_DPAD_RIGHT
+	if not InputMap.action_has_event("ui_right", right_ev):
+		InputMap.action_add_event("ui_right", right_ev)
+
 
 func _ensure_built() -> void:
 	if _lives_label != null:
@@ -82,6 +106,7 @@ func _ensure_built() -> void:
 	_build_hud()
 
 func _build_hud() -> void:
+
 	_radar = TacticalRadar.new()
 	_radar.visible = not GameData.show_splash
 	add_child(_radar)
@@ -124,37 +149,36 @@ func _build_hud() -> void:
 	top_left.add_child(_hull_label)
 
 	# BOTTOM-LEFT: Laser Heat / Cooldown Gauge + Aligned Missile Magazines
-	var bot_left := VBoxContainer.new()
-	bot_left.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	bot_left.position = Vector2(24, -124)
-	bot_left.add_theme_constant_override("separation", 6)
-	add_child(bot_left)
+	_bot_left = VBoxContainer.new()
+	_bot_left.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+
+	var initial_rows := (1 if "missiles" in GameData.unlocked_weapons else 0) + (1 if "homing_missiles" in GameData.unlocked_weapons else 0)
+	_bot_left.position = Vector2(24, BOT_LEFT_BASE_Y - (float(initial_rows) * 24.0))
+
+	_bot_left.add_theme_constant_override("separation", 6)
+	add_child(_bot_left)
 
 	_overheat_label = Label.new()
 	_overheat_label.text = "LASER HEAT: 0%"
 	_overheat_label.add_theme_font_override("font", font_small)
 	_overheat_label.add_theme_color_override("font_color", Color(0.2, 0.95, 1.0))
-	bot_left.add_child(_overheat_label)
+	_bot_left.add_child(_overheat_label)
 
 	_heat_bg = ColorRect.new()
 	_heat_bg.custom_minimum_size = Vector2(280, 14)
 	_heat_bg.color = Color(0.05, 0.12, 0.18, 0.85)
-	bot_left.add_child(_heat_bg)
+	_bot_left.add_child(_heat_bg)
 
 	_heat_bar = ColorRect.new()
 	_heat_bar.size = Vector2(0, 14)
 	_heat_bar.color = Color(0.2, 0.95, 1.0)
 	_heat_bg.add_child(_heat_bar)
 
-	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(0, 4)
-	bot_left.add_child(spacer)
-
 	# Regular Missile Row (aligned label + 6 ColorRect pips)
 	_reg_mag_holder = Control.new()
 	_reg_mag_holder.custom_minimum_size = Vector2(280, 18)
 	_reg_mag_holder.visible = false
-	bot_left.add_child(_reg_mag_holder)
+	_bot_left.add_child(_reg_mag_holder)
 
 	_reg_mag_row = _build_aligned_mag_row("MISSILES", COLOR_REG_MISSILE, font_small, _reg_mag_pips)
 	_reg_mag_holder.add_child(_reg_mag_row)
@@ -163,7 +187,7 @@ func _build_hud() -> void:
 	_homing_mag_holder = Control.new()
 	_homing_mag_holder.custom_minimum_size = Vector2(280, 18)
 	_homing_mag_holder.visible = false
-	bot_left.add_child(_homing_mag_holder)
+	_bot_left.add_child(_homing_mag_holder)
 
 	_homing_mag_row = _build_aligned_mag_row("HOMING", COLOR_HOMING_MISSILE, font_small, _homing_mag_pips)
 	_homing_mag_holder.add_child(_homing_mag_row)
@@ -209,110 +233,110 @@ func _build_hud() -> void:
 	_danger_label.visible = false
 	top_center.add_child(_danger_label)
 
-	# CENTER: Game Over Overlay (hidden until lives == 0)
-	_game_over_panel = CenterContainer.new()
-	_game_over_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_game_over_panel.visible = false
-
-	var title := Label.new()
-	title.name = "Title"
-	title.add_theme_font_override("font", font_big)
-	title.text = "SYSTEM FAILURE // SHIP DESTROYED"
-
-	add_child(_game_over_panel)
-
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 14)
-	_game_over_panel.add_child(box)
-
-	var sys_fail_title := Label.new()
-	sys_fail_title.name = "Sys_Fail_Title"
-	sys_fail_title.text = "SYSTEM FAILURE // SHIP DESTROYED"
-	sys_fail_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sys_fail_title.add_theme_font_override("font", font_big)
-	sys_fail_title.add_theme_color_override("font_color", Color(1.0, 0.2, 0.35))
-	box.add_child(sys_fail_title)
-
-	_final_score_label = Label.new()
-	_final_score_label.text = "FINAL SCORE: 000000"
-	_final_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_final_score_label.add_theme_font_override("font", font_big)
-
-	_final_score_label.add_theme_color_override("font_color", Color(0.2, 0.95, 1.0))
-	box.add_child(_final_score_label)
-
-	var restart_hint := Label.new()
-	restart_hint.text = "PRESS [R] TO RELAUNCH   |   [ESC / START / B / CIRCLE] MAIN MENU"
-	restart_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	restart_hint.add_theme_font_override("font", font_small)
-	restart_hint.add_theme_color_override("font_color", Color(1.0, 0.85, 0.2))
-	box.add_child(restart_hint)
-
-	# CENTER: Pause Menu Overlay
+	# CENTER: Pause Menu Overlay (hidden until ESC / START)
 	_pause_panel = CenterContainer.new()
 	_pause_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pause_panel.visible = false
+	_pause_panel.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(_pause_panel)
 
-	var p_bg := ColorRect.new()
-	p_bg.custom_minimum_size = Vector2(420, 260)
-	p_bg.color = Color(0.03, 0.08, 0.14, 0.92)
+	var p_bg := PanelContainer.new()
+	p_bg.custom_minimum_size = Vector2(460, 0)
+
+	var p_style := StyleBoxFlat.new()
+	p_style.bg_color = Color(0.02, 0.06, 0.11, 0.94)
+	p_style.border_color = Color(0.2, 0.95, 1.0, 0.65)
+	p_style.set_border_width_all(2)
+	p_style.content_margin_top = 18
+	p_style.content_margin_bottom = 0
+	p_style.content_margin_left = 0
+	p_style.content_margin_right = 0
+	p_bg.add_theme_stylebox_override("panel", p_style)
 	_pause_panel.add_child(p_bg)
 
-	var p_box := VBoxContainer.new()
-	p_box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	p_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	p_box.add_theme_constant_override("separation", 16)
-	p_bg.add_child(p_box)
+	var p_vbox := VBoxContainer.new()
+	p_vbox.alignment = BoxContainer.ALIGNMENT_BEGIN
+	p_vbox.add_theme_constant_override("separation", 14)
+	p_bg.add_child(p_vbox)
 
 	var p_title := Label.new()
 	p_title.text = "SYSTEM PAUSED"
 	p_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	p_title.add_theme_font_override("font", font_big)
 	p_title.add_theme_color_override("font_color", Color(0.2, 0.95, 1.0))
-	p_box.add_child(p_title)
+	p_vbox.add_child(p_title)
 
-	var resume_btn := Button.new()
+	var resume_btn := _create_menu_button("RESUME", font_small)
 	resume_btn.name = "ResumeBtn"
-	resume_btn.text = "RESUME"
-	resume_btn.add_theme_font_override("font", font_big)
 	resume_btn.pressed.connect(_toggle_pause)
-	p_box.add_child(resume_btn)
+	p_vbox.add_child(resume_btn)
 
-	var invert_btn := Button.new()
-	invert_btn.text = "TOGGLE INVERT Y-AXIS [I]"
-	invert_btn.add_theme_font_override("font", font_big)
-	invert_btn.pressed.connect(func() -> void:
-		var ship := get_tree().current_scene.get_node_or_null("PlayerShip")
-		if is_instance_valid(ship):
-			ship.invert_y = not ship.invert_y
-			if has_method("update_invert_y"):
-				update_invert_y(ship.invert_y)
-	)
-	p_box.add_child(invert_btn)
+	_pause_invert_btn = _create_menu_button(_get_pitch_invert_label(), font_small)
+	_pause_invert_btn.pressed.connect(_on_toggle_pitch_invert)
+	p_vbox.add_child(_pause_invert_btn)
 
-	var restart_btn := Button.new()
-	restart_btn.text = "RESTART LEVEL [R]"
-	restart_btn.add_theme_font_override("font", font_big)
-	restart_btn.pressed.connect(_restart_level)
-	p_box.add_child(restart_btn)
+	_pause_voice_btn = _create_menu_button(_get_voice_mute_label(), font_small)
+	_pause_voice_btn.pressed.connect(_on_toggle_voice_mute)
+	p_vbox.add_child(_pause_voice_btn)
 
+	var music_row := _create_volume_slider_row("MUSIC", GameData.music_volume, font_small, true)
+	p_vbox.add_child(music_row)
 
-	var menu_btn := Button.new()
-	menu_btn.text = "MAIN MENU"
-	menu_btn.add_theme_font_override("font", font_big)
-	menu_btn.pressed.connect(_return_to_main_menu)
-	p_box.add_child(menu_btn)
+	var sfx_row := _create_volume_slider_row("SFX", GameData.sfx_volume, font_small, false)
+	p_vbox.add_child(sfx_row)
 
-	if OS.get_name() != "Web":
-		var quit_btn := Button.new()
-		quit_btn.text = "QUIT GAME"
-		quit_btn.add_theme_font_override("font", font_big)
-		quit_btn.pressed.connect(func() -> void:
-			get_tree().quit()
-		)
-		p_box.add_child(quit_btn)
+	var p_restart_btn := _create_menu_button("RESTART LEVEL", font_small)
+	p_restart_btn.pressed.connect(_on_game_over_restart_pressed)
+	p_vbox.add_child(p_restart_btn)
 
+	var p_menu_btn := _create_menu_button("RETURN TO MAIN MENU", font_small)
+	p_menu_btn.pressed.connect(_return_to_main_menu)
+	p_vbox.add_child(p_menu_btn)
+
+	_bind_vertical_focus_loop([
+		resume_btn,
+		_pause_invert_btn,
+		_pause_voice_btn,
+		_pause_music_slider,
+		_pause_sfx_slider,
+		p_restart_btn,
+		p_menu_btn,
+	])
+
+	# CENTER: Game Over Overlay (hidden until lives == 0)
+	_game_over_panel = CenterContainer.new()
+	_game_over_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_game_over_panel.visible = false
+	_game_over_panel.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_game_over_panel)
+
+	var go_bg := PanelContainer.new()
+	go_bg.custom_minimum_size = Vector2(440, 0)
+	go_bg.add_theme_stylebox_override("panel", p_style)
+	_game_over_panel.add_child(go_bg)
+
+	var go_vbox := VBoxContainer.new()
+	go_vbox.alignment = BoxContainer.ALIGNMENT_BEGIN
+	go_vbox.add_theme_constant_override("separation", 16)
+	go_bg.add_child(go_vbox)
+
+	var go_title := Label.new()
+	go_title.name = "Title"
+	go_title.text = "SHIP DESTROYED — GAME OVER"
+	go_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	go_title.add_theme_font_override("font", font_big)
+	go_title.add_theme_color_override("font_color", Color(1.0, 0.2, 0.35))
+	go_vbox.add_child(go_title)
+
+	_game_over_restart_btn = _create_menu_button("RESTART LEVEL", font_small)
+	_game_over_restart_btn.pressed.connect(_on_game_over_restart_pressed)
+	go_vbox.add_child(_game_over_restart_btn)
+
+	_game_over_menu_btn = _create_menu_button("RETURN TO MAIN MENU", font_small)
+	_game_over_menu_btn.pressed.connect(_on_game_over_main_menu_pressed)
+	go_vbox.add_child(_game_over_menu_btn)
+
+	_bind_vertical_focus_loop([_game_over_restart_btn, _game_over_menu_btn])
 
 	# SPLASH SCREEN OVERLAY (Electric Vector Wireframe Title & Credits)
 	_splash_panel = TitleScreenOverlay.new()
@@ -448,6 +472,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			var ship := get_tree().current_scene.get_node_or_null("PlayerShip")
 			if is_instance_valid(ship) and ship.has_method("play_level_intro"):
 				ship.play_level_intro()
+			flash_weapons_ready()
 			get_viewport().set_input_as_handled()
 		return
 
@@ -464,7 +489,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Step 4: Restart on [R] (available anytime during gameplay or Game Over)
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_R:
+			# Step 4: Restart on [R] during active gameplay only
+			if is_instance_valid(_game_over_panel) and _game_over_panel.visible:
+				return
+
 			get_viewport().set_input_as_handled()
+			GameData.reset_run()
 			SFX.stop_all_sfx()
 			get_tree().paused = false
 			get_tree().reload_current_scene()
@@ -606,6 +636,26 @@ func _build_aligned_mag_row(title: String, col: Color, font_res: Font, out_pips:
 	return row
 
 
+func flash_weapons_ready() -> void:
+	_ensure_built()
+	if not is_instance_valid(_heat_bg) or not is_instance_valid(_overheat_label):
+		return
+
+	var base_bg_col := Color(0.05, 0.12, 0.18, 0.85)
+	var base_lbl_col := Color(0.2, 0.95, 1.0)
+	var green_flash := Color(0.25, 1.0, 0.45, 1.0)
+
+	_heat_bg.color = green_flash
+	_overheat_label.add_theme_color_override("font_color", green_flash)
+
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(_heat_bg, "color", base_bg_col, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_method(func(c: Color) -> void:
+		if is_instance_valid(_overheat_label):
+			_overheat_label.add_theme_color_override("font_color", c)
+	, green_flash, base_lbl_col, 0.65)
+
+
 func update_missile_magazines(
 	reg_count: int, reg_max: int, reg_unlocked: bool,
 	homing_count: int, homing_max: int, homing_unlocked: bool,
@@ -613,44 +663,72 @@ func update_missile_magazines(
 ) -> void:
 	_ensure_built()
 
+	var newly_revealed := false
+
 	if reg_unlocked and is_instance_valid(_reg_mag_holder):
 		_refresh_mag_pips(_reg_mag_pips, reg_count, COLOR_REG_MISSILE)
 		if not _reg_mag_revealed:
 			_reg_mag_revealed = true
-			_animate_mag_slide_in(_reg_mag_holder, _reg_mag_row)
+			newly_revealed = true
+			_animate_mag_slide_in(_reg_mag_holder, _reg_mag_row, _reg_mag_pips, COLOR_REG_MISSILE)
 		elif just_collected and reg_count == reg_max:
-			_animate_mag_reload(_reg_mag_row)
+			_animate_mag_reload(_reg_mag_row, _reg_mag_pips, COLOR_REG_MISSILE)
 
 	if homing_unlocked and is_instance_valid(_homing_mag_holder):
 		_refresh_mag_pips(_homing_mag_pips, homing_count, COLOR_HOMING_MISSILE)
 		if not _homing_mag_revealed:
 			_homing_mag_revealed = true
-			_animate_mag_slide_in(_homing_mag_holder, _homing_mag_row)
+			newly_revealed = true
+			_animate_mag_slide_in(_homing_mag_holder, _homing_mag_row, _homing_mag_pips, COLOR_HOMING_MISSILE)
 		elif just_collected and homing_count == homing_max:
-			_animate_mag_reload(_homing_mag_row)
+			_animate_mag_reload(_homing_mag_row, _homing_mag_pips, COLOR_HOMING_MISSILE)
+
+	if newly_revealed:
+		_reposition_weapons_stack()
+
+
+func _reposition_weapons_stack() -> void:
+	if not is_instance_valid(_bot_left):
+		return
+	var unlocked_rows := (1 if _reg_mag_revealed else 0) + (1 if _homing_mag_revealed else 0)
+	var target_y := BOT_LEFT_BASE_Y - (float(unlocked_rows) * 24.0)
+	var tw := create_tween()
+	tw.tween_property(_bot_left, "position:y", target_y, 0.34).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _animate_mag_slide_in(holder: Control, row: Control, pips: Array[ColorRect], base_col: Color) -> void:
+	holder.visible = true
+	row.position = Vector2(-180.0, 0.0)
+	row.modulate.a = 0.0
+
+	var green_flash := Color(0.25, 1.0, 0.45, 1.0)
+	for pip in pips:
+		pip.color = green_flash
+
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(row, "position:x", 0.0, 0.36).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(row, "modulate:a", 1.0, 0.22)
+	for pip in pips:
+		tw.tween_property(pip, "color", base_col, 0.55).set_delay(0.12).set_trans(Tween.TRANS_SINE)
+
+
+func _animate_mag_reload(row: Control, pips: Array[ColorRect], base_col: Color) -> void:
+	row.pivot_offset = row.size * 0.5
+	var green_flash := Color(0.25, 1.0, 0.45, 1.0)
+	for pip in pips:
+		pip.color = green_flash
+
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(row, "scale", Vector2(1.08, 1.15), 0.1)
+	tw.tween_property(row, "scale", Vector2.ONE, 0.16).set_delay(0.1)
+	for pip in pips:
+		tw.tween_property(pip, "color", base_col, 0.45).set_trans(Tween.TRANS_SINE)
 
 
 func _refresh_mag_pips(pips: Array[ColorRect], current: int, active_col: Color) -> void:
 	var empty_col := Color(active_col.r * 0.22, active_col.g * 0.22, active_col.b * 0.22, 0.45)
 	for i in range(pips.size()):
 		pips[i].color = active_col if i < current else empty_col
-
-
-func _animate_mag_slide_in(holder: Control, row: Control) -> void:
-	holder.visible = true
-	row.position = Vector2(-180.0, 0.0)
-	row.modulate.a = 0.0
-	var tw := create_tween().set_parallel(true)
-	tw.tween_property(row, "position:x", 0.0, 0.38).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(row, "modulate:a", 1.0, 0.25)
-
-
-func _animate_mag_reload(row: Control) -> void:
-	row.pivot_offset = row.size * 0.5
-	var tw := create_tween()
-	tw.tween_property(row, "scale", Vector2(1.08, 1.15), 0.1)
-	tw.tween_property(row, "scale", Vector2.ONE, 0.16)
-
 
 func _format_mag_pips(title: String, current: int, capacity: int) -> String:
 	var pips := ""
@@ -677,15 +755,34 @@ func trigger_flash(col: Color = Color(1.0, 0.15, 0.25, 0.55)) -> void:
 
 
 func show_game_over() -> void:
-	var is_new_record: bool = GameData.try_update_high_score(score)
-	if is_instance_valid(_final_score_label):
-		if is_new_record and score > 0:
-			_final_score_label.text = "NEW HIGH SCORE!   %06d" % score
-			_final_score_label.add_theme_color_override("font_color", Color(0.25, 1.0, 0.78))
-		else:
-			_final_score_label.text = "FINAL SCORE: %06d   |   BEST: %06d" % [score, GameData.high_score]
-			_final_score_label.add_theme_color_override("font_color", Color(0.75, 0.91, 0.98))
-	_game_over_panel.visible = true
+	_ensure_built()
+	if is_instance_valid(_game_over_panel):
+		_game_over_panel.visible = true
+	get_tree().paused = true
+	if is_instance_valid(_game_over_restart_btn):
+		_game_over_restart_btn.grab_focus()
+
+
+func _on_game_over_restart_pressed() -> void:
+	GameData.reset_run()
+	SFX.stop_all_sfx()
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+
+func _on_game_over_main_menu_pressed() -> void:
+	_return_to_main_menu()
+
+
+func _return_to_main_menu() -> void:
+	GameData.reset_run()
+	GameData.current_level = 1
+	GameData.show_splash = true
+	Engine.time_scale = 1.0
+	SFX.stop_all_sfx()
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
 
 
 func update_invert_y(inverted: bool) -> void:
@@ -745,6 +842,10 @@ class TitleScreenOverlay extends Control:
 			OS.shell_open("https://itch.io")
 		)
 		link_center.add_child(_link_btn)
+		_link_btn.focus_mode = Control.FOCUS_ALL
+		_link_btn.focus_neighbor_top = NodePath(".")
+		_link_btn.focus_neighbor_bottom = NodePath(".")
+
 
 	func _process(delta: float) -> void:
 		if not visible:
@@ -857,11 +958,146 @@ class TitleScreenOverlay extends Control:
 		draw_string(font_big, Vector2(start_x + wa + wb, cred_y), part_c, HORIZONTAL_ALIGNMENT_LEFT, -1, sz_main, cred_col)
 
 
-func _return_to_main_menu() -> void:
-	GameData.current_level = 1
-	GameData.show_splash = true
-	Engine.time_scale = 1.0
-	SFX.voice_muted = false
-	SFX.stop_all_sfx()
-	get_tree().paused = false
-	get_tree().reload_current_scene()
+
+func flash_weapon_slot(weapon_id: String) -> void:
+	_ensure_built()
+	if weapon_id == "laser":
+		flash_weapons_ready()
+	elif weapon_id == "missiles" and is_instance_valid(_reg_mag_row):
+		_animate_mag_reload(_reg_mag_row, _reg_mag_pips, COLOR_REG_MISSILE)
+	elif weapon_id == "homing_missiles" and is_instance_valid(_homing_mag_row):
+		_animate_mag_reload(_homing_mag_row, _homing_mag_pips, COLOR_HOMING_MISSILE)
+
+
+func _bind_vertical_focus_loop(controls: Array[Control]) -> void:
+	if controls.is_empty():
+		return
+	for i in range(controls.size()):
+		var ctrl := controls[i]
+		if not is_instance_valid(ctrl):
+			continue
+		ctrl.focus_mode = Control.FOCUS_ALL
+		var prev_idx := (i - 1 + controls.size()) % controls.size()
+		var next_idx := (i + 1) % controls.size()
+		ctrl.focus_neighbor_top = ctrl.get_path_to(controls[prev_idx])
+		ctrl.focus_neighbor_bottom = ctrl.get_path_to(controls[next_idx])
+
+
+func _create_volume_slider_row(title: String, initial_val: float, font_res: Font, is_music: bool) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
+
+	var name_lbl := Label.new()
+	name_lbl.text = title
+	name_lbl.custom_minimum_size = Vector2(76, 28)
+	name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	name_lbl.add_theme_font_override("font", font_res)
+	name_lbl.add_theme_color_override("font_color", Color(0.75, 0.95, 1.0))
+	row.add_child(name_lbl)
+
+	var slider := HSlider.new()
+	slider.min_value = 0.0
+	slider.max_value = 1.0
+	slider.step = 0.05
+	slider.value = initial_val
+	slider.custom_minimum_size = Vector2(180, 28)
+	slider.focus_mode = Control.FOCUS_ALL
+	row.add_child(slider)
+
+	var pct_lbl := Label.new()
+	pct_lbl.text = "%d%%" % int(roundf(initial_val * 100.0))
+	pct_lbl.custom_minimum_size = Vector2(52, 28)
+	pct_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	pct_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	pct_lbl.add_theme_font_override("font", font_res)
+	pct_lbl.add_theme_color_override("font_color", Color(0.25, 1.0, 0.78))
+	row.add_child(pct_lbl)
+
+	slider.focus_entered.connect(func() -> void:
+		name_lbl.add_theme_color_override("font_color", Color(0.25, 1.0, 0.78))
+	)
+	slider.focus_exited.connect(func() -> void:
+		name_lbl.add_theme_color_override("font_color", Color(0.75, 0.95, 1.0))
+	)
+
+	if is_music:
+		_pause_music_slider = slider
+		_pause_music_val_lbl = pct_lbl
+		slider.value_changed.connect(_on_music_slider_changed)
+	else:
+		_pause_sfx_slider = slider
+		_pause_sfx_val_lbl = pct_lbl
+		slider.value_changed.connect(_on_sfx_slider_changed)
+
+	return row
+
+
+func _on_music_slider_changed(val: float) -> void:
+	GameData.music_volume = val
+	GameData.apply_audio_prefs()
+	GameData.save_prefs()
+	if is_instance_valid(_pause_music_val_lbl):
+		_pause_music_val_lbl.text = "%d%%" % int(roundf(val * 100.0))
+
+
+func _on_sfx_slider_changed(val: float) -> void:
+	GameData.sfx_volume = val
+	GameData.apply_audio_prefs()
+	GameData.save_prefs()
+	if is_instance_valid(_pause_sfx_val_lbl):
+		_pause_sfx_val_lbl.text = "%d%%" % int(roundf(val * 100.0))
+	SFX.play("lock_on", 2.0, 0.0)
+
+
+func _create_menu_button(label_text: String, font_res: Font) -> Button:
+	var btn := Button.new()
+	btn.text = label_text
+	btn.custom_minimum_size = Vector2(0, 40)
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.add_theme_font_override("font", font_res)
+	btn.add_theme_color_override("font_color", Color(0.75, 0.95, 1.0))
+	btn.add_theme_color_override("font_focus_color", Color(0.25, 1.0, 0.78))
+	btn.add_theme_color_override("font_hover_color", Color(0.25, 1.0, 0.78))
+
+	var normal_sb := StyleBoxFlat.new()
+	normal_sb.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+	btn.add_theme_stylebox_override("normal", normal_sb)
+
+	# Focus / Hover cursor: exact same border color as the menu box, top & bottom only
+	var focus_sb := StyleBoxFlat.new()
+	focus_sb.bg_color = Color(0.2, 0.95, 1.0, 0.08)
+	focus_sb.border_color = Color(0.2, 0.95, 1.0, 0.65)
+	focus_sb.border_width_top = 2
+	focus_sb.border_width_bottom = 2
+	focus_sb.border_width_left = 0
+	focus_sb.border_width_right = 0
+	btn.add_theme_stylebox_override("focus", focus_sb)
+	btn.add_theme_stylebox_override("hover", focus_sb)
+	btn.add_theme_stylebox_override("pressed", focus_sb)
+
+	return btn
+
+
+func _get_pitch_invert_label() -> String:
+	return "INVERT PITCH: ON" if GameData.invert_pitch else "INVERT PITCH: OFF"
+
+
+func _on_toggle_pitch_invert() -> void:
+	GameData.invert_pitch = not GameData.invert_pitch
+	GameData.save_prefs()
+	if is_instance_valid(_pause_invert_btn):
+		_pause_invert_btn.text = _get_pitch_invert_label()
+	SFX.play("lock_on", 2.0, 0.0)
+
+
+func _get_voice_mute_label() -> String:
+	return "RADIO VOICE: MUTED" if SFX.voice_muted else "RADIO VOICE: ON"
+
+
+func _on_toggle_voice_mute() -> void:
+	SFX.voice_muted = not SFX.voice_muted
+	GameData.save_prefs()
+	if is_instance_valid(_pause_voice_btn):
+		_pause_voice_btn.text = _get_voice_mute_label()
+	SFX.play("lock_on", 2.0, 0.0)

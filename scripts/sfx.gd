@@ -29,9 +29,39 @@ var voice_muted: bool = false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+
+	# 1. Create the dedicated "SFX" bus BEFORE creating players that route to it
+	var sfx_bus_idx := AudioServer.get_bus_index(&"SFX")
+	if sfx_bus_idx == -1:
+		sfx_bus_idx = AudioServer.bus_count
+		AudioServer.add_bus(sfx_bus_idx)
+		AudioServer.set_bus_name(sfx_bus_idx, &"SFX")
+		AudioServer.set_bus_send(sfx_bus_idx, &"Master")
+
+	var reverb := AudioEffectReverb.new()
+	reverb.room_size = 0.38   # Large arena cube reflections
+	reverb.damping = 0.45     # Warm high-frequency roll-off so lasers don't harsh out
+	reverb.spread = 0.15      # Wide stereo arena space
+	reverb.wet = 0.16         # Subtle 16% wet mix (crisp dry punch + spacious tail)
+	reverb.dry = 0.92
+	AudioServer.add_bus_effect(sfx_bus_idx, reverb)
+
+	# 2. Create the dedicated "Music" bus with a resonant Low-Pass Filter
+	var bus_idx := AudioServer.get_bus_index(&"Music")
+	if bus_idx == -1:
+		bus_idx = AudioServer.bus_count
+		AudioServer.add_bus(bus_idx)
+		AudioServer.set_bus_name(bus_idx, &"Music")
+		AudioServer.set_bus_send(bus_idx, &"Master")
+
+	_music_filter = AudioEffectLowPassFilter.new()
+	_music_filter.cutoff_hz = 650.0
+	_music_filter.resonance = 0.65 # Extra acid squelch bite when sweeping
+	AudioServer.add_bus_effect(bus_idx, _music_filter)
+
 	_setup_radio_bus()
 
-	# Pool of 12 players so rapid laser fire & explosions never cut each other off
+	# 3. Pool of 12 players so rapid laser fire & explosions never cut each other off
 	for i in range(12):
 		var p := AudioStreamPlayer.new()
 		p.bus = &"SFX"
@@ -93,42 +123,13 @@ func _ready() -> void:
 		_sounds["voice_enemy_locked"] = load("res://audio/locked.wav")
 
 	_dry_fire_player = AudioStreamPlayer.new()
-	_dry_fire_player.bus = "Master"
+	_dry_fire_player.bus = &"SFX"
 	add_child(_dry_fire_player)
 	if ResourceLoader.exists("res://audio/empty.ogg"):
 		var empty_stream := load("res://audio/empty.ogg")
 		if empty_stream is AudioStreamOggVorbis:
 			(empty_stream as AudioStreamOggVorbis).loop = false
 		_dry_fire_player.stream = empty_stream
-
-	# Create a dedicated "SFX" bus with subtle large-arena reverb
-	var sfx_bus_idx := AudioServer.get_bus_index(&"SFX")
-	if sfx_bus_idx == -1:
-		sfx_bus_idx = AudioServer.bus_count
-		AudioServer.add_bus(sfx_bus_idx)
-		AudioServer.set_bus_name(sfx_bus_idx, &"SFX")
-		AudioServer.set_bus_send(sfx_bus_idx, &"Master")
-
-	var reverb := AudioEffectReverb.new()
-	reverb.room_size = 0.38   # Large arena cube reflections
-	reverb.damping = 0.45     # Warm high-frequency roll-off so lasers don't harsh out
-	reverb.spread = 0.15      # Wide stereo arena space
-	reverb.wet = 0.16         # Subtle 16% wet mix (crisp dry punch + spacious tail)
-	reverb.dry = 0.92
-	AudioServer.add_bus_effect(sfx_bus_idx, reverb)
-
-	# Create a dedicated "Music" bus with a resonant Low-Pass Filter
-	var bus_idx := AudioServer.get_bus_index(&"Music")
-	if bus_idx == -1:
-		bus_idx = AudioServer.bus_count
-		AudioServer.add_bus(bus_idx)
-		AudioServer.set_bus_name(bus_idx, &"Music")
-		AudioServer.set_bus_send(bus_idx, &"Master")
-
-	_music_filter = AudioEffectLowPassFilter.new()
-	_music_filter.cutoff_hz = 650.0
-	_music_filter.resonance = 0.65 # Extra acid squelch bite when sweeping
-	AudioServer.add_bus_effect(bus_idx, _music_filter)
 
 	_music_player = AudioStreamPlayer.new()
 	_music_player.bus = &"Music"
@@ -144,6 +145,8 @@ func _ready() -> void:
 	_engine_player.volume_db = ENGINE_HUM_MAX_VOLUME_DB - 6.0
 	_engine_player.play()
 	play_level_music(GameData.current_level)
+	GameData.apply_audio_prefs()
+
 
 func play_level_music(lvl_num: int) -> void:
 	if _active_music_level == lvl_num and is_instance_valid(_music_player) and _music_player.playing:
