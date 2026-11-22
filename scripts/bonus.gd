@@ -4,9 +4,21 @@ extends Node3D
 const BONUS_CATALOG := {
 	"laser": {
 		"name": "PULSE LASER",
+		"is_weapon": true,
+		"audio": "laser",
 		"radar_color": Color(0.2, 0.95, 1.0, 1.0), # Cyan
 		"levels": [],
 		"frequency": 0.0, # Starter weapon (granted automatically, never spawns as pickup)
+		},
+	"blast": {
+		"name": "NOVA BLAST",
+		"scene": preload("res://models/blast.glb"),
+		"radar_color": Color(1.0, 0.14, 0.36, 1.0), # Hot Crimson / Magenta
+		"use_embedded_mats": true,
+		"is_weapon": true,
+		"audio": "blast",
+		"levels": [2, 3, 4, 5, 6],
+		"frequency": 0.45,
 		},
 	"life": {
 		"name": "EXTRA LIFE",
@@ -35,6 +47,7 @@ const BONUS_CATALOG := {
 		"scene": preload("res://models/missile.glb"),
 		"radar_color": Color(0.2, 0.72, 1.0, 1.0), # Electric Blue
 		"use_embedded_mats": true,
+		"is_weapon": true,
 		"surface_mats": [
 			preload("res://materials/missile/Body_straight.tres"),
 			null,
@@ -57,6 +70,7 @@ const BONUS_CATALOG := {
 			null,
 		],
 		"audio": "homing_missiles",
+		"is_weapon": true,
 		"levels": [2, 4, 6],
 		"frequency": 0.8, # Uncommon
 	},
@@ -161,6 +175,8 @@ static func pick_bonus_for_level(level: int, player: Node = null) -> String:
 			continue
 		if key == "life" and is_max_lives:
 			continue
+		if key == "blast" and GameData.blast_charges >= GameData.MAX_BLAST_CHARGES:
+			continue
 
 		var entry: Dictionary = BONUS_CATALOG[key]
 		var allowed_levels: Array = entry.get("levels", [])
@@ -237,13 +253,19 @@ func _process(delta: float) -> void:
 		if global_position.distance_to(_player.global_position) <= collect_radius:
 			_pop_and_collect()
 
+
 func collect() -> void:
 	if not _collected:
 		_pop_and_collect()
 
+
 func _pop_and_collect() -> void:
+
 	_collected = true
-	SFX.play("bonus", 2.0, 0.0)
+	if bonus_type == "blast":
+		SFX.play("blast_boom", 3.5, 0.04)
+	else:
+		SFX.play("bonus", 2.0, 0.0)
 
 	var entry: Dictionary = BONUS_CATALOG.get(bonus_type, {})
 	var bonus_name: String = entry.get("name", bonus_type.to_upper())
@@ -275,6 +297,9 @@ func _pop_and_collect() -> void:
 			"shield":
 				if _player.has_method("activate_shield"):
 					_player.activate_shield(10.0)
+			"blast":
+				if _player.has_method("trigger_nova_blast"):
+					_player.trigger_nova_blast()
 
 	var tw := create_tween().set_parallel(true)
 	tw.tween_property(self, "scale", Vector3.ONE * 2.1, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)

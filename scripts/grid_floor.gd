@@ -69,11 +69,13 @@ func _process(delta: float) -> void:
 	if _lattice_collapsed or _level_completing:
 		return
 
+	var time_scale := 15.0 if (GameData.DEBUG_MODE and Input.is_key_pressed(KEY_F)) else 1.0
+	var effective_delta := delta * time_scale
 	var level_rhythm: float = maxf(lvl.get("branch_interval", 7.5), 1.0)
 
 	# 1. If the player cleared all pillars, seed a fresh vertical root pillar
 	if _occupied.is_empty():
-		_timer += delta
+		_timer += effective_delta
 		if _timer >= 2.0:
 			_timer = 0.0
 			_try_spawn_vertical_pillar()
@@ -81,7 +83,7 @@ func _process(delta: float) -> void:
 		_timer = 0.0
 
 	# 2. Steady per-level rhythm: pick 1 existing pillar to sprout 1 orthogonal branch
-	_branch_rhythm_timer += delta
+	_branch_rhythm_timer += effective_delta
 	if _branch_rhythm_timer >= level_rhythm:
 		_branch_rhythm_timer = 0.0
 		var active_pillars := get_tree().get_nodes_in_group("pillar")
@@ -102,20 +104,11 @@ func _process(delta: float) -> void:
 	if active_count >= room_cap and not _lattice_collapsed and not _level_completing:
 		_trigger_structural_collapse()
 
-	# DEBUG
-
-	# Hold [F] to accelerate pillar growth 15x in real time
-	var time_scale := 15.0 if Input.is_key_pressed(KEY_F) else 1.0
-	var effective_delta := delta * time_scale
-
-	# Use effective_delta for _timer and _branch_rhythm_timer below:
-	# _timer += effective_delta
-	# _branch_rhythm_timer += effective_delta
-
 
 func _unhandled_input(event: InputEvent) -> void:
+	if not GameData.DEBUG_MODE:
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		# [G]: Sprout 10 branches immediately (skips any cell within 25m of player)
 		if event.keycode == KEY_G:
 			for i in range(10):
 				var active_pillars := get_tree().get_nodes_in_group("pillar")
@@ -125,6 +118,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					var parent_p := active_pillars.pick_random() as GridPillar
 					if is_instance_valid(parent_p):
 						_spawn_orthogonal_branch(parent_p)
+
 
 # DEBUG
 func _try_spawn_vertical_pillar() -> void:

@@ -18,6 +18,9 @@ var homing_missiles: int = 0
 var saved_lives: int = -1 # -1 = use ship's max_lives on fresh run
 var saved_hull: int = -1  # -1 = use ship's max_hull on fresh run
 
+const MAX_BLAST_CHARGES := 4
+var blast_charges: int = 0
+
 # Persistent user preferences
 const PREFS_PATH := "user://prefs.cfg"
 var invert_pitch: bool = false
@@ -37,6 +40,7 @@ func reset_run() -> void:
 	homing_missiles = 0
 	saved_lives = -1
 	saved_hull = -1
+	blast_charges = 0
 
 
 func save_prefs() -> void:

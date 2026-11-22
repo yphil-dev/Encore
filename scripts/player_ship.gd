@@ -140,9 +140,6 @@ func _ready() -> void:
 
 	missiles_loaded = max_missiles
 	_build_reticle()
-	lives = max_lives
-	if is_instance_valid(_hud):
-		_hud.update_lives(lives)
 	if is_instance_valid(_hud) and _hud.has_method("update_invert_y"):
 		_hud.update_invert_y(invert_y)
 	if is_instance_valid(exhaust):
@@ -325,22 +322,30 @@ func _unhandled_input(event: InputEvent) -> void:
 			SFX.play("lock_on", -6.0, 0.0)
 			if is_instance_valid(_hud) and _hud.has_method("update_invert_y"):
 				_hud.update_invert_y(invert_y)
-		elif event.keycode == KEY_G:
+			return
+
+		if not GameData.DEBUG_MODE:
+			return
+
+		if event.keycode == KEY_K:
 			god_mode = not god_mode
 			SFX.play("lock_on", -2.0, 0.0)
-			if is_instance_valid(_hud) and _hud.has_method("set_god_mode"):
-				_hud.set_god_mode(god_mode)
-		elif event.keycode == KEY_T:
-			_spawn_enemy_showcase()
-		elif event.keycode == KEY_B:
-			_spawn_bonus_showcase()
-		elif event.keycode == KEY_K:
-			god_mode = not god_mode
 			if is_instance_valid(_hud) and _hud.has_method("show_banner"):
 				_hud.show_banner(
 					"DEBUG: GOD MODE ON" if god_mode else "DEBUG: GOD MODE OFF",
 					Color(1.0, 0.85, 0.2)
 				)
+		elif event.keycode == KEY_M:
+			for child in get_children():
+				if child.has_method("reload_missiles"):
+					child.reload_missiles(false)
+					child.reload_missiles(true)
+			if is_instance_valid(_hud) and _hud.has_method("show_banner"):
+				_hud.show_banner("DEBUG: MAGAZINES FULL", Color(0.25, 1.0, 0.78))
+		elif event.keycode == KEY_T:
+			_spawn_enemy_showcase()
+		elif event.keycode == KEY_B:
+			_spawn_bonus_showcase()
 
 
 func _build_reticle() -> void:
@@ -450,7 +455,6 @@ func _handle_weapons(delta: float) -> void:
 	var firing := (
 		Input.is_key_pressed(KEY_CTRL)
 		or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
-		or Input.is_key_pressed(KEY_F)
 		or Input.is_joy_button_pressed(0, JOY_BUTTON_A)
 	)
 
@@ -914,7 +918,7 @@ func _spawn_bonus_showcase() -> void:
 	var right: Vector3 = cam.global_transform.basis.x.normalized()
 	var base_center: Vector3 = cam.global_position + fwd * 110.0
 
-	var types := ["life", "repair", "missiles", "homing_missiles", "shield"]
+	var types := ["life", "repair", "missiles", "homing_missiles", "shield", "blast"]
 	for i in range(types.size()):
 		var b := Bonus.new()
 		b.bonus_type = types[i]
@@ -1144,3 +1148,46 @@ func grant_weapon_bonus(weapon_id: String) -> void:
 				entry.get("name", weapon_id.to_upper()),
 				entry.get("radar_color", Color(0.2, 0.95, 1.0, 1.0))
 			)
+
+
+func trigger_nova_blast() -> void:
+	if _is_dead:
+		return
+
+	# Clear active target lock since all targets are being vaporized
+	if "_locked_target" in self:
+		_locked_target = null
+
+	if is_instance_valid(camera):
+		var cam_base := _base_cam_pos
+		var tw := create_tween()
+		for s in range(8):
+			var amp := lerpf(1.1, 0.0, float(s) / 8.0)
+			var offset := Vector3(randf_range(-amp, amp), randf_range(-amp, amp), 0.0)
+			tw.tween_property(camera, "position", cam_base + offset, 0.04)
+		tw.tween_property(camera, "position", cam_base, 0.04)
+
+	if is_instance_valid(_hud):
+		_hud.trigger_flash(Color(1.0, 0.25, 0.45, 0.65))
+
+	var total_blast_points := 0
+	var enemies := get_tree().get_nodes_in_group("enemy_drone").duplicate()
+	for enemy in enemies:
+		if not is_instance_valid(enemy):
+			continue
+		var pts := int(enemy.get("score_value"))
+		total_blast_points += pts if pts > 0 else 100
+		if enemy.has_method("_die"):
+			enemy._die(true)
+		elif enemy.has_method("take_damage"):
+			enemy.take_damage(9999)
+		else:
+			enemy.queue_free()
+
+	if total_blast_points > 0 and has_method("add_score"):
+		_hud.add_score(total_blast_points)
+
+	var projectiles := get_tree().get_nodes_in_group("enemy_projectile").duplicate()
+	for proj in projectiles:
+		if is_instance_valid(proj):
+			proj.queue_free()

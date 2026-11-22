@@ -215,6 +215,7 @@ func _fire_enemy_bolt(bolt_speed: float = 82.0, lead_factor: float = 0.0, yaw_sp
 		shoot_dir = shoot_dir.rotated(Vector3.UP, yaw_spread_rad).normalized()
 
 	var bolt := EnemyBolt.new()
+	bolt.add_to_group("enemy_projectile")
 	get_tree().current_scene.add_child(bolt)
 	bolt.setup(global_position + shoot_dir * 8.0, shoot_dir * bolt_speed, _color, self, _player)
 	SFX.play("enemy_laser", -5.0, 0.12)
@@ -455,7 +456,9 @@ func _collect_meshes(node: Node, out: Array[MeshInstance3D]) -> void:
 	for child in node.get_children():
 		_collect_meshes(child, out)
 
-func _die() -> void:
+func _die(silent: bool = false) -> void:
+	if not silent:
+		SFX.play("explosion", 1.5, 0.1)
 	var root := get_tree().current_scene
 	if root and root.has_method("on_enemy_killed"):
 		root.on_enemy_killed(global_position, _color)

@@ -3,7 +3,6 @@
 [ext_resource type="Script" uid="uid://vldmvo81ftqo" path="res://scripts/enemy.gd" id="1_7p1mj"]
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_6xfsa"]
-radius = 0.38
 
 [node name="Enemy" type="Area3D" unique_id=1709268551]
 script = ExtResource("1_7p1mj")

@@ -9,13 +9,16 @@ extends Node
 @export_range(0.05, 0.5, 0.05) var laser_pulse_width: float = 0.45
 @export_range(0.1, 1.0, 0.05) var laser_gain: float = 0.85
 
+const RADIO_SOUNDS := [
+	"luck", "life", "repair", "missiles", "homing_missiles", "shield", "blast", "laser", "weapon_prefix"
+]
+
 const ENGINE_HUM_MAX_VOLUME_DB: float = -10.0 # Adjust engine hum loudness here (-40.0 = quiet, -12.0 = loud)
+const SAMPLE_RATE := 16000
 
 var _level_music: Dictionary = {}
 var _active_music_level: int = -1
 
-const SAMPLE_RATE := 16000
-const RADIO_SOUNDS := ["luck", "life", "repair", "missiles", "homing_missiles", "shield"]
 
 var _sounds: Dictionary = {}
 var _players: Array[AudioStreamPlayer] = []
@@ -108,11 +111,27 @@ func _ready() -> void:
 	if ResourceLoader.exists("res://audio/repair.wav"):
 		_sounds["repair"] = load("res://audio/repair.wav")
 
+	if ResourceLoader.exists("res://audio/blast.wav"):
+		_sounds["blast"] = load("res://audio/blast.wav")
+
+	if ResourceLoader.exists("res://audio/weapon.wav"):
+		_sounds["weapon_prefix"] = load("res://audio/weapon.wav")
+
+	if ResourceLoader.exists("res://audio/laser.wav"):
+		_sounds["laser"] = load("res://audio/laser.wav")
+
 	if ResourceLoader.exists("res://audio/bonus.ogg"):
 		var bonus_stream := load("res://audio/bonus.ogg")
 		if bonus_stream is AudioStreamOggVorbis:
 			(bonus_stream as AudioStreamOggVorbis).loop = false
 		_sounds["bonus"] = bonus_stream
+
+
+	if ResourceLoader.exists("res://audio/explosion.ogg"):
+		var blast_boom := load("res://audio/explosion.ogg")
+		if blast_boom is AudioStreamOggVorbis:
+			(blast_boom as AudioStreamOggVorbis).loop = false
+		_sounds["blast_boom"] = blast_boom
 
 	for v_name in ["cog", "knot", "pyramid", "honeycomb", "diamond", "ico", "star"]:
 		var deployed_path := "res://audio/%s_deployed.wav" % v_name
@@ -189,6 +208,23 @@ func play(sound_name: String, volume_db: float = -4.0, pitch_variance: float = 0
 	p.pitch_scale = 1.0 if sound_name in RADIO_SOUNDS else randf_range(1.0 - pitch_variance, 1.0 + pitch_variance)
 	p.bus = &"Radio" if sound_name in RADIO_SOUNDS else &"SFX"
 	p.play()
+
+
+func play_new_weapon(weapon_sound: String) -> void:
+	if voice_muted:
+		return
+	var prefix_stream: AudioStream = _sounds.get("weapon_prefix", null)
+	var name_stream: AudioStream = _sounds.get(weapon_sound, null)
+
+	if prefix_stream != null and is_instance_valid(_radio_player):
+		play("weapon_prefix", 2.0, 0.0)
+		var wait_len := maxf(prefix_stream.get_length() - 0.06, 0.45)
+		get_tree().create_timer(wait_len).timeout.connect(func() -> void:
+			if not voice_muted and name_stream != null:
+				play(weapon_sound, 2.0, 0.0)
+		)
+	elif name_stream != null:
+		play(weapon_sound, 2.0, 0.0)
 
 
 func stop_all_sfx() -> void:
