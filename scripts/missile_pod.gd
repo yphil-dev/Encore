@@ -5,13 +5,15 @@ extends Node3D
 @export var speed: float = 82.0
 @export var turn_rate: float = 3.2
 
-var missiles_loaded: int = 0
+var regular_missiles: int = 0
+var homing_missiles: int = 0
+var has_regular_mag: bool = false
+var has_homing_mag: bool = false
+
 var _reload_timer: float = 0.0
 var _missiles := Array()
 var _next_left: bool = true
 var _fire_was_pressed: bool = false
-
-var homing_enabled: bool = false
 
 @onready var _ship: CharacterBody3D = get_parent()
 @onready var _left_gun: Marker3D = get_node("../player_ship/LeftGun")
@@ -20,12 +22,10 @@ var homing_enabled: bool = false
 
 
 func _ready() -> void:
-	if is_instance_valid(_hud) and _hud.has_method("update_missiles"):
-		_hud.update_missiles(missiles_loaded, max_missiles, homing_enabled)
+	_sync_hud(false)
 
 
 func _physics_process(delta: float) -> void:
-
 	var pressed := (
 		Input.is_key_pressed(KEY_ENTER)
 		or Input.is_key_pressed(KEY_KP_ENTER)
@@ -40,24 +40,35 @@ func _physics_process(delta: float) -> void:
 		return
 
 	if pressed and not _fire_was_pressed:
-		if missiles_loaded > 0:
-			missiles_loaded -= 1
-			if is_instance_valid(_hud):
-				_hud.update_missiles(missiles_loaded, max_missiles, homing_enabled)
-			var target_to_track: Area3D = _ship.get_locked_target() if homing_enabled else null
-			_launch(target_to_track)
+		var locked_target: Area3D = _ship.get_locked_target() if is_instance_valid(_ship) else null
+		if is_instance_valid(locked_target):
+			# Firing while locked consumes the Homing magazine
+			if homing_missiles > 0:
+				homing_missiles -= 1
+				_sync_hud(false)
+				_launch(locked_target, true)
+			else:
+				SFX.play("dry_fire", -2.0, 0.0)
 		else:
-			SFX.play("dry_fire", -2.0, 0.0)
+			# Firing without a lock consumes the Regular magazine
+			if regular_missiles > 0:
+				regular_missiles -= 1
+				_sync_hud(false)
+				_launch(null, false)
+			else:
+				SFX.play("dry_fire", -2.0, 0.0)
 
 	_fire_was_pressed = pressed
 	_update_missiles(delta)
 
+
 static var _missile_mesh: CapsuleMesh
 static var _ring_mesh: TorusMesh
 
-func _launch(target: Area3D) -> void:
-	var is_homing := homing_enabled
-	var warhead_col := Color(1.0, 0.22, 0.15, 1.0) if is_homing else Color(0.2, 0.72, 1.0, 1.0)
+
+func _launch(target: Area3D, is_homing: bool) -> void:
+	# Match the exact colors of the two missile bonuses
+	var warhead_col := Color(1.0, 0.48, 0.10, 1.0) if is_homing else Color(0.2, 0.72, 1.0, 1.0)
 
 	if _missile_mesh == null:
 		_missile_mesh = CapsuleMesh.new()
@@ -106,12 +117,25 @@ func _launch(target: Area3D) -> void:
 		"trail_color": warhead_col,
 	})
 
+
 func reload_missiles(homing: bool) -> void:
-	missiles_loaded = max_missiles
-	homing_enabled = homing
-	if is_instance_valid(_hud) and _hud.has_method("update_missiles"):
-		_hud.update_missiles(missiles_loaded, max_missiles, homing_enabled)
+	if homing:
+		has_homing_mag = true
+		homing_missiles = max_missiles
+	else:
+		has_regular_mag = true
+		regular_missiles = max_missiles
+	_sync_hud(true)
 	SFX.play("lock_on", 3.5 if homing else 2.0, 0.0)
+
+
+func _sync_hud(just_collected: bool) -> void:
+	if is_instance_valid(_hud) and _hud.has_method("update_missile_magazines"):
+		_hud.update_missile_magazines(
+			regular_missiles, max_missiles, has_regular_mag,
+			homing_missiles, max_missiles, has_homing_mag,
+			just_collected
+		)
 
 func _update_missiles(delta: float) -> void:
 	var spawner := get_tree().current_scene.get_node_or_null("CourseSpawner")

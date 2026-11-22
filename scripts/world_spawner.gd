@@ -31,12 +31,16 @@ func _process(delta: float) -> void:
 	if is_instance_valid(_active_bonus):
 		return
 	_bonus_timer -= delta
-	if _bonus_timer <= 0.0:
-		var types := ["life", "repair", "missiles", "homing_missiles", "shield"]
-		var chosen_type: String = types[randi() % types.size()]
 
+	if _bonus_timer <= 0.0:
 		var player := get_tree().current_scene.get_node_or_null("PlayerShip") as Node3D
+		var chosen_type := Bonus.pick_bonus_for_level(GameData.current_level, player)
 		var spawn_pos := Vector3(randf_range(-160.0, 160.0), 75.0, randf_range(-160.0, 160.0))
+
+		if chosen_type.is_empty():
+			_bonus_timer = _bonus_interval
+			return
+
 		if is_instance_valid(player):
 			var fwd := -player.global_transform.basis.z.normalized()
 			var right := player.global_transform.basis.x.normalized()

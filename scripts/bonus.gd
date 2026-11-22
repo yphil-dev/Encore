@@ -12,6 +12,8 @@ const BONUS_CATALOG := {
 			preload("res://materials/life/Side.tres"),
 		],
 		"audio": "life",
+		"levels": [2, 4, 6],
+		"frequency": 0.35, # Rare
 	},
 	"repair": {
 		"name": "HULL REPAIR",
@@ -19,6 +21,8 @@ const BONUS_CATALOG := {
 		"radar_color": Color(1.0, 0.82, 0.15, 1.0), # Amber / Gold Wrench
 		"use_embedded_mats": true,
 		"audio": "repair",
+		"levels": [2, 4, 6],
+		"frequency": 1.4, # Common
 	},
 	"missiles": {
 		"name": "MISSILES",
@@ -32,6 +36,8 @@ const BONUS_CATALOG := {
 			null,
 		],
 		"audio": "missiles",
+		"levels": [2, 4, 6],
+		"frequency": 1.2, # Common
 	},
 	"homing_missiles": {
 		"name": "HOMING MISSILES",
@@ -45,6 +51,8 @@ const BONUS_CATALOG := {
 			null,
 		],
 		"audio": "homing_missiles",
+		"levels": [2, 4, 6],
+		"frequency": 0.8, # Uncommon
 	},
 	"shield": {
 		"name": "AEGIS SHIELD",
@@ -52,6 +60,8 @@ const BONUS_CATALOG := {
 		"radar_color": Color(0.25, 1.0, 0.78, 1.0), # Ice Mint
 		"use_embedded_mats": true,
 		"audio": "shield",
+		"levels": [2, 4, 6],
+		"frequency": 1.0, # Standard
 	},
 }
 
@@ -127,6 +137,46 @@ func _ready() -> void:
 	torus.material = r_mat
 	_ring_mesh.mesh = torus
 	add_child(_ring_mesh)
+
+
+static func pick_bonus_for_level(level: int, player: Node = null) -> String:
+	var candidates: Array[String] = []
+	var weights: Array[float] = []
+	var total_weight := 0.0
+
+	var is_full_hull := false
+	var is_max_lives := false
+	if is_instance_valid(player):
+		is_full_hull = player.hull >= player.max_hull
+		is_max_lives = player.lives >= player.max_lives
+
+	for key in BONUS_CATALOG.keys():
+		if key == "repair" and is_full_hull:
+			continue
+		if key == "life" and is_max_lives:
+			continue
+
+		var entry: Dictionary = BONUS_CATALOG[key]
+		var allowed_levels: Array = entry.get("levels", [])
+		var freq := float(entry.get("frequency", 1.0))
+		if freq > 0.0 and (allowed_levels.is_empty() or level in allowed_levels):
+			candidates.append(key)
+			weights.append(freq)
+			total_weight += freq
+
+	if candidates.is_empty():
+		return ""
+
+	var roll := randf() * total_weight
+	var cumulative := 0.0
+	for i in range(candidates.size()):
+		cumulative += weights[i]
+		if roll <= cumulative:
+			return candidates[i]
+
+	return candidates.back()
+
+
 
 func _apply_material_recursive(node: Node, mat: Material) -> void:
 	if node is MeshInstance3D:

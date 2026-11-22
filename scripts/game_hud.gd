@@ -4,10 +4,6 @@ var _lives_label: Label
 var _hull_label: Label
 var _score_label: Label
 
-var _missile_pips: Array[ColorRect] = []
-var _missile_title_lbl: Label
-var _missile_styles: Array[StyleBoxFlat] = []
-
 var _heat_bar: ColorRect
 var _heat_bg: ColorRect
 var _overheat_label: Label
@@ -16,6 +12,19 @@ var _final_score_label: Label
 var _flash_rect: ColorRect
 var _pitch_label: Label
 var score: int = 0
+
+const COLOR_REG_MISSILE := Color(0.2, 0.72, 1.0, 1.0)
+const COLOR_HOMING_MISSILE := Color(1.0, 0.48, 0.10, 1.0)
+
+var _reg_mag_holder: Control
+var _reg_mag_row: HBoxContainer
+var _reg_mag_pips: Array[ColorRect] = []
+var _reg_mag_revealed: bool = false
+
+var _homing_mag_holder: Control
+var _homing_mag_row: HBoxContainer
+var _homing_mag_pips: Array[ColorRect] = []
+var _homing_mag_revealed: bool = false
 
 var _radar: TacticalRadar
 
@@ -27,7 +36,6 @@ var _danger_label: Label
 var _splash_panel: Control
 var _level_clear_panel: CenterContainer
 
-var _collapse_warn_label: Label
 var _warn_pulse: float = 0.0
 
 var _briefing_panel: CenterContainer
@@ -91,16 +99,11 @@ func _build_hud() -> void:
 	_flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_flash_rect)
 
-	# TOP-LEFT: Lives & Score
+	# TOP-LEFT: Score, Lives & Hull
 	var top_left := VBoxContainer.new()
 	top_left.position = Vector2(24, 20)
 	top_left.add_theme_constant_override("separation", 6)
 	add_child(top_left)
-
-	_lives_label = Label.new()
-	_lives_label.text = "HULL INTEGRITY: ▲ ▲ ▲"
-	_lives_label.add_theme_color_override("font_color", Color(0.2, 0.95, 1.0))
-	top_left.add_child(_lives_label)
 
 	_score_label = Label.new()
 	_score_label.text = "SCORE: 000000"
@@ -120,7 +123,7 @@ func _build_hud() -> void:
 	_hull_label.add_theme_color_override("font_color", Color(0.2, 0.95, 1.0))
 	top_left.add_child(_hull_label)
 
-	# BOTTOM-LEFT: Laser Heat / Cooldown Gauge + Missiles Magazine
+	# BOTTOM-LEFT: Laser Heat / Cooldown Gauge + Aligned Missile Magazines
 	var bot_left := VBoxContainer.new()
 	bot_left.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	bot_left.position = Vector2(24, -124)
@@ -128,13 +131,13 @@ func _build_hud() -> void:
 	add_child(bot_left)
 
 	_overheat_label = Label.new()
-	_overheat_label.text = "LASER TEMP"
+	_overheat_label.text = "LASER HEAT: 0%"
 	_overheat_label.add_theme_font_override("font", font_small)
 	_overheat_label.add_theme_color_override("font_color", Color(0.2, 0.95, 1.0))
 	bot_left.add_child(_overheat_label)
 
 	_heat_bg = ColorRect.new()
-	_heat_bg.custom_minimum_size = Vector2(210, 14)
+	_heat_bg.custom_minimum_size = Vector2(280, 14)
 	_heat_bg.color = Color(0.05, 0.12, 0.18, 0.85)
 	bot_left.add_child(_heat_bg)
 
@@ -147,41 +150,23 @@ func _build_hud() -> void:
 	spacer.custom_minimum_size = Vector2(0, 4)
 	bot_left.add_child(spacer)
 
-	_missile_title_lbl = Label.new()
-	_missile_title_lbl.text = "MISSILES MAGAZINE"
-	_missile_title_lbl.add_theme_font_override("font", font_small)
-	_missile_title_lbl.add_theme_font_size_override("font_size", 16)
-	_missile_title_lbl.add_theme_color_override("font_color", Color(0.2, 0.72, 1.0))
-	bot_left.add_child(_missile_title_lbl)
+	# Regular Missile Row (aligned label + 6 ColorRect pips)
+	_reg_mag_holder = Control.new()
+	_reg_mag_holder.custom_minimum_size = Vector2(280, 18)
+	_reg_mag_holder.visible = false
+	bot_left.add_child(_reg_mag_holder)
 
-	var pip_row := HBoxContainer.new()
-	pip_row.custom_minimum_size = Vector2(210, 14)
-	pip_row.add_theme_constant_override("separation", 8)
-	bot_left.add_child(pip_row)
+	_reg_mag_row = _build_aligned_mag_row("MISSILES", COLOR_REG_MISSILE, font_small, _reg_mag_pips)
+	_reg_mag_holder.add_child(_reg_mag_row)
 
-	for i in range(6):
-		var pip_frame := PanelContainer.new()
-		pip_frame.custom_minimum_size = Vector2(30, 14)
-		var pip_style := StyleBoxFlat.new()
-		pip_style.bg_color = Color(0.04, 0.10, 0.16, 0.85)
-		pip_style.border_color = Color(0.2, 0.72, 1.0, 0.75)
-		pip_style.set_border_width_all(1)
-		pip_frame.add_theme_stylebox_override("panel", pip_style)
-		pip_row.add_child(pip_frame)
-		_missile_styles.append(pip_style)
+	# Homing Missile Row (aligned label + 6 ColorRect pips)
+	_homing_mag_holder = Control.new()
+	_homing_mag_holder.custom_minimum_size = Vector2(280, 18)
+	_homing_mag_holder.visible = false
+	bot_left.add_child(_homing_mag_holder)
 
-		var pip := ColorRect.new()
-		pip.custom_minimum_size = Vector2(28, 12)
-		pip.color = Color(0.2, 0.72, 1.0, 1.0)
-		pip_frame.add_child(pip)
-		_missile_pips.append(pip)
-
-	for i in range(6):
-		var pip := ColorRect.new()
-		pip.custom_minimum_size = Vector2(26, 14)
-		pip.color = Color(1.0, 0.55, 0.15, 1.0)
-		pip_row.add_child(pip)
-		_missile_pips.append(pip)
+	_homing_mag_row = _build_aligned_mag_row("HOMING", COLOR_HOMING_MISSILE, font_small, _homing_mag_pips)
+	_homing_mag_holder.add_child(_homing_mag_row)
 
 	# TOP-RIGHT: Pitch Mode Indicator
 	_pitch_label = Label.new()
@@ -469,27 +454,27 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Step 3: Advance to Next Sector when Level Clear screen is showing
 	if is_instance_valid(_level_clear_panel) and _level_clear_panel.visible:
 		if event.is_action_pressed("ui_accept"):
+			get_viewport().set_input_as_handled()
 			GameData.current_level = (GameData.current_level % GameData.LEVELS.size()) + 1
 			SFX.stop_all_sfx()
 			get_tree().paused = false
 			get_tree().reload_current_scene()
-			get_viewport().set_input_as_handled()
 		return
 
 	# Step 4: Restart on [R] (available anytime during gameplay or Game Over)
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_R:
+			get_viewport().set_input_as_handled()
 			SFX.stop_all_sfx()
 			get_tree().paused = false
 			get_tree().reload_current_scene()
-			get_viewport().set_input_as_handled()
 			return
 		elif event.keycode == KEY_L:
+			get_viewport().set_input_as_handled()
 			GameData.current_level = (GameData.current_level % GameData.LEVELS.size()) + 1
 			SFX.stop_all_sfx()
 			get_tree().paused = false
 			get_tree().reload_current_scene()
-			get_viewport().set_input_as_handled()
 			return
 
 	# Step 5: Game Over active — ESC / Start / B / Circle returns to Main Menu (and blocks Pause Menu)
@@ -594,33 +579,90 @@ func show_level_clear(completed_level: int, next_level_name: String) -> void:
 	tw.tween_property(_level_clear_panel, "modulate:a", 1.0, 0.35)
 
 
+func _build_aligned_mag_row(title: String, col: Color, font_res: Font, out_pips: Array[ColorRect]) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
 
-func update_missiles(loaded: int, maximum: int, homing: bool = false) -> void:
-	var active_col := Color(1.0, 0.22, 0.15, 1.0) if homing else Color(0.2, 0.72, 1.0, 1.0)
-	if is_instance_valid(_missile_title_lbl):
-		_missile_title_lbl.text = "HOMING MISSILES" if homing else "MISSILES MAGAZINE"
-		_missile_title_lbl.add_theme_color_override("font_color", active_col)
+	var lbl := Label.new()
+	lbl.text = title
+	lbl.custom_minimum_size = Vector2(88, 16) # Fixed width aligns both pip columns
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_override("font", font_res)
+	lbl.add_theme_color_override("font_color", col)
+	row.add_child(lbl)
 
-	for i in range(_missile_pips.size()):
-		if i < _missile_styles.size() and is_instance_valid(_missile_styles[i]):
-			_missile_styles[i].border_color = Color(active_col.r, active_col.g, active_col.b, 0.75)
-		if is_instance_valid(_missile_pips[i]):
-			_missile_pips[i].visible = i < loaded
-			_missile_pips[i].color = active_col
+	var pips_box := HBoxContainer.new()
+	pips_box.add_theme_constant_override("separation", 4)
+	row.add_child(pips_box)
+
+	out_pips.clear()
+	for i in range(6):
+		var pip := ColorRect.new()
+		pip.custom_minimum_size = Vector2(27, 12)
+		pip.color = col
+		pips_box.add_child(pip)
+		out_pips.append(pip)
+
+	return row
+
+
+func update_missile_magazines(
+	reg_count: int, reg_max: int, reg_unlocked: bool,
+	homing_count: int, homing_max: int, homing_unlocked: bool,
+	just_collected: bool = false
+) -> void:
+	_ensure_built()
+
+	if reg_unlocked and is_instance_valid(_reg_mag_holder):
+		_refresh_mag_pips(_reg_mag_pips, reg_count, COLOR_REG_MISSILE)
+		if not _reg_mag_revealed:
+			_reg_mag_revealed = true
+			_animate_mag_slide_in(_reg_mag_holder, _reg_mag_row)
+		elif just_collected and reg_count == reg_max:
+			_animate_mag_reload(_reg_mag_row)
+
+	if homing_unlocked and is_instance_valid(_homing_mag_holder):
+		_refresh_mag_pips(_homing_mag_pips, homing_count, COLOR_HOMING_MISSILE)
+		if not _homing_mag_revealed:
+			_homing_mag_revealed = true
+			_animate_mag_slide_in(_homing_mag_holder, _homing_mag_row)
+		elif just_collected and homing_count == homing_max:
+			_animate_mag_reload(_homing_mag_row)
+
+
+func _refresh_mag_pips(pips: Array[ColorRect], current: int, active_col: Color) -> void:
+	var empty_col := Color(active_col.r * 0.22, active_col.g * 0.22, active_col.b * 0.22, 0.45)
+	for i in range(pips.size()):
+		pips[i].color = active_col if i < current else empty_col
+
+
+func _animate_mag_slide_in(holder: Control, row: Control) -> void:
+	holder.visible = true
+	row.position = Vector2(-180.0, 0.0)
+	row.modulate.a = 0.0
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(row, "position:x", 0.0, 0.38).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(row, "modulate:a", 1.0, 0.25)
+
+
+func _animate_mag_reload(row: Control) -> void:
+	row.pivot_offset = row.size * 0.5
+	var tw := create_tween()
+	tw.tween_property(row, "scale", Vector2(1.08, 1.15), 0.1)
+	tw.tween_property(row, "scale", Vector2.ONE, 0.16)
+
+
+func _format_mag_pips(title: String, current: int, capacity: int) -> String:
+	var pips := ""
+	for i in range(capacity):
+		pips += "▮ " if i < current else "▯ "
+	return "%s: %s" % [title, pips.strip_edges()]
 
 
 func update_laser_heat(heat_ratio: float, overheated: bool) -> void:
 	_ensure_built()
 	var pct := clampf(heat_ratio, 0.0, 1.0)
-	_heat_bar.size.x = 240.0 * pct
-	if overheated:
-		_heat_bar.color = Color(1.0, 0.15, 0.25)
-		_overheat_label.text = "OVERHEATED // COOLING %d%%" % int(pct * 100.0)
-		_overheat_label.add_theme_color_override("font_color", Color(1.0, 0.2, 0.3))
-	else:
-		_heat_bar.color = Color(0.2, 0.95, 1.0).lerp(Color(1.0, 0.5, 0.1), pct)
-		_overheat_label.text = "LASER HEAT: %d%%" % int(pct * 100.0)
-		_overheat_label.add_theme_color_override("font_color", Color(0.2, 0.95, 1.0))
+	_heat_bar.size.x = 280.0 * pct
 
 
 func add_score(points: int) -> void:

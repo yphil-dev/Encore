@@ -84,6 +84,8 @@ script = ExtResource("4_k0juu")
 
 [node name="CourseSpawner" type="Node3D" parent="." unique_id=921992846]
 script = ExtResource("5_71j4m")
+asteroid_count = null
+area_radius = null
 
 [node name="GameHUD" type="CanvasLayer" parent="." unique_id=1150827640]
 script = ExtResource("7_i7141")

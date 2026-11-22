@@ -1037,7 +1037,7 @@ func add_life(amount: int = 1) -> void:
 func has_homing_missiles() -> bool:
 	for child in get_children():
 		if child.has_method("reload_missiles"):
-			return int(child.get("missiles_loaded")) > 0 and bool(child.get("homing_enabled"))
+			return int(child.get("homing_missiles")) > 0
 	return false
 
 
