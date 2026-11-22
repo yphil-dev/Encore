@@ -11,6 +11,8 @@ var _overheat_label: Label
 var _bot_left: VBoxContainer
 const BOT_LEFT_BASE_Y := -62.0 # Flush at the real bottom-left when only Laser Heat is shown
 
+var _laser_card: PanelContainer
+
 var _game_over_panel: CenterContainer
 var _game_over_restart_btn: Button
 var _game_over_menu_btn: Button
@@ -39,6 +41,13 @@ var _homing_mag_holder: Control
 var _homing_mag_row: HBoxContainer
 var _homing_mag_pips: Array[ColorRect] = []
 var _homing_mag_revealed: bool = false
+
+const COLOR_BLAST := Color(1.0, 0.14, 0.36, 1.0)
+
+var _blast_mag_holder: Control
+var _blast_mag_row: HBoxContainer
+var _blast_mag_pips: Array[ColorRect] = []
+var _blast_mag_revealed: bool = false
 
 var _radar: TacticalRadar
 
@@ -153,49 +162,69 @@ func _build_hud() -> void:
 	_hull_label.add_theme_color_override("font_color", Color(0.2, 0.95, 1.0))
 	top_left.add_child(_hull_label)
 
-	# BOTTOM-LEFT: Laser Heat / Cooldown Gauge + Aligned Missile Magazines
+	# BOTTOM-LEFT: Sleek Framed Weapons Rack (Laser + Regular Missiles + Homing + Nova Blast)
 	_bot_left = VBoxContainer.new()
 	_bot_left.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 
-	var initial_rows := (1 if "missiles" in GameData.unlocked_weapons else 0) + (1 if "homing_missiles" in GameData.unlocked_weapons else 0)
-	_bot_left.position = Vector2(24, BOT_LEFT_BASE_Y - (float(initial_rows) * 24.0))
-
+	var initial_rows := (
+		(1 if "missiles" in GameData.unlocked_weapons else 0)
+		+ (1 if "homing_missiles" in GameData.unlocked_weapons else 0)
+		+ (1 if "blast" in GameData.unlocked_weapons else 0)
+	)
+	_bot_left.position = Vector2(24, -76.0 - (float(initial_rows) * 34.0))
 	_bot_left.add_theme_constant_override("separation", 6)
 	add_child(_bot_left)
 
+	# 1. Pulse Laser Card
+	var laser_vbox := VBoxContainer.new()
+	laser_vbox.add_theme_constant_override("separation", 4)
+
 	_overheat_label = Label.new()
-	_overheat_label.text = "LASER HEAT: 0%"
+	_overheat_label.text = "PULSE LASER"
 	_overheat_label.add_theme_font_override("font", font_small)
 	_overheat_label.add_theme_color_override("font_color", Color(0.2, 0.95, 1.0))
-	_bot_left.add_child(_overheat_label)
+	laser_vbox.add_child(_overheat_label)
 
 	_heat_bg = ColorRect.new()
-	_heat_bg.custom_minimum_size = Vector2(280, 14)
-	_heat_bg.color = Color(0.05, 0.12, 0.18, 0.85)
-	_bot_left.add_child(_heat_bg)
+	_heat_bg.custom_minimum_size = Vector2(276, 10)
+	_heat_bg.color = Color(0.05, 0.12, 0.18, 0.9)
+	laser_vbox.add_child(_heat_bg)
 
 	_heat_bar = ColorRect.new()
-	_heat_bar.size = Vector2(0, 14)
+	_heat_bar.size = Vector2(0, 10)
 	_heat_bar.color = Color(0.2, 0.95, 1.0)
 	_heat_bg.add_child(_heat_bar)
 
-	# Regular Missile Row (aligned label + 6 ColorRect pips)
+	_laser_card = _wrap_weapon_card(laser_vbox, Color(0.2, 0.95, 1.0))
+	_laser_card.visible = "laser" in GameData.unlocked_weapons
+	_bot_left.add_child(_laser_card)
+
+	# 2. Regular Missile Card
 	_reg_mag_holder = Control.new()
-	_reg_mag_holder.custom_minimum_size = Vector2(280, 18)
+	_reg_mag_holder.custom_minimum_size = Vector2(296, 28)
 	_reg_mag_holder.visible = false
 	_bot_left.add_child(_reg_mag_holder)
 
-	_reg_mag_row = _build_aligned_mag_row("MISSILES", COLOR_REG_MISSILE, font_small, _reg_mag_pips)
-	_reg_mag_holder.add_child(_reg_mag_row)
+	_reg_mag_row = _build_aligned_mag_row("MISSILES", COLOR_REG_MISSILE, font_small, _reg_mag_pips, 6)
+	_reg_mag_holder.add_child(_wrap_weapon_card(_reg_mag_row, COLOR_REG_MISSILE))
 
-	# Homing Missile Row (aligned label + 6 ColorRect pips)
+	# 3. Homing Missile Card
 	_homing_mag_holder = Control.new()
-	_homing_mag_holder.custom_minimum_size = Vector2(280, 18)
+	_homing_mag_holder.custom_minimum_size = Vector2(296, 28)
 	_homing_mag_holder.visible = false
 	_bot_left.add_child(_homing_mag_holder)
 
-	_homing_mag_row = _build_aligned_mag_row("HOMING", COLOR_HOMING_MISSILE, font_small, _homing_mag_pips)
-	_homing_mag_holder.add_child(_homing_mag_row)
+	_homing_mag_row = _build_aligned_mag_row("HOMING", COLOR_HOMING_MISSILE, font_small, _homing_mag_pips, 6)
+	_homing_mag_holder.add_child(_wrap_weapon_card(_homing_mag_row, COLOR_HOMING_MISSILE))
+
+	# 4. Nova Blast Card
+	_blast_mag_holder = Control.new()
+	_blast_mag_holder.custom_minimum_size = Vector2(296, 28)
+	_blast_mag_holder.visible = false
+	_bot_left.add_child(_blast_mag_holder)
+
+	_blast_mag_row = _build_aligned_mag_row("BLAST", COLOR_BLAST, font_small, _blast_mag_pips, GameData.MAX_BLAST_CHARGES)
+	_blast_mag_holder.add_child(_wrap_weapon_card(_blast_mag_row, COLOR_BLAST))
 
 	# TOP-RIGHT: Pitch Mode Indicator
 	_pitch_label = Label.new()
@@ -477,7 +506,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			var ship := get_tree().current_scene.get_node_or_null("PlayerShip")
 			if is_instance_valid(ship) and ship.has_method("play_level_intro"):
 				ship.play_level_intro()
-			flash_weapons_ready()
 			get_viewport().set_input_as_handled()
 		return
 
@@ -622,13 +650,32 @@ func show_level_clear(completed_level: int, next_level_name: String) -> void:
 	tw.tween_property(_level_clear_panel, "modulate:a", 1.0, 0.35)
 
 
-func _build_aligned_mag_row(title: String, col: Color, font_res: Font, out_pips: Array[ColorRect]) -> HBoxContainer:
+func _wrap_weapon_card(inner: Control, accent_col: Color) -> PanelContainer:
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(296, 0)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.02, 0.06, 0.11, 0.88)
+	sb.border_color = Color(accent_col.r, accent_col.g, accent_col.b, 0.55)
+	sb.border_width_left = 4
+	sb.border_width_top = 1
+	sb.border_width_right = 1
+	sb.border_width_bottom = 1
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	sb.content_margin_top = 5
+	sb.content_margin_bottom = 5
+	card.add_theme_stylebox_override("panel", sb)
+	card.add_child(inner)
+	return card
+
+
+func _build_aligned_mag_row(title: String, col: Color, font_res: Font, out_pips: Array[ColorRect], pip_count: int = 6) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 
 	var lbl := Label.new()
 	lbl.text = title
-	lbl.custom_minimum_size = Vector2(88, 16) # Fixed width aligns both pip columns
+	lbl.custom_minimum_size = Vector2(84, 16)
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_override("font", font_res)
 	lbl.add_theme_color_override("font_color", col)
@@ -638,10 +685,11 @@ func _build_aligned_mag_row(title: String, col: Color, font_res: Font, out_pips:
 	pips_box.add_theme_constant_override("separation", 4)
 	row.add_child(pips_box)
 
+	var pip_w := (184.0 - float(pip_count - 1) * 4.0) / float(maxi(pip_count, 1))
 	out_pips.clear()
-	for i in range(6):
+	for i in range(pip_count):
 		var pip := ColorRect.new()
-		pip.custom_minimum_size = Vector2(27, 12)
+		pip.custom_minimum_size = Vector2(pip_w, 12)
 		pip.color = col
 		pips_box.add_child(pip)
 		out_pips.append(pip)
@@ -653,6 +701,14 @@ func flash_weapons_ready() -> void:
 	_ensure_built()
 	if not is_instance_valid(_heat_bg) or not is_instance_valid(_overheat_label):
 		return
+
+	if is_instance_valid(_laser_card) and not _laser_card.visible:
+		_laser_card.visible = true
+		_laser_card.position.x = -220.0
+		_laser_card.modulate.a = 0.0
+		var slide_tw := create_tween().set_parallel(true)
+		slide_tw.tween_property(_laser_card, "position:x", 0.0, 0.36).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		slide_tw.tween_property(_laser_card, "modulate:a", 1.0, 0.22)
 
 	var base_bg_col := Color(0.05, 0.12, 0.18, 0.85)
 	var base_lbl_col := Color(0.2, 0.95, 1.0)
@@ -703,8 +759,12 @@ func update_missile_magazines(
 func _reposition_weapons_stack() -> void:
 	if not is_instance_valid(_bot_left):
 		return
-	var unlocked_rows := (1 if _reg_mag_revealed else 0) + (1 if _homing_mag_revealed else 0)
-	var target_y := BOT_LEFT_BASE_Y - (float(unlocked_rows) * 24.0)
+	var unlocked_rows := (
+		(1 if _reg_mag_revealed else 0)
+		+ (1 if _homing_mag_revealed else 0)
+		+ (1 if _blast_mag_revealed else 0)
+	)
+	var target_y := -76.0 - (float(unlocked_rows) * 34.0)
 	var tw := create_tween()
 	tw.tween_property(_bot_left, "position:y", target_y, 0.34).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
@@ -753,7 +813,7 @@ func _format_mag_pips(title: String, current: int, capacity: int) -> String:
 func update_laser_heat(heat_ratio: float, overheated: bool) -> void:
 	_ensure_built()
 	var pct := clampf(heat_ratio, 0.0, 1.0)
-	_heat_bar.size.x = 280.0 * pct
+	_heat_bar.size.x = 276.0 * pct
 
 
 func add_score(points: int) -> void:
@@ -1195,3 +1255,16 @@ func show_banner(banner_text: String, accent_color: Color = Color(0.2, 0.95, 1.0
 			_active_banner = null
 			_active_banner_is_priority = false
 	)
+
+
+func update_blast_magazine(count: int, max_charges: int, just_unlocked: bool = false) -> void:
+	_ensure_built()
+	if not is_instance_valid(_blast_mag_holder):
+		return
+	_refresh_mag_pips(_blast_mag_pips, count, COLOR_BLAST)
+	if not _blast_mag_revealed:
+		_blast_mag_revealed = true
+		_animate_mag_slide_in(_blast_mag_holder, _blast_mag_row, _blast_mag_pips, COLOR_BLAST)
+		_reposition_weapons_stack()
+	elif just_unlocked or count > 0:
+		_animate_mag_reload(_blast_mag_row, _blast_mag_pips, COLOR_BLAST)

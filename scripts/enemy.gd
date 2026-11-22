@@ -17,6 +17,9 @@ const ENEMY_CATALOG := [
 ]
 
 static var _glow_tex: ImageTexture
+
+static var _last_deploy_voice_ms: int = 0
+
 var _halo: MeshInstance3D
 
 var hp: int = 1
@@ -287,6 +290,12 @@ func _build_enemy_visual() -> void:
 	scale = Vector3.ONE * 8.4
 
 	_attach_distance_glow()
+
+	var now_ms := Time.get_ticks_msec()
+	if now_ms - _last_deploy_voice_ms > 2200 and SFX.has_method("play_enemy_deployed"):
+		_last_deploy_voice_ms = now_ms
+		SFX.play_enemy_deployed(enemy_name)
+
 
 func _attach_distance_glow() -> void:
 	if _glow_tex == null:

@@ -12,7 +12,7 @@ const LEVELS := [
 const DEBUG_MODE: bool = true
 
 # Persistent run state across levels
-var unlocked_weapons: Array[String] = ["laser"] # Always unlocked from Level 1
+var unlocked_weapons: Array[String] = []
 var regular_missiles: int = 0
 var homing_missiles: int = 0
 var saved_lives: int = -1 # -1 = use ship's max_lives on fresh run
@@ -35,13 +35,12 @@ func _ready() -> void:
 
 
 func reset_run() -> void:
-	unlocked_weapons = ["laser"]
+	unlocked_weapons = []
 	regular_missiles = 0
 	homing_missiles = 0
 	saved_lives = -1
 	saved_hull = -1
 	blast_charges = 0
-
 
 func save_prefs() -> void:
 	var cfg := ConfigFile.new()

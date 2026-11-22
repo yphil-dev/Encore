@@ -65,6 +65,7 @@ func spawn_bonus(chosen_type: String, spawn_pos: Vector3) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if not GameData.DEBUG_MODE: return
 	var player := get_tree().current_scene.get_node_or_null("PlayerShip") as Node3D
 	if event is InputEventKey and event.pressed and not event.echo and is_instance_valid(player):
 		var forward := -player.global_transform.basis.z.normalized()

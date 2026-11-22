@@ -5,13 +5,13 @@ const BONUS_CATALOG := {
 	"laser": {
 		"name": "PULSE LASER",
 		"is_weapon": true,
-		"audio": "laser",
+		"audio": "voice_laser",
 		"radar_color": Color(0.2, 0.95, 1.0, 1.0), # Cyan
 		"levels": [],
 		"frequency": 0.0, # Starter weapon (granted automatically, never spawns as pickup)
 		},
 	"blast": {
-		"name": "NOVA BLAST",
+		"name": "BLAST WAVE",
 		"scene": preload("res://models/blast.glb"),
 		"radar_color": Color(1.0, 0.14, 0.36, 1.0), # Hot Crimson / Magenta
 		"use_embedded_mats": true,
@@ -260,27 +260,27 @@ func collect() -> void:
 
 
 func _pop_and_collect() -> void:
-
 	_collected = true
-	if bonus_type == "blast":
-		SFX.play("blast_boom", 3.5, 0.04)
-	else:
-		SFX.play("bonus", 2.0, 0.0)
+	SFX.play("bonus", 2.0, 0.0)
 
 	var entry: Dictionary = BONUS_CATALOG.get(bonus_type, {})
+	var audio_key: String = entry.get("audio", "")
+	if not audio_key.is_empty():
+		if entry.get("is_weapon", false) and SFX.has_method("play_new_weapon"):
+			SFX.play_new_weapon(audio_key)
+		else:
+			SFX.play(audio_key, 2.0, 0.0)
+
 	var bonus_name: String = entry.get("name", bonus_type.to_upper())
 	var bonus_col: Color = entry.get("radar_color", Color(0.2, 0.95, 1.0, 1.0))
 
 	var hud := get_tree().current_scene.get_node_or_null("GameHUD")
 	if is_instance_valid(hud) and hud.has_method("show_banner"):
-		hud.show_banner(bonus_name, bonus_col)
+		var prefix := "NEW WEAPON // " if entry.get("is_weapon", false) else ""
+		hud.show_banner(prefix + bonus_name, bonus_col)
 
 	if is_instance_valid(_player):
-		var pod: Node = null
-		for child in _player.get_children():
-			if child.has_method("reload_missiles"):
-				pod = child
-				break
+		var pod := _player.get_node_or_null("missile_pod")
 		match bonus_type:
 			"life":
 				if _player.has_method("add_life"):
@@ -298,18 +298,10 @@ func _pop_and_collect() -> void:
 				if _player.has_method("activate_shield"):
 					_player.activate_shield(10.0)
 			"blast":
-				if _player.has_method("trigger_nova_blast"):
-					_player.trigger_nova_blast()
+				if _player.has_method("add_blast_charge"):
+					_player.add_blast_charge(1)
 
+	# Burst of colored particles + quick pop scale before freeing
 	var tw := create_tween().set_parallel(true)
-	tw.tween_property(self, "scale", Vector3.ONE * 2.1, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	if is_instance_valid(_bubble_mesh) and _bubble_mesh.mesh != null:
-		var mat := _bubble_mesh.mesh.surface_get_material(0) as StandardMaterial3D
-		if mat != null:
-			tw.tween_property(mat, "albedo_color:a", 0.0, 0.22)
-	if is_instance_valid(_ring_mesh) and _ring_mesh.mesh != null:
-		var rmat := _ring_mesh.mesh.surface_get_material(0) as StandardMaterial3D
-		if rmat != null:
-			rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			tw.tween_property(rmat, "albedo_color:a", 0.0, 0.22)
+	tw.tween_property(self, "scale", Vector3.ONE * 1.45, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.chain().tween_callback(queue_free)

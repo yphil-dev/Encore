@@ -92,6 +92,8 @@ var laser_glow_color: Color = Color(3.0, 0.15, 1.8, 0.6)
 var _shield_timer: float = 0.0
 var _shield_visual: Node3D
 
+var _blast_was_pressed: bool = false
+
 func _ready() -> void:
 
 	lives = GameData.saved_lives if GameData.saved_lives > 0 else max_lives
@@ -104,8 +106,11 @@ func _ready() -> void:
 		if _hud.has_method("update_hull"):
 			_hud.update_hull(hull, max_hull)
 
-	# Always grant/activate the starter "laser" weapon at level start
-	grant_weapon_bonus("laser")
+	if is_instance_valid(_hud) and _hud.has_method("update_blast_magazine") and "blast" in GameData.unlocked_weapons:
+		_hud.update_blast_magazine(GameData.blast_charges, GameData.MAX_BLAST_CHARGES, false)
+
+	# Register starter "laser" silently at boot; announcement fires 1s after ship fly-in completes
+	grant_weapon_bonus("laser", false)
 
 	if is_instance_valid(camera):
 		_base_cam_pos = camera.position
@@ -171,7 +176,13 @@ func _physics_process(delta: float) -> void:
 			var start_pos := _base_cam_pos + Vector3(0.0, -4.5, 16.0)
 			ship_mesh.position = start_pos.lerp(_base_mesh_pos, smooth_t)
 		if _intro_timer <= 0.0:
-			SFX.play("luck", 2.0, 0.0)
+			if GameData.current_level == 1:
+				get_tree().create_timer(1.0).timeout.connect(func() -> void:
+					if is_instance_valid(self) and not _is_dead:
+						grant_weapon_bonus("laser", true)
+				)
+			elif not ("laser" in GameData.unlocked_weapons):
+				grant_weapon_bonus("laser", false)
 		return
 
 	if not has_homing_missiles():
@@ -336,6 +347,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					Color(1.0, 0.85, 0.2)
 				)
 		elif event.keycode == KEY_M:
+			add_blast_charge(GameData.MAX_BLAST_CHARGES)
 			for child in get_children():
 				if child.has_method("reload_missiles"):
 					child.reload_missiles(false)
@@ -460,6 +472,22 @@ func _handle_weapons(delta: float) -> void:
 
 	_update_reticle(delta, firing)
 
+	# Nova Blast Smart-Bomb Trigger (Circle / JOY_BUTTON_B or [N])
+	var blast_pressed := (
+		Input.is_key_pressed(KEY_N)
+		or Input.is_joy_button_pressed(0, JOY_BUTTON_B)
+	)
+	if blast_pressed and not _blast_was_pressed:
+		if GameData.blast_charges > 0:
+			GameData.blast_charges -= 1
+			if is_instance_valid(_hud) and _hud.has_method("update_blast_magazine"):
+				_hud.update_blast_magazine(GameData.blast_charges, GameData.MAX_BLAST_CHARGES, false)
+			SFX.play("blast_boom", 3.5, 0.04)
+			trigger_nova_blast()
+		else:
+			SFX.play("dry_fire", -2.0, 0.0)
+	_blast_was_pressed = blast_pressed
+
 	var active_cool := overheat_cool_rate if _laser_overheated else cool_rate
 	_laser_heat = maxf(0.0, _laser_heat - active_cool * delta)
 	if _laser_overheated and _laser_heat <= 0.0:
@@ -475,7 +503,8 @@ func _handle_weapons(delta: float) -> void:
 			_overheat_click_timer = 0.26
 	_laser_was_pressed = firing
 
-	if firing and _fire_timer <= 0.0 and not _laser_overheated:
+	var has_laser := "laser" in GameData.unlocked_weapons
+	if firing and _fire_timer <= 0.0 and not _laser_overheated and has_laser:
 		_fire_timer = fire_cooldown
 		_spawn_laser_bolt(left_gun.global_position)
 		_spawn_laser_bolt(right_gun.global_position)
@@ -1136,18 +1165,32 @@ func _pop_shield_bubble() -> void:
 	tween.chain().tween_callback(pop_mesh.queue_free)
 
 
-func grant_weapon_bonus(weapon_id: String) -> void:
+func grant_weapon_bonus(weapon_id: String, announce: bool = true) -> void:
 	if not (weapon_id in GameData.unlocked_weapons):
 		GameData.unlocked_weapons.append(weapon_id)
+	var entry: Dictionary = Bonus.BONUS_CATALOG.get(weapon_id, {})
+	if announce and not entry.is_empty():
+		var audio_key: String = entry.get("audio", weapon_id)
+		if SFX.has_method("play_new_weapon"):
+			SFX.play_new_weapon(audio_key)
 	if is_instance_valid(_hud):
 		if _hud.has_method("flash_weapon_slot"):
 			_hud.flash_weapon_slot(weapon_id)
-		var entry: Dictionary = Bonus.BONUS_CATALOG.get(weapon_id, {})
-		if not entry.is_empty() and _hud.has_method("show_banner"):
+		if announce and not entry.is_empty() and _hud.has_method("show_banner"):
 			_hud.show_banner(
-				entry.get("name", weapon_id.to_upper()),
+				"NEW WEAPON // " + entry.get("name", weapon_id.to_upper()),
 				entry.get("radar_color", Color(0.2, 0.95, 1.0, 1.0))
 			)
+
+
+func add_blast_charge(amount: int = 1) -> void:
+	var was_locked := not ("blast" in GameData.unlocked_weapons)
+	if was_locked:
+		GameData.unlocked_weapons.append("blast")
+	GameData.blast_charges = clampi(GameData.blast_charges + amount, 0, GameData.MAX_BLAST_CHARGES)
+	if is_instance_valid(_hud) and _hud.has_method("update_blast_magazine"):
+		_hud.update_blast_magazine(GameData.blast_charges, GameData.MAX_BLAST_CHARGES, was_locked)
+
 
 
 func trigger_nova_blast() -> void:
@@ -1184,7 +1227,7 @@ func trigger_nova_blast() -> void:
 		else:
 			enemy.queue_free()
 
-	if total_blast_points > 0 and has_method("add_score"):
+	if total_blast_points > 0 and is_instance_valid(_hud) and _hud.has_method("add_score"):
 		_hud.add_score(total_blast_points)
 
 	var projectiles := get_tree().get_nodes_in_group("enemy_projectile").duplicate()

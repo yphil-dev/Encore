@@ -10,7 +10,10 @@ extends Node
 @export_range(0.1, 1.0, 0.05) var laser_gain: float = 0.85
 
 const RADIO_SOUNDS := [
-	"luck", "life", "repair", "missiles", "homing_missiles", "shield", "blast", "laser", "weapon_prefix"
+	"luck", "life", "repair", "missiles", "homing_missiles", "shield", "blast",
+	"voice_laser", "weapon_prefix", "deployed_suffix",
+	"voice_cog", "voice_knot", "voice_pyramid", "voice_honeycomb",
+	"voice_diamond", "voice_ico", "voice_star", "voice_enemy_locked"
 ]
 
 const ENGINE_HUM_MAX_VOLUME_DB: float = -10.0 # Adjust engine hum loudness here (-40.0 = quiet, -12.0 = loud)
@@ -118,7 +121,7 @@ func _ready() -> void:
 		_sounds["weapon_prefix"] = load("res://audio/weapon.wav")
 
 	if ResourceLoader.exists("res://audio/laser.wav"):
-		_sounds["laser"] = load("res://audio/laser.wav")
+		_sounds["voice_laser"] = load("res://audio/laser.wav")
 
 	if ResourceLoader.exists("res://audio/bonus.ogg"):
 		var bonus_stream := load("res://audio/bonus.ogg")
@@ -126,17 +129,19 @@ func _ready() -> void:
 			(bonus_stream as AudioStreamOggVorbis).loop = false
 		_sounds["bonus"] = bonus_stream
 
-
 	if ResourceLoader.exists("res://audio/explosion.ogg"):
 		var blast_boom := load("res://audio/explosion.ogg")
 		if blast_boom is AudioStreamOggVorbis:
 			(blast_boom as AudioStreamOggVorbis).loop = false
 		_sounds["blast_boom"] = blast_boom
 
+	if ResourceLoader.exists("res://audio/deployed.wav"):
+		_sounds["deployed_suffix"] = load("res://audio/deployed.wav")
+
 	for v_name in ["cog", "knot", "pyramid", "honeycomb", "diamond", "ico", "star"]:
-		var deployed_path := "res://audio/%s_deployed.wav" % v_name
-		if ResourceLoader.exists(deployed_path):
-			_sounds["voice_" + v_name] = load(deployed_path)
+		var name_path := "res://audio/%s.wav" % v_name
+		if ResourceLoader.exists(name_path):
+			_sounds["voice_" + v_name] = load(name_path)
 
 	if ResourceLoader.exists("res://audio/locked.wav"):
 		_sounds["voice_enemy_locked"] = load("res://audio/locked.wav")
@@ -171,8 +176,6 @@ func play_level_music(lvl_num: int) -> void:
 	if _active_music_level == lvl_num and is_instance_valid(_music_player) and _music_player.playing:
 		return
 	_active_music_level = lvl_num
-
-	voice_muted = false
 
 	if not _level_music.has(lvl_num):
 		_level_music[lvl_num] = _gen_synthwave_loop(lvl_num)
@@ -216,7 +219,7 @@ func play_new_weapon(weapon_sound: String) -> void:
 	var prefix_stream: AudioStream = _sounds.get("weapon_prefix", null)
 	var name_stream: AudioStream = _sounds.get(weapon_sound, null)
 
-	if prefix_stream != null and is_instance_valid(_radio_player):
+	if prefix_stream != null:
 		play("weapon_prefix", 2.0, 0.0)
 		var wait_len := maxf(prefix_stream.get_length() - 0.06, 0.45)
 		get_tree().create_timer(wait_len).timeout.connect(func() -> void:
@@ -225,6 +228,23 @@ func play_new_weapon(weapon_sound: String) -> void:
 		)
 	elif name_stream != null:
 		play(weapon_sound, 2.0, 0.0)
+
+
+func play_enemy_deployed(enemy_name: String) -> void:
+	if voice_muted:
+		return
+	var key := "voice_" + enemy_name.to_lower()
+	var name_stream: AudioStream = _sounds.get(key, null)
+	var suffix_stream: AudioStream = _sounds.get("deployed_suffix", null)
+
+	if name_stream != null:
+		play(key, 2.0, 0.0)
+		if suffix_stream != null:
+			var wait_len := maxf(name_stream.get_length() - 0.06, 0.35)
+			get_tree().create_timer(wait_len).timeout.connect(func() -> void:
+				if not voice_muted:
+					play("deployed_suffix", 2.0, 0.0)
+			)
 
 
 func stop_all_sfx() -> void:
