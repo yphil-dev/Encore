@@ -1,0 +1,8 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://c88nhflw0ol2g"]
+
+[resource]
+resource_name = "Spikes"
+cull_mode = 2
+albedo_color = Color(0.8117647, 0.84705883, 0.8901961, 1)
+metallic = 0.95
+roughness = 0.2

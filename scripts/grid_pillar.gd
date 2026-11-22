@@ -1,0 +1,430 @@
+class_name GridPillar
+extends StaticBody3D
+
+var _max_hp: int = 2
+var _hp: int = 2
+
+const TELEGRAPH_TIME: float = 1.35
+const RISE_TIME: float = 1.05
+const SPIT_CHARGE_TIME: float = 1.05
+const MAX_ACTIVE_ENEMIES: int = 14
+
+const SETTLED_BLUE := Color(0.15, 0.82, 1.0, 1.0)
+var _settled_color: Color = SETTLED_BLUE
+const CRITICAL_ORANGE := Color(1.0, 0.42, 0.05, 1.0)
+const HIT_FLASH_RED := Color(2.8, 0.25, 0.35, 1.0)
+
+var cell_size: float = 32.0
+var pillar_length: float = 256.0
+var axis: Vector3 = Vector3.UP
+var cell_key: String = ""
+var target_pos: Vector3 = Vector3.ZERO
+var hidden_pos: Vector3 = Vector3.ZERO
+
+var player: Node3D
+var enemy_scene: PackedScene
+var spit_interval: float = 3.5
+var branch_interval: float = 7.5
+var on_freed: Callable
+var on_branch_request: Callable
+
+var _warn: MeshInstance3D
+var _line_mat: StandardMaterial3D
+var _core_mat: StandardMaterial3D
+var _age: float = 0.0
+var _hit_flash: float = 0.0
+var _spit_timer: float = 1.5
+var _branch_timer: float = 4.0
+var _launched: bool = false
+var _dying: bool = false
+var _spitting: bool = false
+
+var _enemies_spawned: int = 0
+var max_enemies_per_pillar: int = 1
+
+func setup_beam(p_key: String, p_target_pos: Vector3, p_axis: Vector3, p_length: float, p_cell: float, p_player: Node3D, p_enemy: PackedScene, p_spit_interval: float, p_branch_interval: float, p_on_freed: Callable, p_on_branch: Callable) -> void:
+	cell_key = p_key
+	target_pos = p_target_pos
+	axis = p_axis.normalized()
+	pillar_length = p_length
+	cell_size = p_cell
+	player = p_player
+	enemy_scene = p_enemy
+	spit_interval = p_spit_interval
+	branch_interval = p_branch_interval
+	on_freed = p_on_freed
+	on_branch_request = p_on_branch
+
+	_settled_color = GameData.get_level_data().get("pillar_color", _settled_color)
+
+	var lvl: Dictionary = GameData.get_level_data()
+	_settled_color = lvl.get("pillar_color", SETTLED_BLUE)
+	_max_hp = lvl.get("pillar_hp", 2)
+	_hp = _max_hp
+
+
+	_spit_timer = randf_range(0.8, spit_interval)
+	_branch_timer = randf_range(branch_interval * 0.6, branch_interval * 1.3)
+	hidden_pos = target_pos - (axis * pillar_length)
+
+	add_to_group("pillar")
+	position = hidden_pos
+	visible = false
+
+	if axis.is_equal_approx(Vector3.RIGHT):
+		rotation_degrees = Vector3(0.0, 0.0, -90.0)
+	elif axis.is_equal_approx(Vector3.BACK):
+		rotation_degrees = Vector3(90.0, 0.0, 0.0)
+
+	_build_visuals_and_collider()
+	_spawn_warning()
+
+func _build_visuals_and_collider() -> void:
+	var col := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(cell_size * 1.35, pillar_length, cell_size * 1.35)
+	col.shape = box
+	col.position = Vector3(0.0, pillar_length * 0.5, 0.0)
+	add_child(col)
+
+	_core_mat = StandardMaterial3D.new()
+	_core_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_core_mat.albedo_color = Color(0.02, 0.08, 0.14, 1.0)
+
+	var core := MeshInstance3D.new()
+	var core_box := BoxMesh.new()
+	core_box.size = Vector3(cell_size * 0.985, pillar_length, cell_size * 0.985)
+	core.mesh = core_box
+	core.material_override = _core_mat
+	core.position = Vector3(0.0, pillar_length * 0.5, 0.0)
+	add_child(core)
+
+	_line_mat = StandardMaterial3D.new()
+	_line_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_line_mat.albedo_color = Color(0.2, 0.95, 1.0, 1.0)
+
+	var wire := MeshInstance3D.new()
+	wire.mesh = _build_wireframe()
+	wire.material_override = _line_mat
+	add_child(wire)
+
+
+func _spawn_warning() -> void:
+	var warn_mat := StandardMaterial3D.new()
+	warn_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	warn_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	warn_mat.albedo_color = Color(1.0, 0.15, 0.35, 0.85)
+
+	_warn = MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(cell_size * 0.96, cell_size * 0.96)
+	_warn.mesh = plane
+	_warn.material_override = warn_mat
+	Engine.get_main_loop().current_scene.call_deferred("add_child", _warn)
+	_warn.position = target_pos + (axis * 0.08)
+	_warn.rotation = rotation
+	SFX.play("pillar_warn", -2.0, 0.05)
+
+
+func _process(delta: float) -> void:
+	if _dying:
+		return
+
+	_age += delta
+
+	if _age < TELEGRAPH_TIME:
+		if is_instance_valid(_warn):
+			var freq := lerpf(4.0, 14.0, _age / TELEGRAPH_TIME)
+			var pulse := 1.0 + sin(_age * freq * PI) * 0.18
+			_warn.scale = Vector3(pulse, 1.0, pulse)
+		return
+
+	if _age < TELEGRAPH_TIME + RISE_TIME:
+		if not _launched:
+			_launched = true
+			if is_instance_valid(_warn):
+				_warn.queue_free()
+			visible = true
+			SFX.play("pillar_slam", 3.5, 0.06)
+
+		var t := (_age - TELEGRAPH_TIME) / RISE_TIME
+		position = hidden_pos.lerp(target_pos, 1.0 - pow(1.0 - t, 4.0))
+
+		if t < 0.80:
+			_line_mat.albedo_color = Color.from_hsv(fmod(_age * 3.5, 1.0), 0.85, 1.0)
+		else:
+			_line_mat.albedo_color = _line_mat.albedo_color.lerp(_settled_color, (t - 0.80) / 0.20)
+		return
+
+	position = target_pos
+	_update_active_state(delta)
+
+func _update_active_state(delta: float) -> void:
+	if not _spitting and _enemies_spawned < max_enemies_per_pillar:
+		_spit_timer -= delta
+		if _spit_timer <= 0.0:
+			_spit_timer = spit_interval
+			if get_tree().get_nodes_in_group("enemy_drone").size() < MAX_ACTIVE_ENEMIES:
+				_enemies_spawned += 1
+				_spit_enemy()
+
+	var dmg := clampf(1.0 - (float(_hp) / float(_max_hp)), 0.0, 1.0)
+	var base_line := _settled_color.lerp(CRITICAL_ORANGE, pow(dmg, 0.85))
+	var base_core := Color(0.02, 0.08, 0.14).lerp(Color(0.32, 0.10, 0.02), dmg)
+
+	if _hit_flash > 0.0:
+		_hit_flash = maxf(0.0, _hit_flash - delta)
+		var ft := _hit_flash / 0.25
+		_line_mat.albedo_color = base_line.lerp(Color(3.0, 3.0, 3.0, 1.0), ft)
+		_core_mat.albedo_color = base_core.lerp(Color(0.85, 0.95, 1.0, 1.0), ft * 0.85)
+	else:
+		_line_mat.albedo_color = base_line
+		_core_mat.albedo_color = base_core
+
+
+func take_laser_hit(hit_pos: Vector3) -> void:
+	if _dying or not _launched:
+		return
+
+	_hp -= 1
+	_hit_flash = 0.25
+	_line_mat.albedo_color = Color(3.0, 3.0, 3.0, 1.0)
+	_core_mat.albedo_color = Color(0.85, 0.95, 1.0, 1.0)
+	_spawn_hit_pulse_band(hit_pos)
+	SFX.play("hull_hit", -1.0, 0.12)
+
+	if _hp > 0:
+		var p_scale := lerpf(0.85, 1.25, 1.0 - (float(_hp) / float(_max_hp)))
+		var gp := AudioStreamPlayer.new()
+		gp.stream = SFX._sounds.get("pillar_growl")
+		gp.pitch_scale = p_scale
+		gp.volume_db = 1.0
+		get_tree().current_scene.add_child(gp)
+		gp.play()
+		gp.finished.connect(gp.queue_free)
+	else:
+		_shatter_pillar(hit_pos)
+
+func _spawn_hit_pulse_band(hit_pos: Vector3) -> void:
+	# Spawns a bright white 34m collar around the pillar at the exact impact height!
+	var band := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(cell_size * 1.08, 6.0, cell_size * 1.08)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(2.8, 2.8, 2.8, 0.95)
+	box.material = mat
+	band.mesh = box
+	add_child(band)
+
+	var local_hit := to_local(hit_pos)
+	var clamped_y := clampf(local_hit.y, 4.0, pillar_length - 4.0)
+	band.position = Vector3(0.0, clamped_y, 0.0)
+
+	var tw := band.create_tween().set_parallel(true)
+	tw.tween_property(band, "scale", Vector3(1.45, 2.4, 1.45), 0.24)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.24)
+	tw.chain().tween_callback(band.queue_free)
+
+
+func check_segment_hit(seg_a: Vector3, seg_b: Vector3) -> Variant:
+	if _dying or not _launched:
+		return null
+	# Transform the laser segment into the pillar's exact local space!
+	var inv := global_transform.affine_inverse()
+	var local_a := inv * seg_a
+	var local_b := inv * seg_b
+	# Generous hitbox matching the visual wireframe + 4m forgiveness margin
+	var half_w := (cell_size * 0.5) + 4.0
+	var aabb := AABB(Vector3(-half_w, -2.0, -half_w), Vector3(half_w * 2.0, pillar_length + 4.0, half_w * 2.0))
+	var local_hit = aabb.intersects_segment(local_a, local_b)
+	if local_hit != null:
+		return global_transform * (local_hit as Vector3)
+	return null
+
+
+func take_missile_hit(hit_pos: Vector3) -> void:
+	if _dying or not _launched:
+		return
+	_shatter_pillar(hit_pos)
+
+func _shatter_pillar(hit_pos: Vector3) -> void:
+	if _dying or not _launched:
+		return
+	_dying = true
+	SFX.play("pillar_growl", 4.0, 0.02)
+
+	var hud := get_tree().current_scene.get_node_or_null("GameHUD")
+	if is_instance_valid(hud) and hud.has_method("add_score"):
+		hud.add_score(300)
+
+	var grid := get_tree().current_scene.get_node_or_null("GridFloor")
+	if is_instance_valid(grid) and grid.has_method("on_pillar_destroyed"):
+		grid.on_pillar_destroyed()
+
+	var tw := create_tween()
+	tw.tween_interval(0.10)
+	tw.tween_method(func(t: float) -> void:
+		_line_mat.albedo_color = _line_mat.albedo_color.lerp(Color(2.4, 0.75, 0.1), t)
+		_core_mat.albedo_color = _core_mat.albedo_color.lerp(Color(0.65, 0.2, 0.02), t)
+	, 0.0, 1.0, 0.22)
+	tw.tween_method(func(t: float) -> void:
+		_line_mat.albedo_color = Color(2.4, 0.75, 0.1).lerp(Color(3.2, 3.2, 3.2), t)
+		_core_mat.albedo_color = Color(0.65, 0.2, 0.02).lerp(Color(2.8, 2.8, 2.8), t)
+	, 0.0, 1.0, 0.14)
+	tw.tween_callback(func() -> void:
+		SFX.play("pillar_shatter", 4.0, 0.06)
+		_spawn_glass_shards(hit_pos)
+		_cleanup_and_free()
+	)
+
+
+func _spit_enemy() -> void:
+	if _dying or enemy_scene == null:
+		return
+
+	if get_parent().get("_lattice_collapsed") == true:
+		return
+
+	_spitting = true
+	var hw := cell_size * 0.5
+	var max_cell := mini(6, int(pillar_length / cell_size) - 2)
+	var cell_idx := randi_range(1, maxi(1, max_cell))
+	var local_dist := (float(cell_idx) + 0.5) * cell_size
+
+	var side_choice := randi_range(0, 3)
+	var local_normal := Vector3.BACK
+	var local_rot := Vector3.ZERO
+	if side_choice == 1:
+		local_normal = Vector3.FORWARD
+		local_rot = Vector3(0.0, PI, 0.0)
+	elif side_choice == 2:
+		local_normal = Vector3.RIGHT
+		local_rot = Vector3(0.0, PI * 0.5, 0.0)
+	elif side_choice == 3:
+		local_normal = Vector3.LEFT
+		local_rot = Vector3(0.0, -PI * 0.5, 0.0)
+
+	var port_mat := StandardMaterial3D.new()
+	port_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	port_mat.albedo_color = _settled_color
+
+	var port := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(cell_size * 0.96, cell_size * 0.96)
+	quad.material = port_mat
+	port.mesh = quad
+	port.position = (local_normal * (hw + 0.08)) + Vector3(0.0, local_dist, 0.0)
+	port.rotation = local_rot
+	add_child(port)
+
+	var tw := create_tween()
+	tw.tween_method(func(t: float) -> void:
+		if is_instance_valid(port_mat):
+			port_mat.albedo_color = _settled_color.lerp(Color(3.2, 3.2, 3.2), pow(t, 1.3))
+	, 0.0, 1.0, SPIT_CHARGE_TIME)
+	tw.tween_callback(func() -> void:
+		_spitting = false
+		var world_port_pos := port.global_position if is_instance_valid(port) else (global_position + axis * local_dist)
+		var world_normal := (global_transform.basis * local_normal).normalized()
+		if is_instance_valid(port):
+			port.queue_free()
+		if _dying:
+			return
+
+		SFX.play("pillar_spit", 2.0, 0.1)
+		var enemy: Area3D = enemy_scene.instantiate()
+		get_parent().add_child(enemy)
+		var spawn_pos := world_port_pos + world_normal * 2.5
+		enemy.global_position = spawn_pos
+		SFX.announce_enemy_deployed(enemy.enemy_name)
+		if enemy.has_method("set_spit_velocity"):
+			if not is_instance_valid(player):
+				player = get_tree().current_scene.get_node_or_null("PlayerShip")
+			var target_p := player.global_position if is_instance_valid(player) else (spawn_pos + world_normal * 20.0)
+			var dir := (world_normal * 0.45 + (target_p - spawn_pos).normalized() * 0.85).normalized()
+			enemy.set_spit_velocity(dir * 42.0)
+	)
+
+
+func _spawn_glass_shards(hit_pos: Vector3) -> void:
+	var root := Node3D.new()
+	get_tree().current_scene.add_child(root)
+	root.global_position = hit_pos
+
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = Color(0.75, 0.96, 1.0, 0.85)
+
+	var spread := cell_size * 0.45
+	var shards := Array()
+	for i in range(30):
+		var mi := MeshInstance3D.new()
+		var quad := QuadMesh.new()
+		var s := randf_range(4.5, 10.0)
+		quad.size = Vector2(s, s)
+		quad.material = mat
+		mi.mesh = quad
+		root.add_child(mi)
+		mi.position = Vector3(randf_range(-spread, spread), randf_range(-spread, spread), randf_range(-spread, spread))
+		mi.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
+		var vel := Vector3(randf_range(-1, 1), randf_range(-0.4, 0.9), randf_range(-1, 1)).normalized() * randf_range(28.0, 68.0)
+		var spin := Vector3(randf_range(-8, 8), randf_range(-8, 8), randf_range(-8, 8))
+		shards.append({ "n": mi, "v": vel, "s": spin })
+
+	var tw := root.create_tween()
+	tw.tween_method(func(t: float) -> void:
+		mat.albedo_color.a = lerpf(0.9, 0.0, pow(t, 1.4))
+		for item in shards:
+			var n: MeshInstance3D = item.get("n")
+			if is_instance_valid(n):
+				var v: Vector3 = item.get("v")
+				n.position += v * 0.016
+				v.y -= 24.0 * 0.016
+				item.set("v", v)
+				n.rotation += item.get("s") * 0.016
+				n.scale = Vector3.ONE * lerpf(1.0, 0.25, t)
+	, 0.0, 1.0, 1.25)
+	tw.tween_callback(root.queue_free)
+
+func _build_wireframe() -> ImmediateMesh:
+	var imm := ImmediateMesh.new()
+	imm.surface_begin(Mesh.PRIMITIVE_LINES)
+	var hw := cell_size * 0.5
+	var c0 := Vector3(-hw, 0.0, -hw)
+	var c1 := Vector3(hw, 0.0, -hw)
+	var c2 := Vector3(hw, 0.0, hw)
+	var c3 := Vector3(-hw, 0.0, hw)
+
+	imm.surface_add_vertex(c0)
+	imm.surface_add_vertex(Vector3(c0.x, pillar_length, c0.z))
+	imm.surface_add_vertex(c1)
+	imm.surface_add_vertex(Vector3(c1.x, pillar_length, c1.z))
+	imm.surface_add_vertex(c2)
+	imm.surface_add_vertex(Vector3(c2.x, pillar_length, c2.z))
+	imm.surface_add_vertex(c3)
+	imm.surface_add_vertex(Vector3(c3.x, pillar_length, c3.z))
+
+	for r in range(1, int(pillar_length / cell_size) + 1):
+		var y := Vector3(0.0, r * cell_size, 0.0)
+		imm.surface_add_vertex(c0 + y)
+		imm.surface_add_vertex(c1 + y)
+		imm.surface_add_vertex(c1 + y)
+		imm.surface_add_vertex(c2 + y)
+		imm.surface_add_vertex(c2 + y)
+		imm.surface_add_vertex(c3 + y)
+		imm.surface_add_vertex(c3 + y)
+		imm.surface_add_vertex(c0 + y)
+	imm.surface_end()
+	return imm
+
+
+func _cleanup_and_free() -> void:
+	if is_instance_valid(_warn):
+		_warn.queue_free()
+	if on_freed.is_valid():
+		on_freed.call(cell_key)
+	queue_free()

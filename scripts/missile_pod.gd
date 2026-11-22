@@ -1,0 +1,247 @@
+extends Node3D
+
+@export var max_missiles: int = 6
+@export var reload_time: float = 2.8
+@export var speed: float = 82.0
+@export var turn_rate: float = 3.2
+
+var missiles_loaded: int = 0
+var _reload_timer: float = 0.0
+var _missiles := Array()
+var _next_left: bool = true
+var _fire_was_pressed: bool = false
+
+var homing_enabled: bool = false
+
+@onready var _ship: CharacterBody3D = get_parent()
+@onready var _left_gun: Marker3D = get_node("../player_ship/LeftGun")
+@onready var _right_gun: Marker3D = get_node("../player_ship/RightGun")
+@onready var _hud := get_tree().current_scene.get_node_or_null("GameHUD")
+
+
+func _ready() -> void:
+	if is_instance_valid(_hud) and _hud.has_method("update_missiles"):
+		_hud.update_missiles(missiles_loaded, max_missiles, homing_enabled)
+
+
+func _physics_process(delta: float) -> void:
+
+	var pressed := (
+		Input.is_key_pressed(KEY_ENTER)
+		or Input.is_key_pressed(KEY_KP_ENTER)
+		or Input.is_key_pressed(KEY_B)
+		or Input.is_joy_button_pressed(0, JOY_BUTTON_X)
+	)
+
+	# Ignore held Enter/Start from dismissing the briefing screen or during the ship fly-in intro
+	if is_instance_valid(_ship) and _ship.get("_intro_timer") > 0.0:
+		_fire_was_pressed = pressed
+		_update_missiles(delta)
+		return
+
+	if pressed and not _fire_was_pressed:
+		if missiles_loaded > 0:
+			missiles_loaded -= 1
+			if is_instance_valid(_hud):
+				_hud.update_missiles(missiles_loaded, max_missiles, homing_enabled)
+			var target_to_track: Area3D = _ship.get_locked_target() if homing_enabled else null
+			_launch(target_to_track)
+		else:
+			SFX.play("dry_fire", -2.0, 0.0)
+
+	_fire_was_pressed = pressed
+	_update_missiles(delta)
+
+static var _missile_mesh: CapsuleMesh
+static var _ring_mesh: TorusMesh
+
+func _launch(target: Area3D) -> void:
+	var is_homing := homing_enabled
+	var warhead_col := Color(1.0, 0.22, 0.15, 1.0) if is_homing else Color(0.2, 0.72, 1.0, 1.0)
+
+	if _missile_mesh == null:
+		_missile_mesh = CapsuleMesh.new()
+		_missile_mesh.radius = 0.24
+		_missile_mesh.height = 1.9
+		_missile_mesh.radial_segments = 10
+		_missile_mesh.rings = 4
+
+	var body_mat := StandardMaterial3D.new()
+	body_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	body_mat.albedo_color = warhead_col
+
+	var missile := Node3D.new()
+	var body := MeshInstance3D.new()
+	body.mesh = _missile_mesh
+	body.material_override = body_mat
+	body.rotation_degrees.x = 90.0
+	missile.add_child(body)
+	get_tree().current_scene.add_child(missile)
+
+	var spawn_pos := _left_gun.global_position if _next_left else _right_gun.global_position
+	_next_left = not _next_left
+	missile.global_position = spawn_pos
+
+	var cam := _ship.get_node_or_null("Camera3D") as Camera3D
+	var aim_point := spawn_pos + (-_ship.global_transform.basis.z * 320.0)
+	if is_instance_valid(cam):
+		aim_point = cam.global_position + (-cam.global_transform.basis.z * 320.0)
+
+	var forward := (aim_point - spawn_pos).normalized()
+	if is_instance_valid(target):
+		var wing_out := _ship.global_transform.basis.x * (-0.28 if not _next_left else 0.28)
+		var lift_up := _ship.global_transform.basis.y * 0.12
+		forward = (forward + wing_out + lift_up).normalized()
+
+	missile.look_at(spawn_pos + forward, Vector3.UP)
+
+	var init_vel: Vector3 = (_ship.velocity * 0.25) + (forward * 62.0)
+	_missiles.append({
+		"node": missile,
+		"vel": init_vel,
+		"target": target,
+		"age": 0.0,
+		"life": 9.0,
+		"puff": 0.0,
+		"trail_color": warhead_col,
+	})
+
+func reload_missiles(homing: bool) -> void:
+	missiles_loaded = max_missiles
+	homing_enabled = homing
+	if is_instance_valid(_hud) and _hud.has_method("update_missiles"):
+		_hud.update_missiles(missiles_loaded, max_missiles, homing_enabled)
+	SFX.play("lock_on", 3.5 if homing else 2.0, 0.0)
+
+func _update_missiles(delta: float) -> void:
+	var spawner := get_tree().current_scene.get_node_or_null("CourseSpawner")
+	for i in range(_missiles.size() - 1, -1, -1):
+		var m: Dictionary = _missiles.get(i)
+		if not is_instance_valid(m.get("node")):
+			_missiles.remove_at(i)
+			continue
+
+		var node: Node3D = m.get("node")
+		var old_pos := node.global_position
+		var vel: Vector3 = m.get("vel")
+		m["age"] += delta
+		m["life"] -= delta
+		m["puff"] += delta
+
+		if m["age"] > 0.16:
+			var spd := move_toward(vel.length(), speed, 95.0 * delta)
+			var dir := vel.normalized()
+			var tgt = m.get("target")
+			if is_instance_valid(tgt) and (tgt as Node).is_in_group("target"):
+				var to_t := (tgt as Node3D).global_position - old_pos
+				var dist := to_t.length()
+				if dist > 0.01:
+					var rate := turn_rate * (2.5 if dist < 18.0 else 1.0)
+					dir = dir.slerp(to_t / dist, clampf(rate * delta, 0.0, 1.0)).normalized()
+			vel = dir * spd
+			m["vel"] = vel
+
+		var new_pos := old_pos + vel * delta
+		node.global_position = new_pos
+		if vel.length_squared() > 0.01:
+			node.look_at(new_pos + vel.normalized(), Vector3.UP)
+
+		if m["puff"] >= 0.032:
+			m["puff"] = 0.0
+			var tail_pos := old_pos - (vel.normalized() * 0.95)
+			var trail_col: Color = m.get("trail_color", Color(0.2, 0.72, 1.0, 1.0))
+			_spawn_puff(tail_pos, vel, trail_col)
+
+		# 1. Check enemy / target hits
+		var hit := _check_hit(old_pos, new_pos)
+		if hit != null:
+			if hit.has_method("register_hit"):
+				hit.register_hit(old_pos, 2)
+			elif spawner and spawner.has_method("destroy_target"):
+				spawner.destroy_target(hit)
+			node.queue_free()
+			_missiles.remove_at(i)
+			continue
+
+		# 2. Check active GridPillars (1-hit instant shatter)
+		var hit_pillar: Node = null
+		var pillar_hit_pos: Vector3 = new_pos
+		for p in get_tree().get_nodes_in_group("pillar"):
+			if is_instance_valid(p) and p.has_method("check_segment_hit"):
+				var res = p.check_segment_hit(old_pos, new_pos)
+				if res != null:
+					hit_pillar = p
+					pillar_hit_pos = res
+					break
+
+		# 0. Check active Bonus bubbles (shooting pops & collects them)
+		var collected_bonus := false
+		for b in get_tree().get_nodes_in_group("bonus"):
+			if is_instance_valid(b) and b is Node3D:
+				var b_pos := (b as Node3D).global_position
+				var r: float = b.get("hit_radius") if b.get("hit_radius") != null else 15.0
+				if Geometry3D.get_closest_point_to_segment(b_pos, old_pos, new_pos).distance_to(b_pos) <= r:
+					if b.has_method("collect"):
+						b.collect()
+					collected_bonus = true
+					break
+		if collected_bonus:
+			node.queue_free()
+			_missiles.remove_at(i)
+			continue
+
+
+		if hit_pillar != null:
+			hit_pillar.take_missile_hit(pillar_hit_pos)
+			node.queue_free()
+			_missiles.remove_at(i)
+			continue
+
+		if m["life"] <= 0.0:
+			node.queue_free()
+			_missiles.remove_at(i)
+
+func _spawn_puff(pos: Vector3, vel_vec: Vector3, col: Color = Color(0.2, 0.72, 1.0, 1.0)) -> void:
+	if _ring_mesh == null:
+		_ring_mesh = TorusMesh.new()
+		_ring_mesh.inner_radius = 0.36
+		_ring_mesh.outer_radius = 0.48
+		_ring_mesh.rings = 16
+		_ring_mesh.ring_segments = 4
+
+	var holder := Node3D.new()
+	var ring := MeshInstance3D.new()
+	ring.mesh = _ring_mesh
+	ring.rotation_degrees.x = 90.0
+
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(col.r * 1.6, col.g * 1.6, col.b * 1.6, 0.9)
+	ring.material_override = mat
+
+	holder.add_child(ring)
+	get_tree().current_scene.add_child(holder)
+	holder.global_position = pos
+	if vel_vec.length_squared() > 0.01:
+		var dir := vel_vec.normalized()
+		var up_ref := Vector3.UP if absf(dir.y) < 0.95 else Vector3.RIGHT
+		holder.look_at(pos + dir, up_ref)
+
+	var base_scale := randf_range(0.45, 1.35)
+	holder.scale = Vector3.ONE * base_scale
+
+	var tw := holder.create_tween().set_parallel(true)
+	tw.tween_property(holder, "scale", Vector3.ONE * (base_scale * 2.1), 0.36)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.36)
+	tw.chain().tween_callback(holder.queue_free)
+
+func _check_hit(a: Vector3, b: Vector3) -> Area3D:
+	for t in get_tree().get_nodes_in_group("target"):
+		if not is_instance_valid(t) or not (t is Area3D):
+			continue
+		var area := t as Area3D
+		var r := 10.5 if area.is_in_group("enemy_drone") else 4.8
+		if Geometry3D.get_closest_point_to_segment(area.global_position, a, b).distance_to(area.global_position) <= r:
+			return area
+	return null

@@ -1,0 +1,476 @@
+extends Area3D
+
+const PROFILES := {
+	"dumb": { "hp": 1, "speed": 46.0, "turn": 3.4, "dodge": 0.0, "score": 100 },
+	"smart": { "hp": 2, "speed": 50.0, "turn": 3.8, "dodge": 22.0, "score": 250 },
+	"genius": { "hp": 4, "speed": 56.0, "turn": 4.6, "dodge": 48.0, "score": 500 },
+}
+
+const ENEMY_CATALOG := [
+	{ "name": "COG",       "health": 6, "wireframe": true,  "attack_mode": "lead_volley", "scene": preload("res://models/cog.glb"),       "color": Color("#00ff88"), "type": "genius", "is_ship": true },
+	{ "name": "KNOT",      "health": 5, "wireframe": true,  "attack_mode": "flank_burst", "scene": preload("res://models/knot.glb"),      "color": Color("#00bbf9"), "type": "genius", "is_ship": true },
+	{ "name": "PYRAMID",   "health": 3, "wireframe": true, "attack_mode": "orbit_shot",  "scene": preload("res://models/pyramid.glb"),   "color": Color("#ff6b35"), "type": "smart",  "is_ship": true },
+	{ "name": "HONEYCOMB", "health": 1, "wireframe": true,  "attack_mode": "ram",         "scene": preload("res://models/honeycomb.glb"), "color": Color("#00f5d4"), "type": "dumb",   "is_ship": true },
+	{ "name": "DIAMOND",   "health": 2, "wireframe": false, "attack_mode": "ram",         "scene": preload("res://models/diamond.glb"),   "color": Color("#fee440"), "type": "dumb",   "is_ship": true },
+	{ "name": "ICO",       "health": 1, "wireframe": true,  "attack_mode": "ram",         "scene": preload("res://models/ico.glb"),       "color": Color("#9b5de5"), "type": "dumb",   "is_ship": true },
+	{ "name": "STAR",      "health": 2, "wireframe": true, "attack_mode": "ram",         "scene": preload("res://models/star.glb"),      "color": Color("#f15bb5"), "type": "dumb" },
+]
+
+static var _glow_tex: ImageTexture
+var _halo: MeshInstance3D
+
+var hp: int = 1
+var speed: float = 16.0
+var turn_rate: float = 3.4
+var dodge_power: float = 0.0
+var score_value: int = 100
+var enemy_type: String = "dumb"
+
+var _vel: Vector3 = Vector3.ZERO
+var _color: Color
+var _spin_axis: Vector3
+var _spin_speed: float
+var _player: Node3D
+var _retreat_timer: float = 0.0
+var _hit_cooldown: float = 0.0
+var _strafe_sign: float = 1.0
+
+var enemy_name: String = "DRONE"
+var attack_mode: String = "ram"
+var debug_catalog_index: int = -1
+
+var _is_ship: bool = false
+var _model_root: Node3D
+
+var _fire_timer: float = 1.2
+var _preferred_range: float = 65.0
+
+const HIT_COOLDOWN: float = 0.05
+
+func _ready() -> void:
+	add_to_group("enemies")
+	add_to_group("target")
+	add_to_group("enemy_drone")
+	_player = get_tree().current_scene.get_node_or_null("PlayerShip")
+	_strafe_sign = 1.0 if randf() > 0.5 else -1.0
+
+	_preferred_range = randf_range(54.0, 78.0)
+	_fire_timer = randf_range(0.8, 1.8)
+
+	_build_enemy_visual()
+	_spin_axis = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized()
+	if _spin_axis.length() < 0.1:
+		_spin_axis = Vector3.UP
+	_spin_speed = randf_range(0.8, 2.2)
+
+
+	body_entered.connect(_on_body_entered)
+
+
+var _hover_timer: float = 0.0
+var _hover_cooldown: float = 3.0
+
+var _flank_flip_timer: float = 2.2
+
+func _physics_process(delta: float) -> void:
+	if _is_ship:
+		if _vel.length_squared() > 0.25:
+			var target_basis := Basis.looking_at(_vel.normalized(), Vector3.UP)
+			global_transform.basis = global_transform.basis.orthonormalized().slerp(target_basis, clampf(8.0 * delta, 0.0, 1.0))
+			if is_instance_valid(_model_root):
+				var side_speed := global_transform.basis.x.dot(_vel)
+				_model_root.rotation.z = lerpf(_model_root.rotation.z, clampf(-side_speed * 0.025, -0.75, 0.75), 6.0 * delta)
+	else:
+		rotate(_spin_axis, _spin_speed * delta)
+
+	if is_instance_valid(_halo):
+		var cam := get_viewport().get_camera_3d()
+		if is_instance_valid(cam):
+			_halo.look_at(cam.global_position, Vector3.UP)
+
+	_hit_cooldown = maxf(0.0, _hit_cooldown - delta)
+
+	if not is_instance_valid(_player):
+		_player = get_tree().current_scene.get_node_or_null("PlayerShip")
+	if not is_instance_valid(_player):
+		return
+
+	var to_player := _player.global_position - global_position
+	var dist := to_player.length()
+	if dist < 0.01:
+		return
+	var dir := to_player / dist
+
+	# 1. RAM mode: charges directly into player hull
+	if attack_mode == "ram" and dist <= 10.5 and _retreat_timer <= 0.0:
+		_collide_with_player()
+		return
+
+	# Back off after taking a hit
+	if _retreat_timer > 0.0:
+		_retreat_timer -= delta
+		var away := (-dir + Vector3(0.0, 0.25, 0.0)).normalized()
+		_vel = _vel.lerp(away * (speed * 0.85), 4.5 * delta)
+		global_position += _vel * delta
+		_clamp_to_arena()
+		return
+
+	# Stationary hover / aim window so the player can lock onto them cleanly
+	if _hover_timer > 0.0:
+		_hover_timer -= delta
+		_vel = _vel.lerp(Vector3.ZERO, 7.0 * delta)
+		global_position += _vel * delta
+		if attack_mode != "ram":
+			_fire_timer -= delta
+			if _fire_timer <= 0.0 and dist < 240.0:
+				_execute_attack_volley(dist)
+		_clamp_to_arena()
+		return
+
+	_hover_cooldown -= delta
+	if _hover_cooldown <= 0.0 and dist < 210.0:
+		_hover_timer = randf_range(1.2, 1.8)
+		_hover_cooldown = randf_range(3.2, 5.0)
+		return
+
+	var desired := dir * speed
+	var side := dir.cross(Vector3.UP).normalized()
+	if side.length_squared() < 0.01:
+		side = Vector3.RIGHT
+
+	# 2. Movement & Firing by attack_mode
+	match attack_mode:
+		"ram":
+			desired = dir * speed
+		"orbit_shot":
+			var range_err := dist - _preferred_range
+			var radial := clampf(range_err / 25.0, -0.85, 1.0)
+			desired = (dir * radial + side * (_strafe_sign * 0.65)).normalized() * speed
+			_fire_timer -= delta
+			if _fire_timer <= 0.0 and dist < 210.0:
+				_execute_attack_volley(dist)
+		"flank_burst":
+			_flank_flip_timer -= delta
+			if _flank_flip_timer <= 0.0:
+				_strafe_sign = -_strafe_sign
+				_flank_flip_timer = randf_range(1.8, 2.6)
+			var flank_range_err := dist - (_preferred_range * 0.85)
+			var radial := clampf(flank_range_err / 22.0, -0.9, 1.0)
+			var up_weave := Vector3.UP * (sin(Time.get_ticks_msec() * 0.003) * 0.35)
+			desired = (dir * radial + side * (_strafe_sign * 1.15) + up_weave).normalized() * (speed * 1.12)
+			_fire_timer -= delta
+			if _fire_timer <= 0.0 and dist < 220.0:
+				_execute_attack_volley(dist)
+		"lead_volley":
+			var sniper_range_err := dist - (_preferred_range * 1.25)
+			var radial := clampf(sniper_range_err / 30.0, -0.8, 1.0)
+			desired = (dir * radial + side * (_strafe_sign * 0.45)).normalized() * speed
+			_fire_timer -= delta
+			if _fire_timer <= 0.0 and dist < 260.0:
+				_execute_attack_volley(dist)
+
+	if dodge_power > 0.0:
+		desired += _get_dodge_vector(dir) * dodge_power
+
+	_vel = _vel.lerp(desired, clampf(turn_rate * delta, 0.0, 1.0))
+	global_position += _vel * delta
+	_clamp_to_arena()
+
+func _execute_attack_volley(dist: float) -> void:
+	match attack_mode:
+		"orbit_shot":
+			_fire_timer = 1.65
+			_fire_enemy_bolt(78.0, 0.0, 0.0)
+		"flank_burst":
+			_fire_timer = 1.85
+			# 3-bolt horizontal spread fan (-10 deg, 0 deg, +10 deg)
+			_fire_enemy_bolt(86.0, 0.35, -0.17)
+			_fire_enemy_bolt(86.0, 0.35, 0.0)
+			_fire_enemy_bolt(86.0, 0.35, 0.17)
+		"lead_volley":
+			_fire_timer = 1.55
+			# Rapid 2-shot predictive sniper burst
+			_fire_enemy_bolt(98.0, 0.85, 0.0)
+			get_tree().create_timer(0.14).timeout.connect(func() -> void:
+				if is_instance_valid(self) and is_instance_valid(_player):
+					_fire_enemy_bolt(98.0, 0.85, 0.0)
+			)
+
+func _fire_enemy_bolt(bolt_speed: float = 82.0, lead_factor: float = 0.0, yaw_spread_rad: float = 0.0) -> void:
+	var target_node: Node3D = _player
+	var target_vel := Vector3.ZERO
+	if is_instance_valid(_player) and _player is CharacterBody3D:
+		target_vel = (_player as CharacterBody3D).velocity
+
+	if not is_instance_valid(target_node):
+		return
+
+	var aim_pos := target_node.global_position
+	if lead_factor > 0.0:
+		var flight_time := global_position.distance_to(aim_pos) / maxf(bolt_speed, 1.0)
+		aim_pos += target_vel * (flight_time * lead_factor)
+
+	var shoot_dir := (aim_pos - global_position).normalized()
+	if absf(yaw_spread_rad) > 0.001:
+		shoot_dir = shoot_dir.rotated(Vector3.UP, yaw_spread_rad).normalized()
+
+	var bolt := EnemyBolt.new()
+	get_tree().current_scene.add_child(bolt)
+	bolt.setup(global_position + shoot_dir * 8.0, shoot_dir * bolt_speed, _color, self, _player)
+	SFX.play("enemy_laser", -5.0, 0.12)
+
+
+func _clamp_to_arena() -> void:
+	global_position.x = clampf(global_position.x, -385.0, 385.0)
+	global_position.z = clampf(global_position.z, -385.0, 385.0)
+	global_position.y = clampf(global_position.y, 8.0, 246.0)
+
+
+func set_spit_velocity(vel: Vector3) -> void:
+	_vel = vel
+
+func _build_enemy_visual() -> void:
+	var lvl: Dictionary = GameData.get_level_data()
+	var r := randf()
+	var d_prob: float = lvl.get("dumb", 1.0)
+	var s_prob: float = lvl.get("smart", 0.0)
+	if r < d_prob:
+		enemy_type = "dumb"
+	elif r < d_prob + s_prob:
+		enemy_type = "smart"
+	else:
+		enemy_type = "genius"
+
+	var prof: Dictionary = PROFILES.get(enemy_type)
+	hp = prof.get("hp", 1)
+	speed = prof.get("speed", 34.0) * 0.72 # Slightly calmer speed so dogfights feel readable!
+	turn_rate = prof.get("turn", 2.8)
+	dodge_power = prof.get("dodge", 0.0) * 0.55
+	score_value = prof.get("score", 100)
+
+	var matching := Array()
+
+	for item in ENEMY_CATALOG:
+		if item.get("type") == enemy_type:
+			matching.append(item)
+
+	var entry: Dictionary = matching.pick_random() if not matching.is_empty() else ENEMY_CATALOG.pick_random()
+
+	if debug_catalog_index >= 0 and debug_catalog_index < ENEMY_CATALOG.size():
+		entry = ENEMY_CATALOG[debug_catalog_index]
+		enemy_type = str(entry.get("type", "dumb"))
+		prof = PROFILES.get(enemy_type)
+		speed = prof.get("speed", 34.0) * 0.72
+		turn_rate = prof.get("turn", 2.8)
+		dodge_power = prof.get("dodge", 0.0) * 0.55
+		score_value = prof.get("score", 100)
+	else:
+		entry = matching.pick_random() if not matching.is_empty() else ENEMY_CATALOG.pick_random()
+
+	_color = entry.get("color", Color.WHITE)
+	_is_ship = entry.get("is_ship", false)
+	enemy_name = str(entry.get("name", "DRONE")).to_upper()
+	hp = int(entry.get("health", prof.get("hp", 1)))
+	var is_wireframe: bool = bool(entry.get("wireframe", false))
+	attack_mode = str(entry.get("attack_mode", "ram"))
+
+	var packed: PackedScene = entry.get("scene")
+	if packed:
+		_model_root = packed.instantiate()
+		add_child(_model_root)
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = Color(_color.r * 1.4, _color.g * 1.4, _color.b * 1.4, 1.0)
+		_apply_material_recursive(_model_root, mat, is_wireframe)
+
+	scale = Vector3.ONE * 8.4
+
+	_attach_distance_glow()
+
+func _attach_distance_glow() -> void:
+	if _glow_tex == null:
+		var sz := 64
+		var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+		var half := float(sz - 1) * 0.5
+		for y in range(sz):
+			for x in range(sz):
+				var dx := (float(x) - half) / half
+				var dy := (float(y) - half) / half
+				var d := sqrt(dx * dx + dy * dy)
+				var a := clampf(1.0 - d, 0.0, 1.0)
+				# Smooth quadratic radial falloff
+				a = pow(a, 1.8) * 0.85
+				img.set_pixel(x, y, Color(1.0, 1.0, 1.0, a))
+		_glow_tex = ImageTexture.create_from_image(img)
+
+	_halo = MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	# Enemy root is scaled 8.4x
+	quad.size = Vector2(2.5, 2.5)
+	_halo.mesh = quad
+
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	mat.albedo_texture = _glow_tex
+	mat.albedo_color = Color(
+		clampf(_color.r * 1.5, 0.0, 2.0),
+		clampf(_color.g * 1.5, 0.0, 2.0),
+		clampf(_color.b * 1.5, 0.0, 2.0),
+		0.95
+	)
+	_halo.material_override = mat
+	add_child(_halo)
+
+
+func _apply_material_recursive(node: Node, mat: Material, wireframe: bool = false) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if wireframe and mi.mesh != null:
+			mi.mesh = _build_wireframe_mesh(mi.mesh)
+		mi.material_override = mat
+	for child in node.get_children():
+		_apply_material_recursive(child, mat, wireframe)
+
+func _build_wireframe_mesh(src_mesh: Mesh) -> ArrayMesh:
+	var out_mesh := ArrayMesh.new()
+	var line_verts := PackedVector3Array()
+
+	for s in range(src_mesh.get_surface_count()):
+		var arrays := src_mesh.surface_get_arrays(s)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices = arrays[Mesh.ARRAY_INDEX]
+
+		if indices != null and indices.size() >= 3:
+			for i in range(0, indices.size() - 2, 3):
+				var a := verts[indices[i]]
+				var b := verts[indices[i + 1]]
+				var c := verts[indices[i + 2]]
+				line_verts.append(a); line_verts.append(b)
+				line_verts.append(b); line_verts.append(c)
+				line_verts.append(c); line_verts.append(a)
+		else:
+			for i in range(0, verts.size() - 2, 3):
+				var a := verts[i]
+				var b := verts[i + 1]
+				var c := verts[i + 2]
+				line_verts.append(a); line_verts.append(b)
+				line_verts.append(b); line_verts.append(c)
+				line_verts.append(c); line_verts.append(a)
+
+	if not line_verts.is_empty():
+		var line_arrays := []
+		line_arrays.resize(Mesh.ARRAY_MAX)
+		line_arrays[Mesh.ARRAY_VERTEX] = line_verts
+		out_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, line_arrays)
+		return out_mesh
+	return src_mesh as ArrayMesh
+
+
+func _get_dodge_vector(dir_to_player: Vector3) -> Vector3:
+	var dodge := Vector3.ZERO
+	var side := dir_to_player.cross(Vector3.UP).normalized()
+	if side.length_squared() < 0.01:
+		side = Vector3.RIGHT
+
+	for bolt in get_tree().get_nodes_in_group("player_laser"):
+		if not is_instance_valid(bolt) or not (bolt is Node3D):
+			continue
+		var bolt_node := bolt as Node3D
+		var offset: Vector3 = global_position - bolt_node.global_position
+		var b_dist := offset.length()
+		if b_dist < 42.0 and b_dist > 0.1:
+			var bolt_fwd := -bolt_node.global_transform.basis.z
+
+	if enemy_type == "genius" and is_instance_valid(_player):
+		var p_fwd := -_player.global_transform.basis.z
+		var from_p := (global_position - _player.global_position).normalized()
+		if p_fwd.dot(from_p) > 0.92:
+			var weave := sin(Time.get_ticks_msec() * 0.009 + get_instance_id()) * _strafe_sign
+			dodge += side * weave + Vector3.UP * cos(Time.get_ticks_msec() * 0.007) * 0.5
+
+	return dodge
+
+func register_hit(impact_from: Vector3, amount: int = 1) -> void:
+	if _hit_cooldown > 0.0:
+		return
+
+	hp -= amount
+	_hit_cooldown = HIT_COOLDOWN
+	flash_hit()
+
+	if hp <= 0:
+		var spawner := get_tree().current_scene.get_node_or_null("CourseSpawner")
+		if spawner and spawner.has_method("destroy_target"):
+			spawner.destroy_target(self)
+		else:
+			_die()
+		var hud := get_tree().current_scene.get_node_or_null("GameHUD")
+		if is_instance_valid(hud) and hud.has_method("add_score"):
+			hud.add_score(score_value)
+		return
+
+	# Bounce back, retreat briefly, then re-attack
+	var bounce_dir := (global_position - impact_from).normalized()
+	if bounce_dir.length_squared() < 0.01:
+		bounce_dir = Vector3.UP
+	_vel = (bounce_dir + Vector3(0.0, 0.3, 0.0)).normalized() * (speed * 1.35)
+	_retreat_timer = 1.25 if enemy_type == "smart" else 1.05
+	_strafe_sign *= -1.0
+
+func take_damage(amount: float) -> void:
+	var src := _player.global_position if is_instance_valid(_player) else global_position
+	register_hit(src, int(ceilf(amount)))
+
+func flash_hit() -> void:
+	SFX.play("hull_hit", -3.0, 0.15)
+	var flash_mat := StandardMaterial3D.new()
+	flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flash_mat.albedo_color = Color(2.5, 2.5, 2.5, 1.0)
+
+	var meshes: Array[MeshInstance3D] = []
+	_collect_meshes(self, meshes)
+	var prev_mats: Array[Material] = []
+	for m in meshes:
+		prev_mats.append(m.material_override)
+		m.material_override = flash_mat
+
+	var orig_scale := scale
+	scale = orig_scale * 1.18
+
+	var tw := create_tween()
+	tw.tween_property(self, "scale", orig_scale, 0.1)
+	tw.tween_callback(func() -> void:
+		for i in range(meshes.size()):
+			if is_instance_valid(meshes[i]):
+				meshes[i].material_override = prev_mats[i]
+	)
+
+func _collect_meshes(node: Node, out: Array[MeshInstance3D]) -> void:
+	if node is MeshInstance3D:
+		out.append(node)
+	for child in node.get_children():
+		_collect_meshes(child, out)
+
+func _die() -> void:
+	var root := get_tree().current_scene
+	if root and root.has_method("on_enemy_killed"):
+		root.on_enemy_killed(global_position, _color)
+	queue_free()
+
+func _on_body_entered(body: Node) -> void:
+	if body == _player:
+		_collide_with_player()
+
+func _collide_with_player() -> void:
+	if not is_instance_valid(_player) or _hit_cooldown > 0.0:
+		return
+	if _player.has_method("take_damage"):
+		_player.take_damage(1)
+	var push := (_player.global_position - global_position).normalized()
+	if push.length_squared() > 0.01 and _player is CharacterBody3D:
+		_player.velocity = push * 6.5
+	register_hit(_player.global_position, 1)

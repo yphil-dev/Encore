@@ -1,0 +1,23 @@
+[gd_scene format=3 uid="uid://dpcpgj7smo73d"]
+
+[ext_resource type="Script" uid="uid://cjwk570hl0u01" path="res://scripts/laser.gd" id="1_xmihv"]
+
+[sub_resource type="BoxMesh" id="BoxMesh_6xfsa"]
+size = Vector3(0.15, 0.15, 2.8)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_5no5p"]
+albedo_color = Color(0, 1, 1, 1)
+emission_enabled = true
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_6xfsa"]
+size = Vector3(0.4, 0.4, 3)
+
+[node name="Laser" type="Area3D" unique_id=235004698]
+script = ExtResource("1_xmihv")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=1793282927]
+mesh = SubResource("BoxMesh_6xfsa")
+surface_material_override/0 = SubResource("StandardMaterial3D_5no5p")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=127399196]
+shape = SubResource("BoxShape3D_6xfsa")

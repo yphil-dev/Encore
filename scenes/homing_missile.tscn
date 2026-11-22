@@ -1,0 +1,22 @@
+[gd_scene format=3 uid="uid://cmo8w17yl2d71"]
+
+[ext_resource type="Script" uid="uid://tsvjocb00jky" path="res://scripts/homing_missile.gd" id="1_w5y2q"]
+
+[sub_resource type="PrismMesh" id="PrismMesh_6xfsa"]
+size = Vector3(0.25, 0.25, 1.4)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_qt5ms"]
+albedo_color = Color(1, 0.6509804, 0.2, 1)
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_6xfsa"]
+radius = 0.8
+
+[node name="HomingMissile" type="Area3D" unique_id=2102771943]
+script = ExtResource("1_w5y2q")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=1531969243]
+mesh = SubResource("PrismMesh_6xfsa")
+surface_material_override/0 = SubResource("StandardMaterial3D_qt5ms")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=596384926]
+shape = SubResource("SphereShape3D_6xfsa")

@@ -1,0 +1,12 @@
+[gd_scene format=3 uid="uid://d2ejj71di1jbp"]
+
+[ext_resource type="Script" uid="uid://vldmvo81ftqo" path="res://scripts/enemy.gd" id="1_7p1mj"]
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_6xfsa"]
+radius = 3.0
+
+[node name="Enemy" type="Area3D" unique_id=1709268551]
+script = ExtResource("1_7p1mj")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=880951530]
+shape = SubResource("SphereShape3D_6xfsa")
