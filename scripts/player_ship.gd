@@ -78,7 +78,7 @@ var _base_cam_fov: float
 
 var laser_speed: float = 260.0
 var laser_lifetime: float = 3.5
-var laser_enemy_hit_radius: float = 10.5
+var laser_enemy_hit_radius: float = 5.5
 
 var _intro_active: bool = false
 
@@ -150,7 +150,7 @@ func _ready() -> void:
 	var hurtbox := Area3D.new()
 	var hurt_col := CollisionShape3D.new()
 	var hurt_sphere := SphereShape3D.new()
-	hurt_sphere.radius = 3.2
+	hurt_sphere.radius = 1.2
 	hurt_col.shape = hurt_sphere
 	hurtbox.add_child(hurt_col)
 	add_child(hurtbox)
@@ -334,6 +334,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			_spawn_enemy_showcase()
 		elif event.keycode == KEY_B:
 			_spawn_bonus_showcase()
+		elif event.keycode == KEY_K:
+			god_mode = not god_mode
+			if is_instance_valid(_hud) and _hud.has_method("show_banner"):
+				_hud.show_banner(
+					"DEBUG: GOD MODE ON" if god_mode else "DEBUG: GOD MODE OFF",
+					Color(1.0, 0.85, 0.2)
+				)
 
 
 func _build_reticle() -> void:
@@ -1128,5 +1135,12 @@ func _pop_shield_bubble() -> void:
 func grant_weapon_bonus(weapon_id: String) -> void:
 	if not (weapon_id in GameData.unlocked_weapons):
 		GameData.unlocked_weapons.append(weapon_id)
-	if is_instance_valid(_hud) and _hud.has_method("flash_weapon_slot"):
-		_hud.flash_weapon_slot(weapon_id)
+	if is_instance_valid(_hud):
+		if _hud.has_method("flash_weapon_slot"):
+			_hud.flash_weapon_slot(weapon_id)
+		var entry: Dictionary = Bonus.BONUS_CATALOG.get(weapon_id, {})
+		if not entry.is_empty() and _hud.has_method("show_banner"):
+			_hud.show_banner(
+				entry.get("name", weapon_id.to_upper()),
+				entry.get("radar_color", Color(0.2, 0.95, 1.0, 1.0))
+			)

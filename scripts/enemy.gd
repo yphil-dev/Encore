@@ -102,7 +102,7 @@ func _physics_process(delta: float) -> void:
 	var dir := to_player / dist
 
 	# 1. RAM mode: charges directly into player hull
-	if attack_mode == "ram" and dist <= 10.5 and _retreat_timer <= 0.0:
+	if attack_mode == "ram" and dist <= 3.8 and _retreat_timer <= 0.0:
 		_collide_with_player()
 		return
 

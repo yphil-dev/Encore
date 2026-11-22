@@ -245,6 +245,14 @@ func _pop_and_collect() -> void:
 	_collected = true
 	SFX.play("bonus", 2.0, 0.0)
 
+	var entry: Dictionary = BONUS_CATALOG.get(bonus_type, {})
+	var bonus_name: String = entry.get("name", bonus_type.to_upper())
+	var bonus_col: Color = entry.get("radar_color", Color(0.2, 0.95, 1.0, 1.0))
+
+	var hud := get_tree().current_scene.get_node_or_null("GameHUD")
+	if is_instance_valid(hud) and hud.has_method("show_banner"):
+		hud.show_banner(bonus_name, bonus_col)
+
 	if is_instance_valid(_player):
 		var pod: Node = null
 		for child in _player.get_children():

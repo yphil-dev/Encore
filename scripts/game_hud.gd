@@ -51,6 +51,11 @@ var _splash_panel: Control
 var _level_clear_panel: CenterContainer
 
 var _warn_pulse: float = 0.0
+var _room_warned: bool = false
+
+var _active_banner: Label
+var _active_banner_tween: Tween
+var _active_banner_is_priority: bool = false
 
 var _briefing_panel: CenterContainer
 var _briefing_title_lbl: Label
@@ -575,17 +580,26 @@ func update_lattice_density(active_count: int, max_count: int, destroyed_count: 
 	]
 
 	if pct >= 85:
-		# Smooth critical red pulse (no extra label or timer needed)
+		if not _room_warned:
+			_room_warned = true
+			SFX.play("critical", 1.5, 0.0)
+			trigger_flash(Color(1.0, 0.15, 0.25, 0.22))
+			show_banner("WARNING: ROOM CAPACITY CRITICAL", Color(1.0, 0.18, 0.28, 1.0), true)
+
 		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.012)
 		var warn_col := Color(1.0, 0.15, 0.25).lerp(Color(1.0, 0.85, 0.85), pulse * 0.45)
 		_lattice_label.add_theme_color_override("font_color", warn_col)
 		_lattice_label.scale = Vector2.ONE * (1.0 + pulse * 0.05)
-	elif pct >= 70:
-		_lattice_label.add_theme_color_override("font_color", Color(1.0, 0.55, 0.12))
-		_lattice_label.scale = Vector2.ONE
 	else:
-		_lattice_label.add_theme_color_override("font_color", Color(0.2, 0.95, 1.0))
+		if pct < 80:
+			_room_warned = false
+
 		_lattice_label.scale = Vector2.ONE
+		if pct >= 70:
+			_lattice_label.add_theme_color_override("font_color", Color(1.0, 0.55, 0.12))
+		else:
+			_lattice_label.add_theme_color_override("font_color", Color(0.2, 0.95, 1.0))
+
 
 
 func show_level_clear(completed_level: int, next_level_name: String) -> void:
@@ -1103,3 +1117,81 @@ func _on_toggle_voice_mute() -> void:
 	if is_instance_valid(_pause_voice_btn):
 		_pause_voice_btn.text = _get_voice_mute_label()
 	SFX.play("lock_on", 2.0, 0.0)
+
+
+func _show_critical_capacity_banner() -> void:
+	var font_big: Font = preload("res://fonts/MeromSans-Medium.ttf")
+
+	var banner := Label.new()
+	banner.text = "WARNING: ROOM CAPACITY CRITICAL"
+	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	banner.offset_left = -360.0
+	banner.offset_right = 360.0
+	banner.offset_top = 92.0
+	banner.offset_bottom = 136.0
+	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner.add_theme_font_override("font", font_big)
+	banner.add_theme_color_override("font_color", Color(1.0, 0.18, 0.28, 1.0))
+	banner.modulate.a = 0.0
+	add_child(banner)
+
+	var tw := create_tween()
+	tw.tween_property(banner, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_SINE)
+	tw.tween_interval(1.1)
+	tw.set_parallel(true)
+	tw.tween_property(banner, "modulate:a", 0.0, 0.45).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(banner, "offset_top", 76.0, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_callback(banner.queue_free)
+
+
+func show_banner(banner_text: String, accent_color: Color = Color(0.2, 0.95, 1.0, 1.0), priority: bool = false) -> void:
+	_ensure_built()
+
+	# Do not let non-priority banners overwrite an active high-priority warning
+	if is_instance_valid(_active_banner) and _active_banner_is_priority and not priority:
+		return
+
+	# Cleanly replace any currently displayed banner so text never overlaps
+	if is_instance_valid(_active_banner_tween):
+		_active_banner_tween.kill()
+		_active_banner_tween = null
+	if is_instance_valid(_active_banner):
+		_active_banner.queue_free()
+		_active_banner = null
+
+	var font_big: Font = preload("res://fonts/MeromSans-Medium.ttf")
+
+	var banner := Label.new()
+	banner.text = banner_text
+	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	banner.offset_left = -380.0
+	banner.offset_right = 380.0
+	banner.offset_top = 92.0
+	banner.offset_bottom = 136.0
+	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner.add_theme_font_override("font", font_big)
+	banner.add_theme_color_override("font_color", accent_color)
+	banner.modulate.a = 0.0
+	add_child(banner)
+
+	_active_banner = banner
+	_active_banner_is_priority = priority
+
+	var tw := create_tween()
+	_active_banner_tween = tw
+	tw.tween_property(banner, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_SINE)
+	tw.tween_interval(1.1)
+	tw.set_parallel(true)
+	tw.tween_property(banner, "modulate:a", 0.0, 0.45).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(banner, "offset_top", 76.0, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_callback(func() -> void:
+		if is_instance_valid(banner):
+			banner.queue_free()
+		if _active_banner == banner:
+			_active_banner = null
+			_active_banner_is_priority = false
+	)
