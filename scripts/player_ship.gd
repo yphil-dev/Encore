@@ -126,12 +126,6 @@ func _ready() -> void:
 		if _hud.has_method("update_hull"):
 			_hud.update_hull(hull, max_hull)
 
-	if is_instance_valid(_hud):
-		_hud.update_lives(lives)
-		if _hud.has_method("update_hull"):
-			_hud.update_hull(hull, max_hull)
-
-
 	var cube_mi := get_node_or_null("player_ship/Cube") as MeshInstance3D
 	if is_instance_valid(cube_mi):
 		var mat := cube_mi.get_surface_override_material(5)
@@ -160,6 +154,9 @@ func _ready() -> void:
 	_base_cam_pos = camera.position
 	_base_cam_rot = camera.rotation
 	_base_cam_fov = camera.fov
+	if not get_tree().paused:
+		play_level_intro()
+
 
 func _physics_process(delta: float) -> void:
 	if _is_dead:
@@ -324,6 +321,14 @@ func _physics_process(delta: float) -> void:
 			var thrust_ratio := clampf(speed / max_speed, 0.0, 2.0)
 			exhaust.amount_ratio = lerpf(0.3, 1.0, thrust_ratio)
 			exhaust.speed_scale = lerpf(0.6, 1.5, thrust_ratio)
+
+
+func play_level_intro() -> void:
+	_intro_timer = 1.65
+	SFX.play("ship_intro", -1.5, 0.02)
+	if is_instance_valid(ship_mesh):
+		ship_mesh.visible = true
+		ship_mesh.position = _base_cam_pos + Vector3(0.0, -4.5, 16.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:

@@ -489,7 +489,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if is_instance_valid(_briefing_panel):
 				_briefing_panel.visible = true
 			SFX.stop_all_sfx()
-			SFX.play("lock_on", 0.0, 0.0)
+			# SFX.play("lock_on", 0.0, 0.0)
 			get_viewport().set_input_as_handled()
 		return
 
@@ -500,7 +500,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if is_instance_valid(_radar):
 				_radar.visible = true
 			get_tree().paused = false
-			SFX.play("lock_on", 2.0, 0.0)
+			SFX.play("ship_intro", -1.5, 0.02)
 			var ship := get_tree().current_scene.get_node_or_null("PlayerShip")
 			if is_instance_valid(ship) and ship.has_method("play_level_intro"):
 				ship.play_level_intro()
