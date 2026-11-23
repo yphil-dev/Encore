@@ -243,15 +243,15 @@ func _physics_process(delta: float) -> void:
 	rotate_object_local(Vector3.FORWARD, turn_velocity.z * delta)
 
 	# Slowly auto-stabilize roll back upright (canopy +Y aligned to world UP, facing -Z)
-	if absf(target_roll) < 0.05:
-		var fwd := -global_transform.basis.z
-		var world_up := Vector3.UP
-		var target_up := (world_up - fwd * fwd.dot(world_up))
-		if target_up.length_squared() > 0.001:
-			target_up = target_up.normalized()
-			var current_up := global_transform.basis.y
-			var roll_error := current_up.signed_angle_to(target_up, fwd)
-			rotate_object_local(Vector3.FORWARD, roll_error * 1.15 * delta)
+	# if absf(target_roll) < 0.05:
+	# 	var fwd := -global_transform.basis.z
+	# 	var world_up := Vector3.UP
+	# 	var target_up := (world_up - fwd * fwd.dot(world_up))
+	# 	if target_up.length_squared() > 0.001:
+	# 		target_up = target_up.normalized()
+	# 		var current_up := global_transform.basis.y
+	# 		var roll_error := current_up.signed_angle_to(target_up, fwd)
+	# 		rotate_object_local(Vector3.FORWARD, roll_error * 1.15 * delta)
 
 
 	var forward_dir := -transform.basis.z

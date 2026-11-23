@@ -18,6 +18,9 @@ func _ready() -> void:
 	_bonus_interval = float(lvl.get("bonus_interval", 10.0))
 	_bonus_duration = float(lvl.get("bonus_duration", 10.0))
 	_bonus_timer = 3.0
+	get_tree().create_timer(2.2, false).timeout.connect(func() -> void:
+		spawn_squadron_by_name("QUAD ONE")
+	)
 
 
 func _process(delta: float) -> void:
@@ -77,26 +80,53 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_3:
 			spawn_bonus("shield", spawn_pos)
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_Y:
-		var enemy_script: GDScript = load("res://scripts/enemy.gd")
-		var quad_idx := -1
-		for i in range(enemy_script.ENEMY_CATALOG.size()):
-			if str(enemy_script.ENEMY_CATALOG[i].get("name", "")) == "QUAD ONE":
-				quad_idx = i
-				break
-		if quad_idx >= 0 and is_instance_valid(player):
-			var enemy_scene: PackedScene = load("res://scenes/enemy.tscn")
-			var drone := enemy_scene.instantiate() as Node3D
-			drone.set("debug_catalog_index", quad_idx)
-			get_tree().current_scene.add_child(drone)
-
-			drone.global_position = player.global_position + (-player.global_transform.basis.z * 18.0)
-
-			drone.set("speed", 0.0)
-			drone.set("dodge_power", 0.0)
-			drone.set("turn_rate", 0.0)
-			drone.look_at(player.global_position, Vector3.UP)
+		spawn_squadron_by_name("EYE ONE")
 		get_viewport().set_input_as_handled()
 		return
+
+
+func spawn_squadron_by_name(target_name: String) -> void:
+	var enemy_script: GDScript = load("res://scripts/enemy.gd")
+	var enemy_scene: PackedScene = load("res://scenes/enemy.tscn")
+	var cat_idx := -1
+	var entry: Dictionary = {}
+	for i in range(enemy_script.ENEMY_CATALOG.size()):
+		if str(enemy_script.ENEMY_CATALOG[i].get("name", "")) == target_name:
+			cat_idx = i
+			entry = enemy_script.ENEMY_CATALOG[i]
+			break
+	if cat_idx < 0:
+		return
+
+	var player := get_tree().current_scene.get_node_or_null("PlayerShip") as Node3D
+	var center_pos := Vector3(0.0, 42.0, -75.0)
+	var right_vec := Vector3.RIGHT
+	var fwd_vec := Vector3.FORWARD
+	if is_instance_valid(player):
+		fwd_vec = -player.global_transform.basis.z.normalized()
+		right_vec = player.global_transform.basis.x.normalized()
+		center_pos = player.global_position + fwd_vec * 85.0
+
+	var count: int = enemy_script.get_squad_count(entry)
+	var offsets := [
+		Vector2(-8.0, 2.5),
+		Vector2(8.0, -2.5),
+		Vector2(-16.0, -3.5),
+		Vector2(16.0, 3.5),
+		Vector2(0.0, 7.0),
+	]
+	for i in range(count):
+		var drone := enemy_scene.instantiate() as Node3D
+		drone.set("debug_catalog_index", cat_idx)
+		get_tree().current_scene.add_child(drone)
+		var off: Vector2 = offsets[i % offsets.size()]
+		var trail := float(i / 2) * -8.0
+		var pos := center_pos + (right_vec * off.x) + (Vector3.UP * off.y) + (fwd_vec * trail)
+		drone.global_position = Vector3(
+			clampf(pos.x, -128.0, 128.0),
+			clampf(pos.y, 14.0, 138.0),
+			clampf(pos.z, -128.0, 128.0)
+		)
 
 
 func _random_air_pos(min_y: float = 8.0, max_y: float = 65.0) -> Vector3:
@@ -105,6 +135,7 @@ func _random_air_pos(min_y: float = 8.0, max_y: float = 65.0) -> Vector3:
 		_rng.randf_range(min_y, max_y),
 		_rng.randf_range(-area_radius, area_radius)
 	)
+
 
 func _spawn_asteroids() -> void:
 	for i in range(asteroid_count):
