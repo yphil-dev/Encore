@@ -60,7 +60,7 @@ script = ExtResource("3_4wyf3")
 shape = SubResource("SphereShape3D_rwgxs")
 
 [node name="Camera3D" type="Camera3D" parent="PlayerShip" unique_id=275830931]
-transform = Transform3D(1, 0, 0, 0, 0.78531295, 0.6190991, 0, -0.6190991, 0.78531295, 0, 7.925148, 4.405265)
+transform = Transform3D(1, 0, 0, 0, 0.9961947, 0.08715574, 0, -0.08715574, 0.9961947, 0, 2.35, 7.2)
 far = 1000.0
 
 [node name="player_ship" parent="PlayerShip" unique_id=1614520046 instance=ExtResource("3_k0juu")]
@@ -84,8 +84,6 @@ script = ExtResource("4_k0juu")
 
 [node name="CourseSpawner" type="Node3D" parent="." unique_id=921992846]
 script = ExtResource("5_71j4m")
-asteroid_count = null
-area_radius = null
 
 [node name="GameHUD" type="CanvasLayer" parent="." unique_id=1150827640]
 script = ExtResource("7_i7141")
