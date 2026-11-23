@@ -7,13 +7,13 @@ const PROFILES := {
 }
 
 const ENEMY_CATALOG := [
-	{ "name": "COG",       "health": 6, "wireframe": true,  "attack_mode": "lead_volley", "scene": preload("res://models/cog.glb"),       "color": Color("#00ff88"), "type": "genius", "is_ship": true },
-	{ "name": "KNOT",      "health": 5, "wireframe": true,  "attack_mode": "flank_burst", "scene": preload("res://models/knot.glb"),      "color": Color("#00bbf9"), "type": "genius", "is_ship": true },
-	{ "name": "PYRAMID",   "health": 3, "wireframe": true, "attack_mode": "orbit_shot",  "scene": preload("res://models/pyramid.glb"),   "color": Color("#ff6b35"), "type": "smart",  "is_ship": true },
-	{ "name": "HONEYCOMB", "health": 1, "wireframe": true,  "attack_mode": "ram",         "scene": preload("res://models/honeycomb.glb"), "color": Color("#00f5d4"), "type": "dumb",   "is_ship": true },
-	{ "name": "DIAMOND",   "health": 2, "wireframe": false, "attack_mode": "ram",         "scene": preload("res://models/diamond.glb"),   "color": Color("#fee440"), "type": "dumb",   "is_ship": true },
-	{ "name": "ICO",       "health": 1, "wireframe": true,  "attack_mode": "ram",         "scene": preload("res://models/ico.glb"),       "color": Color("#9b5de5"), "type": "dumb",   "is_ship": true },
-	{ "name": "STAR",      "health": 2, "wireframe": true, "attack_mode": "ram",         "scene": preload("res://models/star.glb"),      "color": Color("#f15bb5"), "type": "dumb" },
+	{ "name": "COG",       "health": 6, "wireframe": true,  "attack_mode": "lead_volley", "scene": preload("res://models/cog.glb"),       "color": Color("#00ff88"), "type": "genius", "is_ship": true, "level_speeds": [28.0, 32.0, 36.0, 40.0, 44.0, 48.0] },
+	{ "name": "KNOT",      "health": 5, "wireframe": true,  "attack_mode": "flank_burst", "scene": preload("res://models/knot.glb"),      "color": Color("#00bbf9"), "type": "genius", "is_ship": true, "level_speeds": [26.0, 30.0, 34.0, 38.0, 42.0, 46.0] },
+	{ "name": "PYRAMID",   "health": 3, "wireframe": true,  "attack_mode": "orbit_shot",  "scene": preload("res://models/pyramid.glb"),   "color": Color("#ff6b35"), "type": "smart",  "is_ship": true, "level_speeds": [18.0, 22.0, 26.0, 30.0, 34.0, 38.0] },
+	{ "name": "HONEYCOMB", "health": 1, "wireframe": true,  "attack_mode": "ram",         "scene": preload("res://models/honeycomb.glb"), "color": Color("#00f5d4"), "type": "dumb",   "is_ship": true, "level_speeds": [16.0, 19.0, 22.0, 25.0, 28.0, 31.0] },
+	{ "name": "DIAMOND",   "health": 2, "wireframe": false, "attack_mode": "ram",         "scene": preload("res://models/diamond.glb"),   "color": Color("#fee440"), "type": "dumb",   "is_ship": true, "level_speeds": [18.0, 21.0, 24.0, 27.0, 30.0, 33.0] },
+	{ "name": "ICO",       "health": 1, "wireframe": true,  "attack_mode": "ram",         "scene": preload("res://models/ico.glb"),       "color": Color("#9b5de5"), "type": "dumb",   "is_ship": true, "level_speeds": [17.0, 20.0, 23.0, 26.0, 29.0, 32.0] },
+	{ "name": "STAR",      "health": 2, "wireframe": true,  "attack_mode": "ram",         "scene": preload("res://models/star.glb"),      "color": Color("#f15bb5"), "type": "dumb",                    "level_speeds": [20.0, 24.0, 28.0, 32.0, 36.0, 40.0] },
 ]
 
 static var _glow_tex: ImageTexture
@@ -247,6 +247,7 @@ func _build_enemy_visual() -> void:
 
 	var prof: Dictionary = PROFILES.get(enemy_type)
 	hp = prof.get("hp", 1)
+
 	speed = prof.get("speed", 34.0) * 0.72 # Slightly calmer speed so dogfights feel readable!
 	turn_rate = prof.get("turn", 2.8)
 	dodge_power = prof.get("dodge", 0.0) * 0.55
@@ -258,18 +259,22 @@ func _build_enemy_visual() -> void:
 		if item.get("type") == enemy_type:
 			matching.append(item)
 
-	var entry: Dictionary = matching.pick_random() if not matching.is_empty() else ENEMY_CATALOG.pick_random()
+	var entry: Dictionary = {}
 
 	if debug_catalog_index >= 0 and debug_catalog_index < ENEMY_CATALOG.size():
 		entry = ENEMY_CATALOG[debug_catalog_index]
 		enemy_type = str(entry.get("type", "dumb"))
 		prof = PROFILES.get(enemy_type)
-		speed = prof.get("speed", 34.0) * 0.72
 		turn_rate = prof.get("turn", 2.8)
 		dodge_power = prof.get("dodge", 0.0) * 0.55
 		score_value = prof.get("score", 100)
 	else:
 		entry = matching.pick_random() if not matching.is_empty() else ENEMY_CATALOG.pick_random()
+
+	var lvl_idx := clampi(GameData.current_level - 1, 0, 99)
+	var speed_table: Array = entry.get("level_speeds", [])
+	if not speed_table.is_empty():
+		speed = float(speed_table[mini(lvl_idx, speed_table.size() - 1)])
 
 	_color = entry.get("color", Color.WHITE)
 	_is_ship = entry.get("is_ship", false)

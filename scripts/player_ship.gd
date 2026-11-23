@@ -325,7 +325,7 @@ func _physics_process(delta: float) -> void:
 
 func play_level_intro() -> void:
 	_intro_timer = 1.65
-	SFX.play("ship_intro", -1.5, 0.02)
+	SFX.play("ship_intro", -14.0, 0.02)
 	if is_instance_valid(ship_mesh):
 		ship_mesh.visible = true
 		ship_mesh.position = _base_cam_pos + Vector3(0.0, -4.5, 16.0)

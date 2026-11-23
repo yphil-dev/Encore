@@ -17,7 +17,7 @@ const BONUS_CATALOG := {
 		"use_embedded_mats": true,
 		"is_weapon": true,
 		"audio": "blast",
-		"levels": [2, 3, 4, 5, 6],
+		"levels": [3, 4, 5, 6],
 		"frequency": 0.45,
 		},
 	"life": {
@@ -30,7 +30,7 @@ const BONUS_CATALOG := {
 			preload("res://materials/life/Side.tres"),
 		],
 		"audio": "life",
-		"levels": [2, 4, 6],
+		"levels": [1, 2, 3, 4, 5, 6],
 		"frequency": 0.35, # Rare
 	},
 	"repair": {
@@ -39,7 +39,7 @@ const BONUS_CATALOG := {
 		"radar_color": Color(1.0, 0.82, 0.15, 1.0), # Amber / Gold Wrench
 		"use_embedded_mats": true,
 		"audio": "repair",
-		"levels": [2, 4, 6],
+		"levels": [1, 2, 3, 4, 5, 6],
 		"frequency": 1.4, # Common
 	},
 	"missiles": {
@@ -55,7 +55,7 @@ const BONUS_CATALOG := {
 			null,
 		],
 		"audio": "missiles",
-		"levels": [2, 4, 6],
+		"levels": [2, 3, 4, 5, 6],
 		"frequency": 1.2, # Common
 	},
 	"homing_missiles": {
@@ -71,7 +71,7 @@ const BONUS_CATALOG := {
 		],
 		"audio": "homing_missiles",
 		"is_weapon": true,
-		"levels": [2, 4, 6],
+		"levels": [3, 4, 5, 6],
 		"frequency": 0.8, # Uncommon
 	},
 	"shield": {
@@ -80,7 +80,7 @@ const BONUS_CATALOG := {
 		"radar_color": Color(0.25, 1.0, 0.78, 1.0), # Ice Mint
 		"use_embedded_mats": true,
 		"audio": "shield",
-		"levels": [2, 4, 6],
+		"levels": [4, 5, 6],
 		"frequency": 1.0, # Standard
 	},
 }

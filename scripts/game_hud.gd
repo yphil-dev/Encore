@@ -80,8 +80,6 @@ func _ready() -> void:
 
 
 func _restart_level() -> void:
-	Engine.time_scale = 1.0
-	SFX.voice_muted = false
 	SFX.stop_all_sfx()
 	get_tree().paused = false
 	get_tree().reload_current_scene()
@@ -165,13 +163,11 @@ func _build_hud() -> void:
 	# BOTTOM-LEFT: Sleek Framed Weapons Rack (Laser + Regular Missiles + Homing + Nova Blast)
 	_bot_left = VBoxContainer.new()
 	_bot_left.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-
-	var initial_rows := (
-		(1 if "missiles" in GameData.unlocked_weapons else 0)
-		+ (1 if "homing_missiles" in GameData.unlocked_weapons else 0)
-		+ (1 if "blast" in GameData.unlocked_weapons else 0)
-	)
-	_bot_left.position = Vector2(24, -76.0 - (float(initial_rows) * 34.0))
+	_bot_left.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_bot_left.offset_left = 24.0
+	_bot_left.offset_right = 324.0
+	_bot_left.offset_bottom = -24.0
+	_bot_left.offset_top = -24.0
 	_bot_left.add_theme_constant_override("separation", 6)
 	add_child(_bot_left)
 
@@ -500,7 +496,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			if is_instance_valid(_radar):
 				_radar.visible = true
 			get_tree().paused = false
-			SFX.play("ship_intro", -1.5, 0.02)
 			var ship := get_tree().current_scene.get_node_or_null("PlayerShip")
 			if is_instance_valid(ship) and ship.has_method("play_level_intro"):
 				ship.play_level_intro()
@@ -755,16 +750,7 @@ func update_missile_magazines(
 
 
 func _reposition_weapons_stack() -> void:
-	if not is_instance_valid(_bot_left):
-		return
-	var unlocked_rows := (
-		(1 if _reg_mag_revealed else 0)
-		+ (1 if _homing_mag_revealed else 0)
-		+ (1 if _blast_mag_revealed else 0)
-	)
-	var target_y := -76.0 - (float(unlocked_rows) * 34.0)
-	var tw := create_tween()
-	tw.tween_property(_bot_left, "position:y", target_y, 0.34).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	pass
 
 
 func _animate_mag_slide_in(holder: Control, row: Control, pips: Array[ColorRect], base_col: Color) -> void:

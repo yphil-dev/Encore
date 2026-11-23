@@ -57,13 +57,17 @@ func _draw() -> void:
 		draw_line(pos + Vector2(half, half), pos + Vector2(half, half - corner), lock_color, 2.5)
 
 		# 2. Modern Fighter HUD Callout Leader Line + "$W LOCKED" + HP Pips + Distance
-		var e_name := str(enemy.get("enemy_name")).to_upper()
+		var raw_name = enemy.get("enemy_name")
+		var e_name := str(raw_name).to_upper() if raw_name != null else "ROCK"
+
 		if e_name.is_empty() or e_name == "NULL":
 			e_name = "TARGET"
 		var label_text := "%s" % e_name
 
 		var dist_m := int(roundf(camera.global_position.distance_to(enemy.global_position)))
-		var cur_hp := maxi(1, int(enemy.get("hp")))
+
+		var raw_hp = enemy.get("hp")
+		var cur_hp := maxi(1, int(raw_hp)) if raw_hp != null else 1
 
 		var flip_left := pos.x > (size.x - 220.0)
 		var sx := -1.0 if flip_left else 1.0
