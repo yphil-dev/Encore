@@ -10,10 +10,8 @@ extends Node
 @export_range(0.1, 1.0, 0.05) var laser_gain: float = 0.85
 
 const RADIO_SOUNDS := [
-	"luck", "life", "repair", "missiles", "homing_missiles", "shield", "blast",
-	"voice_laser", "weapon_prefix", "deployed_suffix",
-	"voice_cog", "voice_knot", "voice_pyramid", "voice_honeycomb",
-	"voice_diamond", "voice_ico", "voice_star", "voice_enemy_locked"
+	"life", "repair", "missiles", "homing_missiles", "shield", "blast",
+	"voice_laser", "weapon_prefix", "voice_enemy_locked", "radio_squelch"
 ]
 
 const ENGINE_HUM_MAX_VOLUME_DB: float = -10.0 # Adjust engine hum loudness here (-40.0 = quiet, -12.0 = loud)
@@ -66,6 +64,7 @@ func _ready() -> void:
 	AudioServer.add_bus_effect(bus_idx, _music_filter)
 
 	_setup_radio_bus()
+	_setup_arena_pa_bus()
 
 	# 3. Pool of 12 players so rapid laser fire & explosions never cut each other off
 	for i in range(12):
@@ -86,12 +85,10 @@ func _ready() -> void:
 	_sounds["pillar_shatter"] = _gen_pillar_shatter()
 	_sounds["pillar_spit"] = _gen_pillar_spit()
 	_sounds["enemy_laser"] = _gen_enemy_laser()
+	_sounds["radio_squelch"] = _gen_radio_squelch()
 
 	if ResourceLoader.exists("res://audio/critical.wav"):
 		_sounds["critical"] = load("res://audio/critical.wav")
-
-	if ResourceLoader.exists("res://audio/luck.wav"):
-		_sounds["luck"] = load("res://audio/luck.wav")
 
 	if ResourceLoader.exists("res://audio/encore.wav"):
 		_sounds["encore"] = load("res://audio/encore.wav")
@@ -204,47 +201,133 @@ func play(sound_name: String, volume_db: float = -4.0, pitch_variance: float = 0
 	if not _sounds.has(sound_name):
 		return
 
+	if sound_name in RADIO_SOUNDS:
+		play_radio_sequence([sound_name], volume_db)
+		return
+
 	var p: AudioStreamPlayer = _players[_next_player]
 	_next_player = (_next_player + 1) % _players.size()
 	p.stream = _sounds[sound_name]
 	p.volume_db = volume_db
-	p.pitch_scale = 1.0 if sound_name in RADIO_SOUNDS else randf_range(1.0 - pitch_variance, 1.0 + pitch_variance)
-	p.bus = &"Radio" if sound_name in RADIO_SOUNDS else &"SFX"
+	p.pitch_scale = randf_range(1.0 - pitch_variance, 1.0 + pitch_variance)
+	p.bus = &"SFX"
 	p.play()
 
 
+func _gen_radio_squelch(is_closing: bool = false) -> AudioStreamWAV:
+	var sample_rate := 22050
+	var duration := 0.11 if is_closing else 0.22
+	var samples := int(sample_rate * duration)
+	var data := PackedByteArray()
+	data.resize(samples * 2)
+
+	var glitch_pos := randi_range(int(samples * 0.15), int(samples * 0.65))
+	var glitch_len := randi_range(90, 220) if is_closing else randi_range(180, 420)
+	var hum_hz := randf_range(110.0, 135.0)
+
+	for i in range(samples):
+		var t := float(i) / float(sample_rate)
+		var norm := clampf(t / duration, 0.0, 1.0)
+		var env := (1.0 - norm) if is_closing else sin(norm * PI)
+		# Carrier hiss + headset hum
+		var hiss := randf_range(-1.0, 1.0) * (0.28 if is_closing else 0.32)
+		var hum := sin(TAU * hum_hz * t) * 0.14
+		var sig := (hiss + hum) * env
+
+		# Random digital packet glitch / mic release click
+		if i >= glitch_pos and i < glitch_pos + glitch_len:
+			sig += (1.0 if ((i / 6) % 2 == 0) else -1.0) * 0.45
+
+		var s16 := int(clampf(sig, -1.0, 1.0) * 32767.0)
+		data[i * 2] = s16 & 0xFF
+		data[i * 2 + 1] = (s16 >> 8) & 0xFF
+
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = sample_rate
+	wav.stereo = false
+	wav.data = data
+	return wav
+
+
 func play_new_weapon(weapon_sound: String) -> void:
-	if voice_muted:
-		return
-	var prefix_stream: AudioStream = _sounds.get("weapon_prefix", null)
-	var name_stream: AudioStream = _sounds.get(weapon_sound, null)
-
-	if prefix_stream != null:
-		play("weapon_prefix", 2.0, 0.0)
-		var wait_len := maxf(prefix_stream.get_length() - 0.06, 0.45)
-		get_tree().create_timer(wait_len).timeout.connect(func() -> void:
-			if not voice_muted and name_stream != null:
-				play(weapon_sound, 2.0, 0.0)
-		)
-	elif name_stream != null:
-		play(weapon_sound, 2.0, 0.0)
+	play_radio_sequence(["weapon_prefix", weapon_sound], 2.5)
 
 
-func play_enemy_deployed(enemy_name: String) -> void:
-	if voice_muted:
+func play_enemy_deployed(enemy_name: String, world_pos: Vector3 = Vector3.ZERO) -> void:
+	if voice_muted or get_tree().paused:
 		return
 	var key := "voice_" + enemy_name.to_lower()
-	var name_stream: AudioStream = _sounds.get(key, null)
-	var suffix_stream: AudioStream = _sounds.get("deployed_suffix", null)
+	var name_stream := _sounds.get(key, null) as AudioStreamWAV
+	var suffix_stream := _sounds.get("deployed_suffix", null) as AudioStreamWAV
+	if name_stream == null:
+		return
 
-	if name_stream != null:
-		play(key, 2.0, 0.0)
-		if suffix_stream != null:
-			var wait_len := maxf(name_stream.get_length() - 0.06, 0.35)
-			get_tree().create_timer(wait_len).timeout.connect(func() -> void:
-				if not voice_muted:
-					play("deployed_suffix", 2.0, 0.0)
-			)
+	var combined: AudioStreamWAV = name_stream
+	if suffix_stream != null:
+		combined = _concat_wavs(name_stream, suffix_stream)
+
+	_play_spatial_pa(combined, world_pos, 4.5)
+
+
+func _concat_wavs(a: AudioStreamWAV, b: AudioStreamWAV) -> AudioStreamWAV:
+	if a.format != AudioStreamWAV.FORMAT_16_BITS or a.stereo:
+		return a
+	var b_pcm := _resample_16bit_mono(b, a.mix_rate) if (a.mix_rate != b.mix_rate or a.format != b.format or a.stereo != b.stereo) else b.data
+
+	var trim_bytes := mini(int(a.mix_rate * 0.08) * 2, a.data.size() / 3)
+	var a_slice := a.data.slice(0, a.data.size() - trim_bytes)
+
+	var merged := PackedByteArray()
+	merged.append_array(a_slice)
+	merged.append_array(b_pcm)
+
+	var out := AudioStreamWAV.new()
+	out.format = AudioStreamWAV.FORMAT_16_BITS
+	out.mix_rate = a.mix_rate
+	out.stereo = false
+	out.loop_mode = AudioStreamWAV.LOOP_DISABLED
+	out.data = merged
+	return out
+
+
+func _resample_16bit_mono(src: AudioStreamWAV, target_rate: int) -> PackedByteArray:
+	var src_samples := src.data.size() / 2
+	if src_samples <= 1:
+		return src.data
+	var dst_samples := int(roundf(float(src_samples) * float(target_rate) / float(src.mix_rate)))
+	var out := PackedByteArray()
+	out.resize(dst_samples * 2)
+	for i in range(dst_samples):
+		var pos := float(i) * float(src_samples - 1) / float(maxi(dst_samples - 1, 1))
+		var i0 := int(pos)
+		var i1 := mini(i0 + 1, src_samples - 1)
+		var frac := pos - float(i0)
+		var s0 := src.data.decode_s16(i0 * 2)
+		var s1 := src.data.decode_s16(i1 * 2)
+		var s := int(lerpf(float(s0), float(s1), frac))
+		out.encode_s16(i * 2, s)
+	return out
+
+
+func _play_spatial_pa(stream: AudioStream, world_pos: Vector3, vol_db: float = 3.5) -> AudioStreamPlayer3D:
+	var root := get_tree().current_scene
+	if root == null:
+		return null
+	var p3d := AudioStreamPlayer3D.new()
+	p3d.bus = &"ArenaPA"
+	p3d.stream = stream
+	p3d.volume_db = vol_db
+	p3d.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
+	p3d.panning_strength = 1.8
+	root.add_child(p3d)
+	p3d.global_position = world_pos
+	p3d.play()
+	get_tree().create_timer(maxf(stream.get_length() + 0.25, 0.6), false).timeout.connect(func() -> void:
+		if is_instance_valid(p3d):
+			p3d.queue_free()
+	)
+	return p3d
 
 
 func stop_all_sfx() -> void:
@@ -253,9 +336,11 @@ func stop_all_sfx() -> void:
 		if is_instance_valid(p) and p.playing:
 			p.stop()
 
+
 func stop_engine() -> void:
 	if is_instance_valid(_engine_player):
 		_engine_player.stop()
+
 
 func update_engine(speed_ratio: float, is_boosting: bool, is_active: bool = true) -> void:
 	var clamped_speed := clampf(speed_ratio, 0.0, 1.0)
@@ -783,12 +868,8 @@ func _parse_step_pattern(csv: String) -> Array:
 	return arr
 
 
-func announce_enemy_deployed(enemy_label: String) -> void:
-	if voice_muted:
-		return
-	var key := "voice_" + enemy_label.to_lower().strip_edges()
-	if _sounds.has(key):
-		play(key, 3.0, 0.03)
+func announce_enemy_deployed(enemy_label: String, world_pos: Vector3 = Vector3.ZERO) -> void:
+	play_enemy_deployed(enemy_label, world_pos)
 
 
 func announce_enemy_locked(_enemy_label: String = "") -> void:
@@ -797,35 +878,104 @@ func announce_enemy_locked(_enemy_label: String = "") -> void:
 
 
 func _setup_radio_bus() -> void:
-	if AudioServer.get_bus_index("Radio") == -1:
-		var idx := AudioServer.bus_count
+	var idx := AudioServer.get_bus_index(&"Radio")
+	if idx == -1:
+		idx = AudioServer.bus_count
 		AudioServer.add_bus(idx)
-		AudioServer.set_bus_name(idx, "Radio")
-		AudioServer.set_bus_send(idx, "Master")
+		AudioServer.set_bus_name(idx, &"Radio")
+		AudioServer.set_bus_send(idx, &"Master") # Keeps Radio bus & filters, zero SFX reverb
 
-		# 1. Band-pass telephone/cockpit radio EQ (cuts sub-350Hz & above 3kHz, boosts 1.4kHz nasal presence)
-		var eq := AudioEffectEQ6.new()
-		eq.set_band_gain_db(0, -24.0) # 32 Hz
-		eq.set_band_gain_db(1, -18.0) # 100 Hz
-		eq.set_band_gain_db(2, -4.0)  # 320 Hz
-		eq.set_band_gain_db(3, 6.5)   # 1000 Hz (classic radio nasal mid-boost)
-		eq.set_band_gain_db(4, 3.5)   # 3200 Hz (consonant bite)
-		eq.set_band_gain_db(5, -24.0) # 10000 Hz (rolls off clean hi-fi air)
-		AudioServer.add_bus_effect(idx, eq)
+	# 1. Cut lows below 380 Hz (headset proximity thinness)
+	var hp := AudioEffectHighPassFilter.new()
+	hp.cutoff_hz = 380.0
+	hp.resonance = 0.6
+	AudioServer.add_bus_effect(idx, hp)
 
-		# 2. Warm buzzy radio saturation / grit
-		var dist := AudioEffectDistortion.new()
-		dist.mode = AudioEffectDistortion.MODE_OVERDRIVE
-		dist.drive = 0.36
-		dist.pre_gain = 4.0
-		dist.post_gain = -3.0
-		AudioServer.add_bus_effect(idx, dist)
+	# 2. Cut highs above 3100 Hz (narrow walkie-talkie bandwidth)
+	var lp := AudioEffectLowPassFilter.new()
+	lp.cutoff_hz = 3100.0
+	lp.resonance = 0.7
+	AudioServer.add_bus_effect(idx, lp)
 
-		# 3. Tight comms compressor so every callout punches clearly over lasers & music
-		var comp := AudioEffectCompressor.new()
-		comp.threshold = -14.0
-		comp.ratio = 5.0
-		comp.attack_us = 2000.0
-		comp.release_ms = 80.0
-		comp.gain = 3.0
-		AudioServer.add_bus_effect(idx, comp)
+	# 3. Subtle headset mic saturation
+	var dist := AudioEffectDistortion.new()
+	dist.mode = AudioEffectDistortion.MODE_OVERDRIVE
+	dist.drive = 0.18
+	dist.post_gain = 1.5
+	AudioServer.add_bus_effect(idx, dist)
+
+
+func _setup_arena_pa_bus() -> void:
+	var idx := AudioServer.get_bus_index(&"ArenaPA")
+	if idx == -1:
+		idx = AudioServer.bus_count
+		AudioServer.add_bus(idx)
+		AudioServer.set_bus_name(idx, &"ArenaPA")
+		AudioServer.set_bus_send(idx, &"Master")
+
+	var rev := AudioEffectReverb.new()
+	rev.room_size = 0.65
+	rev.damping = 0.45
+	rev.spread = 0.75
+	rev.wet = 0.24
+	rev.dry = 0.95
+	AudioServer.add_bus_effect(idx, rev)
+
+	var delay := AudioEffectDelay.new()
+	delay.tap1_active = true
+	delay.tap1_delay_ms = 120.0
+	delay.tap1_level_db = -16.0
+	AudioServer.add_bus_effect(idx, delay)
+
+
+func _play_radio_clip(stream: AudioStream, vol_db: float = 2.5, pitch_jitter: float = 0.0) -> float:
+	if stream == null:
+		return 0.0
+	if stream is AudioStreamWAV:
+		(stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_DISABLED
+	var p := AudioStreamPlayer.new()
+	p.bus = &"Radio"
+	p.stream = stream
+	p.volume_db = vol_db
+	p.pitch_scale = 1.0 + pitch_jitter
+	add_child(p)
+	p.play()
+	var dur := maxf(stream.get_length() / p.pitch_scale, 0.12)
+	get_tree().create_timer(dur + 0.15, false).timeout.connect(func() -> void:
+		if is_instance_valid(p):
+			p.queue_free()
+	)
+	return dur
+
+
+func play_radio_sequence(sound_keys: Array[String], vol_db: float = 2.5) -> void:
+	if voice_muted or sound_keys.is_empty():
+		return
+
+	var streams: Array[AudioStream] = []
+	for key in sound_keys:
+		var st: AudioStream = _sounds.get(key, null)
+		if st != null:
+			streams.append(st)
+	if streams.is_empty():
+		return
+
+	var open_dur := _play_radio_clip(_gen_radio_squelch(false), -3.0, randf_range(-0.07, 0.07))
+
+	var play_closing := func() -> void:
+		if not voice_muted:
+			_play_radio_clip(_gen_radio_squelch(true), -4.0, randf_range(-0.08, 0.08))
+
+	var play_step := func(idx: int, self_ref: Callable) -> void:
+		if voice_muted or idx >= streams.size():
+			play_closing.call()
+			return
+		var clip_dur := _play_radio_clip(streams[idx], vol_db, 0.0)
+		var wait_len := maxf(clip_dur - 0.04, 0.15)
+		get_tree().create_timer(wait_len, false).timeout.connect(func() -> void:
+			self_ref.call(idx + 1, self_ref)
+		)
+
+	get_tree().create_timer(maxf(open_dur - 0.03, 0.1), false).timeout.connect(func() -> void:
+		play_step.call(0, play_step)
+	)

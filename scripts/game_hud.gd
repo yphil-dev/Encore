@@ -424,8 +424,6 @@ func _build_hud() -> void:
 
 	if GameData.show_splash:
 		get_tree().paused = true
-		SFX.play("encore", 2.0, 0.0)
-
 
 	# LEVEL CLEAR OVERLAY
 	_level_clear_panel = CenterContainer.new()

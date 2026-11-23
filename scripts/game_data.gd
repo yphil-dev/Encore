@@ -76,6 +76,12 @@ func apply_audio_prefs() -> void:
 		AudioServer.set_bus_volume_db(0, linear_to_db(maxf(master_vol, 0.0001)))
 		AudioServer.set_bus_mute(0, master_vol <= 0.001)
 
+	for bus_name in [&"SFX", &"Radio", &"ArenaPA"]:
+		var b_idx := AudioServer.get_bus_index(bus_name)
+		if b_idx >= 0:
+			AudioServer.set_bus_volume_db(b_idx, linear_to_db(maxf(sfx_volume, 0.0001)))
+			AudioServer.set_bus_mute(b_idx, sfx_volume <= 0.001)
+
 
 const SAVE_PATH := "user://highscore.save"
 var high_score: int = 0

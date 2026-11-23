@@ -294,7 +294,12 @@ func _build_enemy_visual() -> void:
 	var now_ms := Time.get_ticks_msec()
 	if now_ms - _last_deploy_voice_ms > 2200 and SFX.has_method("play_enemy_deployed"):
 		_last_deploy_voice_ms = now_ms
-		SFX.play_enemy_deployed(enemy_name)
+		_announce_deployment_deferred.call_deferred()
+
+
+func _announce_deployment_deferred() -> void:
+	if is_instance_valid(self) and SFX.has_method("play_enemy_deployed"):
+		SFX.play_enemy_deployed(enemy_name, global_position)
 
 
 func _attach_distance_glow() -> void:

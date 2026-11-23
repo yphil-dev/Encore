@@ -338,7 +338,7 @@ func _spit_enemy() -> void:
 		get_parent().add_child(enemy)
 		var spawn_pos := world_port_pos + world_normal * 2.5
 		enemy.global_position = spawn_pos
-		SFX.announce_enemy_deployed(enemy.enemy_name)
+		# SFX.announce_enemy_deployed(enemy.enemy_name)
 		if enemy.has_method("set_spit_velocity"):
 			if not is_instance_valid(player):
 				player = get_tree().current_scene.get_node_or_null("PlayerShip")
