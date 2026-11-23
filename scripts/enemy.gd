@@ -10,6 +10,7 @@ const ENEMY_CATALOG := [
 	{ "name": "QUAD ONE",  "health": 4, "wireframe": false, "attack_mode": "orbit_shot",  "scene": preload("res://scenes/quad_one.tscn"),  "color": Color("#38b000"), "type": "smart",  "is_ship": true, "scale": 1.6, "shot_speed": 62.0, "shot_frequency": 0.45, "level_speeds": [20.0, 24.0, 28.0, 32.0, 36.0, 40.0], "level_squad_nums": [2, 2, 4, 4, 5, 5] },
 	{ "name": "EYE ONE",   "health": 3, "wireframe": false, "attack_mode": "flank_burst", "scene": preload("res://scenes/eye_one.tscn"),   "color": Color("#00bbf9"), "type": "smart",  "is_ship": true, "scale": 2.2, "shot_speed": 68.0, "shot_frequency": 0.40, "level_speeds": [24.0, 28.0, 32.0, 36.0, 40.0, 44.0], "level_squad_nums": [0, 3, 3, 4, 5, 6] },
 	{ "name": "WING ONE",  "health": 3, "wireframe": false, "attack_mode": "flank_burst", "scene": preload("res://scenes/wing_one.tscn"),  "color": Color("#ff2a55"), "type": "genius", "is_ship": true, "scale": 2.4, "shot_speed": 74.0, "shot_frequency": 0.38, "level_speeds": [28.0, 32.0, 36.0, 40.0, 44.0, 48.0], "level_squad_nums": [0, 0, 2, 3, 4, 4] },
+		{ "name": "TANKER ONE", "health": 8, "wireframe": false, "attack_mode": "lead_volley", "scene": preload("res://scenes/tanker_one.tscn"), "color": Color("#ff5500"), "type": "genius", "is_ship": true, "scale": 2.8, "shot_speed": 68.0, "shot_frequency": 0.35, "level_speeds": [14.0, 17.0, 20.0, 23.0, 26.0, 29.0], "level_squad_nums": [1, 0, 2, 3, 4, 4]},
 	{ "name": "COG",       "health": 6, "wireframe": true,  "attack_mode": "lead_volley", "scene": preload("res://models/cog.glb"),       "color": Color("#00ff88"), "type": "genius", "is_ship": true, "scale": 2.8, "shot_speed": 78.0, "shot_frequency": 0.35, "level_speeds": [24.0, 28.0, 32.0, 36.0, 40.0, 44.0], "level_squad_nums": [0, 0, 0, 2, 2, 3] },
 	{ "name": "KNOT",      "health": 5, "wireframe": true,  "attack_mode": "flank_burst", "scene": preload("res://models/knot.glb"),      "color": Color("#00bbf9"), "type": "genius", "is_ship": true, "scale": 2.8, "shot_speed": 72.0, "shot_frequency": 0.42, "level_speeds": [22.0, 26.0, 30.0, 34.0, 38.0, 42.0], "level_squad_nums": [0, 0, 0, 2, 3, 3] },
 	{ "name": "PYRAMID",   "health": 3, "wireframe": true,  "attack_mode": "orbit_shot",  "scene": preload("res://models/pyramid.glb"),   "color": Color("#ff6b35"), "type": "smart",  "is_ship": true, "scale": 2.6, "shot_speed": 60.0, "shot_frequency": 0.45, "level_speeds": [16.0, 20.0, 24.0, 28.0, 32.0, 36.0], "level_squad_nums": [0, 0, 0, 0, 2, 3] },
@@ -23,6 +24,7 @@ const MULTI_MAT_FOLDERS := {
 	"QUAD ONE": "quad_one",
 	"EYE ONE": "eye_one",
 	"WING ONE": "wing_one",
+	"TANKER ONE": "tanker_one",
 }
 
 var _shot_speed: float = 65.0
@@ -360,12 +362,20 @@ func _build_enemy_visual() -> void:
 
 	scale = Vector3.ONE * float(entry.get("scale", 2.6))
 
-	if enemy_name == "QUAD ONE":
-		_attach_quad_rotor_audio()
-	elif enemy_name == "EYE ONE":
-		_init_propulsion_trail(Color("#00bbf9"))
-	elif enemy_name == "WING ONE":
-		_init_propulsion_trail(Color("#ff2a55"))
+	match enemy_name:
+		"QUAD ONE":
+			_attach_engine_audio("drone_loop", 6.0, 135.0)
+		"TANKER ONE":
+			_attach_engine_audio("drone_loop", 6.5, 165.0)
+			_init_propulsion_trail(Color("#ff5500"))
+		"EYE ONE":
+			_attach_engine_audio("drone_loop", 4.0, 130.0)
+			_init_propulsion_trail(Color("#00bbf9"))
+		"WING ONE":
+			_attach_engine_audio("drone_loop", 2.5, 145.0)
+			_init_propulsion_trail(Color("#ff2a55"))
+		_:
+			_attach_engine_audio("drone_loop", 5.0, 125.0)
 
 	_attach_distance_glow()
 
@@ -441,7 +451,7 @@ func _apply_custom_tres_materials(mi: MeshInstance3D, folder: String) -> void:
 	mi.material_override = null
 	if mi.mesh == null:
 		return
-	var slot_keys := ["Body", "Belly", "Mouth", "Face", "Arm", "Motor", "Ring", "Sphere", "Eye", "Iris", "Pupil", "TopBack", "Barrel", "Muzzle"]
+	var slot_keys := ["Body", "Belly", "Mouth", "Face", "Arm", "Motor", "Ring", "Sphere", "Eye.002", "Eye", "Iris", "Pupil", "TopBack", "Hull", "Wings", "Rim", "Exhaust", "Barrel", "Muzzle"]
 	for s in range(mi.mesh.get_surface_count()):
 		var orig_mat := mi.mesh.surface_get_material(s)
 		var raw_name := orig_mat.resource_name.to_lower() if orig_mat != null else ""
@@ -635,19 +645,19 @@ func _flash_muzzle() -> void:
 		tw.tween_property(m_mat, "albedo_color", Color("#3a0d14"), 0.18).set_ease(Tween.EASE_OUT)
 
 
-func _attach_quad_rotor_audio() -> void:
-	var stream := SFX.get_stream("quad_rotor_loop") if SFX.has_method("get_stream") else null
+func _attach_engine_audio(stream_key: String, vol_db: float = -2.0, max_dist: float = 150.0) -> void:
+	var stream := SFX.get_stream(stream_key) if SFX.has_method("get_stream") else null
 	if stream == null:
 		return
 	_rotor_audio = AudioStreamPlayer3D.new()
 	_rotor_audio.bus = &"SFX"
 	_rotor_audio.stream = stream
-	_rotor_audio.volume_db = -3.0
-	_rotor_audio.unit_size = 18.0
-	_rotor_audio.max_distance = 135.0
+	_rotor_audio.volume_db = vol_db
+	_rotor_audio.unit_size = 24.0
+	_rotor_audio.max_distance = max_dist
 	_rotor_audio.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 	_rotor_audio.panning_strength = 1.6
-	_rotor_audio.pitch_scale = randf_range(0.96, 1.04)
+	_rotor_audio.pitch_scale = randf_range(0.95, 1.05)
 	add_child(_rotor_audio)
 	_rotor_audio.play()
 

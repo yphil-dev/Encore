@@ -1,5 +1,9 @@
 extends Node
 
+var _stem_1: AudioStreamPlayer = null # Idle / level start (1.wav)
+var _stem_2: AudioStreamPlayer = null # Ship moving (2.wav)
+var _stem_3: AudioStreamPlayer = null # Ship accelerating (3.wav)
+
 @export_group("Laser Synth")
 @export_range(0.04, 0.5, 0.01) var laser_duration: float = 0.20
 @export_range(80.0, 3500.0, 10.0) var laser_start_hz: float = 280.0
@@ -87,7 +91,7 @@ func _ready() -> void:
 	_sounds["enemy_laser"] = _gen_enemy_laser()
 	_sounds["radio_squelch"] = _gen_radio_squelch()
 	_sounds["ship_intro"] = _gen_ship_intro()
-	_sounds["quad_rotor_loop"] = _gen_quad_rotor_loop()
+	_sounds["drone_loop"] = _gen_drone_loop()
 
 	if ResourceLoader.exists("res://audio/critical.wav"):
 		_sounds["critical"] = load("res://audio/critical.wav")
@@ -171,18 +175,50 @@ func _ready() -> void:
 	GameData.apply_audio_prefs()
 
 
-func play_level_music(lvl_num: int) -> void:
-	if _active_music_level == lvl_num and is_instance_valid(_music_player) and _music_player.playing:
-		return
-	_active_music_level = lvl_num
+func play_level_music(level: int) -> void:
+	stop_level_music()
+	var base_dir := "res://audio/music/level_%d" % level
+	if not ResourceLoader.exists("%s/1.wav" % base_dir):
+		base_dir = "res://audio/music/level_1"
 
-	if not _level_music.has(lvl_num):
-		_level_music[lvl_num] = _gen_synthwave_loop(lvl_num)
+	var paths := [
+		"%s/1.wav" % base_dir,
+		"%s/2.wav" % base_dir,
+		"%s/3.wav" % base_dir,
+	]
+	var players: Array[AudioStreamPlayer] = []
+	for i in range(paths.size()):
+		if not ResourceLoader.exists(paths[i]):
+			continue
+		var p := AudioStreamPlayer.new()
+		p.bus = &"Music" if AudioServer.get_bus_index(&"Music") >= 0 else &"Master"
+		p.stream = load(paths[i])
+		p.volume_db = -3.0 if i == 0 else -80.0
+		add_child(p)
+		players.append(p)
 
-	if is_instance_valid(_music_player):
-		_music_player.stop()
-		_music_player.stream = _level_music.get(lvl_num)
-		_music_player.play()
+	if not players.is_empty():
+		_stem_1 = players.pop_front()
+	if not players.is_empty():
+		_stem_2 = players.pop_front()
+	if not players.is_empty():
+		_stem_3 = players.pop_front()
+
+	# Start all 3 stems on the exact same frame so beats stay locked forever
+	for p in [_stem_1, _stem_2, _stem_3]:
+		if is_instance_valid(p):
+			p.play()
+
+
+func stop_level_music() -> void:
+	for p in [_stem_1, _stem_2, _stem_3]:
+		if is_instance_valid(p):
+			p.stop()
+			p.queue_free()
+	_stem_1 = null
+	_stem_2 = null
+	_stem_3 = null
+
 
 func set_music_enabled(enabled: bool) -> void:
 	if not is_instance_valid(_music_player):
@@ -922,7 +958,7 @@ func get_stream(sound_name: String) -> AudioStream:
 	return _sounds.get(sound_name, null)
 
 
-func _gen_quad_rotor_loop() -> AudioStreamWAV:
+func _gen_drone_loop() -> AudioStreamWAV:
 	var sample_rate := 22050
 	var duration := 1.0 # Exact 1.0s loop with integer cycle counts = zero seam click
 	var samples := int(sample_rate * duration)
@@ -1087,3 +1123,58 @@ func play_radio_sequence(sound_keys: Array[String], vol_db: float = 2.5) -> void
 	get_tree().create_timer(maxf(open_dur - 0.03, 0.1), false).timeout.connect(func() -> void:
 		play_step.call(0, play_step)
 	)
+
+
+func start_adaptive_music(sector_dir: String = "res://audio/music") -> void:
+	stop_adaptive_music()
+	var paths := [
+		"%s/1.wav" % sector_dir,
+		"%s/2.wav" % sector_dir,
+		"%s/3.wav" % sector_dir,
+	]
+	var players: Array[AudioStreamPlayer] = []
+	for i in range(paths.size()):
+		if not ResourceLoader.exists(paths[i]):
+			continue
+		var p := AudioStreamPlayer.new()
+		p.bus = &"Music" if AudioServer.get_bus_index(&"Music") >= 0 else &"Master"
+		p.stream = load(paths[i])
+		# Stem 1 starts audible; Stems 2 & 3 start muted (-80 dB) in exact sample sync
+		p.volume_db = -3.0 if i == 0 else -80.0
+		add_child(p)
+		players.append(p)
+
+	if players.size() >= 1:
+		_stem_1 = players[0]
+	if players.size() >= 2:
+		_stem_2 = players[1]
+	if players.size() >= 3:
+		_stem_3 = players[2]
+
+	# Trigger all 3 on the exact same frame so beats stay locked forever
+	for p in players:
+		p.play()
+
+
+func stop_adaptive_music() -> void:
+	for p in [_stem_1, _stem_2, _stem_3]:
+		if is_instance_valid(p):
+			p.stop()
+			p.queue_free()
+	_stem_1 = null
+	_stem_2 = null
+	_stem_3 = null
+
+
+func update_music_intensity(speed_ratio: float, is_accelerating: bool, delta: float) -> void:
+	# Stem 2 fades in as soon as the ship moves (> 12% speed)
+	if is_instance_valid(_stem_2):
+		var move_gain := clampf((speed_ratio - 0.10) / 0.22, 0.0, 1.0)
+		var target_2_db := lerpf(-80.0, -2.5, move_gain) if move_gain > 0.01 else -80.0
+		_stem_2.volume_db = lerpf(_stem_2.volume_db, target_2_db, clampf(delta * 5.0, 0.0, 1.0))
+
+	# Stem 3 fades in when accelerating / boosting (> 65% speed or active thrust)
+	if is_instance_valid(_stem_3):
+		var boost_target := 1.0 if (is_accelerating and speed_ratio > 0.55) else clampf((speed_ratio - 0.72) / 0.25, 0.0, 1.0)
+		var target_3_db := lerpf(-80.0, -3.0, boost_target) if boost_target > 0.01 else -80.0
+		_stem_3.volume_db = lerpf(_stem_3.volume_db, target_3_db, clampf(delta * 4.5, 0.0, 1.0))

@@ -281,6 +281,12 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 
+	var speed_ratio := clampf(velocity.length() / maxf(max_speed, 1.0), 0.0, 1.0)
+	var is_accel := thrusting and (speed_ratio > 0.55)
+
+	if SFX.has_method("update_music_intensity"):
+		SFX.update_music_intensity(speed_ratio, is_accel, delta)
+
 	global_position.x = clampf(global_position.x, -132.0, 132.0)
 	global_position.z = clampf(global_position.z, -132.0, 132.0)
 	global_position.y = clampf(global_position.y, 4.0, 144.0)
@@ -303,7 +309,6 @@ func _physics_process(delta: float) -> void:
 		_idle_timer += delta
 
 	var engine_active := _idle_timer < 1.5
-	var speed_ratio := clampf(speed / max_speed, 0.0, 1.0)
 	SFX.update_engine(speed_ratio, thrusting and speed > max_speed * 0.85, engine_active and (_exhaust_cut_timer <= 0.0))
 
 	_handle_weapons(delta)
