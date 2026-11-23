@@ -3,5 +3,5 @@
 [resource]
 resource_name = "Muzzle"
 cull_mode = 2
-albedo_color = Color(0.9063318, 0.9063318, 0.9063318, 1)
-roughness = 0.5
+shading_mode = 0
+albedo_color = Color(0.118820824, 0.06390121, 6.016344e-09, 1)

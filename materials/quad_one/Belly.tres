@@ -3,5 +3,5 @@
 [resource]
 resource_name = "Belly"
 cull_mode = 2
-albedo_color = Color(0.9063318, 0.9063318, 0.9063318, 1)
-roughness = 0.5
+shading_mode = 0
+albedo_color = Color(0.16862746, 0.07058824, 0.14117648, 1)

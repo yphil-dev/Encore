@@ -3,3 +3,6 @@
 [ext_resource type="PackedScene" uid="uid://ciqrk05c3ti04" path="res://models/QuadOne.glb" id="1_udnc6"]
 
 [node name="QuadOne" unique_id=155865470 instance=ExtResource("1_udnc6")]
+
+[node name="MuzzlePoint" type="Marker3D" parent="Gun" parent_id_path=PackedInt32Array(440379519) index="0" unique_id=204327392]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.49442416, -1.109644)

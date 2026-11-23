@@ -3,15 +3,15 @@ extends EditorScript
 
 func _run() -> void:
 	var palette := {
-		"Body":   Color("#2ec4b6"), # Bright cyber-teal top hull
-		"Belly":  Color("#ff9f1c"), # Warm amber underside
-		"Mouth":  Color("#ff006e"), # Hot neon-magenta intake
-		"Face":   Color("#ffbe0b"), # Bright sensor visor/eyes
-		"Arm":    Color("#00bbf9"), # Electric cyan arms
-		"Motor":  Color("#9b5de5"), # Violet motor hubs
-		"Ring":   Color("#00f5d4"), # Glowing aqua rotor rings
-		"Barrel": Color("#4a4e69"), # Gunmetal cannon barrel
-		"Muzzle": Color("#ff2a55"), # Glowing red muzzle tip
+		"Body":   Color("#1a1d2e"), # Deep stealth carbon-obsidian hull
+		"Belly":  Color("#2b1224"), # Dark armored crimson-slate underside
+		"Mouth":  Color("#ff1e42"), # Aggressive glowing red intake grille
+		"Face":   Color("#ff2a55"), # Menacing crimson optic sensor visor
+		"Arm":    Color("#2d324a"), # Gunmetal tactical struts
+		"Motor":  Color("#11131f"), # Matte black turbine hubs
+		"Ring":   Color("#ff5500"), # Hot plasma-orange rotor wash / energy rings
+		"Barrel": Color("#383d54"), # Heavy steel cannon barrel
+		"Muzzle": Color("#ffaa00"), # Overheated amber-gold muzzle tip
 	}
 
 	DirAccess.make_dir_recursive_absolute("res://materials/quad_one")
@@ -23,4 +23,4 @@ func _run() -> void:
 		mat.albedo_color = palette[mat_name]
 		ResourceSaver.save(mat, path)
 
-	print("Saved all 9 unshaded QuadOne materials to res://materials/quad_one/!")
+	print("Applied Stealth Crimson Gunship palette to QuadOne!")

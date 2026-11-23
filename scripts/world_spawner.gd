@@ -1,7 +1,7 @@
 extends Node3D
 
 @export var asteroid_count: int = 35
-@export var area_radius: float = 160.0
+@export var area_radius: float = 125.0
 
 var _rng := RandomNumberGenerator.new()
 var _asteroids: Array[Dictionary] = []
@@ -35,19 +35,19 @@ func _process(delta: float) -> void:
 	if _bonus_timer <= 0.0:
 		var player := get_tree().current_scene.get_node_or_null("PlayerShip") as Node3D
 		var chosen_type := Bonus.pick_bonus_for_level(GameData.current_level, player)
-		var spawn_pos := Vector3(randf_range(-160.0, 160.0), 75.0, randf_range(-160.0, 160.0))
 
 		if chosen_type.is_empty():
 			_bonus_timer = _bonus_interval
 			return
 
+		var spawn_pos := Vector3(randf_range(-135.0, 135.0), 55.0, randf_range(-135.0, 135.0))
 		if is_instance_valid(player):
 			var fwd := -player.global_transform.basis.z.normalized()
 			var right := player.global_transform.basis.x.normalized()
-			spawn_pos = player.global_position + fwd * randf_range(95.0, 150.0) + right * randf_range(-55.0, 55.0)
-			spawn_pos.x = clampf(spawn_pos.x, -230.0, 230.0)
-			spawn_pos.y = clampf(spawn_pos.y, 35.0, 145.0)
-			spawn_pos.z = clampf(spawn_pos.z, -230.0, 230.0)
+			spawn_pos = player.global_position + fwd * randf_range(55.0, 95.0) + right * randf_range(-38.0, 38.0)
+			spawn_pos.x = clampf(spawn_pos.x, -145.0, 145.0)
+			spawn_pos.y = clampf(spawn_pos.y, 18.0, 145.0)
+			spawn_pos.z = clampf(spawn_pos.z, -145.0, 145.0)
 
 		spawn_bonus(chosen_type, spawn_pos)
 		_bonus_timer = _bonus_interval
@@ -61,7 +61,7 @@ func spawn_bonus(chosen_type: String, spawn_pos: Vector3) -> void:
 	_active_bonus.lifetime = _bonus_duration
 	_active_bonus.position = spawn_pos
 	get_tree().current_scene.add_child(_active_bonus)
-	SFX.play(chosen_type, 2.0, 0.0)
+	# SFX.play(chosen_type, 2.0, 0.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -76,6 +76,27 @@ func _unhandled_input(event: InputEvent) -> void:
 			spawn_bonus("repair", spawn_pos)
 		elif event.keycode == KEY_3:
 			spawn_bonus("shield", spawn_pos)
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_Y:
+		var enemy_script: GDScript = load("res://scripts/enemy.gd")
+		var quad_idx := -1
+		for i in range(enemy_script.ENEMY_CATALOG.size()):
+			if str(enemy_script.ENEMY_CATALOG[i].get("name", "")) == "QUAD ONE":
+				quad_idx = i
+				break
+		if quad_idx >= 0 and is_instance_valid(player):
+			var enemy_scene: PackedScene = load("res://scenes/enemy.tscn")
+			var drone := enemy_scene.instantiate() as Node3D
+			drone.set("debug_catalog_index", quad_idx)
+			get_tree().current_scene.add_child(drone)
+
+			drone.global_position = player.global_position + (-player.global_transform.basis.z * 18.0)
+
+			drone.set("speed", 0.0)
+			drone.set("dodge_power", 0.0)
+			drone.set("turn_rate", 0.0)
+			drone.look_at(player.global_position, Vector3.UP)
+		get_viewport().set_input_as_handled()
+		return
 
 
 func _random_air_pos(min_y: float = 8.0, max_y: float = 65.0) -> Vector3:

@@ -87,6 +87,7 @@ func _ready() -> void:
 	_sounds["enemy_laser"] = _gen_enemy_laser()
 	_sounds["radio_squelch"] = _gen_radio_squelch()
 	_sounds["ship_intro"] = _gen_ship_intro()
+	_sounds["quad_rotor_loop"] = _gen_quad_rotor_loop()
 
 	if ResourceLoader.exists("res://audio/critical.wav"):
 		_sounds["critical"] = load("res://audio/critical.wav")
@@ -136,7 +137,7 @@ func _ready() -> void:
 	if ResourceLoader.exists("res://audio/deployed.wav"):
 		_sounds["deployed_suffix"] = load("res://audio/deployed.wav")
 
-	for v_name in ["cog", "knot", "pyramid", "honeycomb", "diamond", "ico", "star"]:
+	for v_name in ["cog", "knot", "pyramid", "honeycomb", "diamond", "ico", "star", "quad_one"]:
 		var name_path := "res://audio/%s.wav" % v_name
 		if ResourceLoader.exists(name_path):
 			_sounds["voice_" + v_name] = load(name_path)
@@ -258,7 +259,7 @@ func play_new_weapon(weapon_sound: String) -> void:
 func play_enemy_deployed(enemy_name: String, world_pos: Vector3 = Vector3.ZERO) -> void:
 	if voice_muted or get_tree().paused:
 		return
-	var key := "voice_" + enemy_name.to_lower()
+	var key := "voice_" + enemy_name.to_lower().replace(" ", "_")
 	var name_stream := _sounds.get(key, null) as AudioStreamWAV
 	var suffix_stream := _sounds.get("deployed_suffix", null) as AudioStreamWAV
 	if name_stream == null:
@@ -913,6 +914,57 @@ func _gen_ship_intro() -> AudioStreamWAV:
 	wav.mix_rate = sample_rate
 	wav.stereo = false
 	wav.loop_mode = AudioStreamWAV.LOOP_DISABLED
+	wav.data = data
+	return wav
+
+
+func get_stream(sound_name: String) -> AudioStream:
+	return _sounds.get(sound_name, null)
+
+
+func _gen_quad_rotor_loop() -> AudioStreamWAV:
+	var sample_rate := 22050
+	var duration := 1.0 # Exact 1.0s loop with integer cycle counts = zero seam click
+	var samples := int(sample_rate * duration)
+	var data := PackedByteArray()
+	data.resize(samples * 2)
+
+	var bp_low := 0.0
+	var bp_band := 0.0
+
+	for i in range(samples):
+		var t := float(i) / float(sample_rate)
+
+		# 4 slightly detuned brushless motors (74, 76, 77, 79 Hz -> organic quadcopter beat)
+		var m1 := sin(TAU * 74.0 * t) + 0.45 * sin(TAU * 148.0 * t)
+		var m2 := sin(TAU * 76.0 * t) + 0.45 * sin(TAU * 152.0 * t)
+		var m3 := sin(TAU * 77.0 * t) + 0.40 * sin(TAU * 154.0 * t)
+		var m4 := sin(TAU * 79.0 * t) + 0.40 * sin(TAU * 158.0 * t)
+		var blade_hum := (m1 + m2 + m3 + m4) * 0.16
+
+		# High-frequency carbon-propeller buzz (228 Hz & 304 Hz harmonics)
+		var prop_buzz := (0.14 * sin(TAU * 228.0 * t) + 0.08 * sin(TAU * 304.0 * t)) * (0.85 + 0.15 * sin(TAU * 3.0 * t))
+
+		# Bandpass-filtered rotor air chop (~420 Hz)
+		var f := 2.0 * sin(PI * 420.0 / float(sample_rate))
+		var noise := randf_range(-1.0, 1.0)
+		bp_low += f * bp_band
+		var bp_high := noise - bp_low - 0.35 * bp_band
+		bp_band += f * bp_high
+		var air_chop := bp_band * 0.22
+
+		var sig := tanh((blade_hum + prop_buzz + air_chop) * 1.25) * 0.72
+		var s16 := int(clampf(sig, -1.0, 1.0) * 32767.0)
+		data[i * 2] = s16 & 0xFF
+		data[i * 2 + 1] = (s16 >> 8) & 0xFF
+
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = sample_rate
+	wav.stereo = false
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = samples
 	wav.data = data
 	return wav
 

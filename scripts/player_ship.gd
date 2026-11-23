@@ -1,7 +1,6 @@
 extends CharacterBody3D
 
 @export var max_speed: float = 38.0
-@export var boost_speed: float = 68.0
 @export var thrust_acceleration: float = 24.0
 @export var space_drag: float = 1.2
 
@@ -10,11 +9,20 @@ extends CharacterBody3D
 @export var roll_speed: float = 2.8
 @export var turn_inertia: float = 7.5
 
+@export var base_speed: float = 36.0
+@export var boost_speed: float = 64.0
+@export var brake_speed: float = 16.0
+@export var laser_speed: float = 540.0
+@export var laser_max_range: float = 360.0
+@export var laser_enemy_hit_radius: float = 3.2
+@export var missile_speed: float = 135.0
+@export var homing_speed: float = 115.0
+
+
 @export var fire_cooldown: float = 0.14
 
 @export var max_missiles: int = 6
 @export var missile_reload_time: float = 2.8
-@export var missile_speed: float = 82.0
 @export var missile_turn_rate: float = 3.2
 
 @onready var ship_mesh: Node3D = $player_ship
@@ -76,9 +84,7 @@ var _base_mesh_pos: Vector3 = Vector3.ZERO
 var _base_cam_rot: Vector3
 var _base_cam_fov: float
 
-var laser_speed: float = 260.0
 var laser_lifetime: float = 3.5
-var laser_enemy_hit_radius: float = 5.5
 
 var _intro_active: bool = false
 
@@ -272,7 +278,12 @@ func _physics_process(delta: float) -> void:
 		velocity = velocity.lerp(Vector3.ZERO, space_drag * delta)
 
 	var pre_move_speed := velocity.length()
+
 	move_and_slide()
+
+	global_position.x = clampf(global_position.x, -132.0, 132.0)
+	global_position.z = clampf(global_position.z, -132.0, 132.0)
+	global_position.y = clampf(global_position.y, 4.0, 144.0)
 
 	_hit_sound_timer = maxf(0.0, _hit_sound_timer - delta)
 	if get_slide_collision_count() > 0:

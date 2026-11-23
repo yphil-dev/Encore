@@ -7,13 +7,14 @@ const PROFILES := {
 }
 
 const ENEMY_CATALOG := [
-	{ "name": "COG",       "health": 6, "wireframe": true,  "attack_mode": "lead_volley", "scene": preload("res://models/cog.glb"),       "color": Color("#00ff88"), "type": "genius", "is_ship": true, "level_speeds": [28.0, 32.0, 36.0, 40.0, 44.0, 48.0] },
-	{ "name": "KNOT",      "health": 5, "wireframe": true,  "attack_mode": "flank_burst", "scene": preload("res://models/knot.glb"),      "color": Color("#00bbf9"), "type": "genius", "is_ship": true, "level_speeds": [26.0, 30.0, 34.0, 38.0, 42.0, 46.0] },
-	{ "name": "PYRAMID",   "health": 3, "wireframe": true,  "attack_mode": "orbit_shot",  "scene": preload("res://models/pyramid.glb"),   "color": Color("#ff6b35"), "type": "smart",  "is_ship": true, "level_speeds": [18.0, 22.0, 26.0, 30.0, 34.0, 38.0] },
-	{ "name": "HONEYCOMB", "health": 1, "wireframe": true,  "attack_mode": "ram",         "scene": preload("res://models/honeycomb.glb"), "color": Color("#00f5d4"), "type": "dumb",   "is_ship": true, "level_speeds": [16.0, 19.0, 22.0, 25.0, 28.0, 31.0] },
-	{ "name": "DIAMOND",   "health": 2, "wireframe": false, "attack_mode": "ram",         "scene": preload("res://models/diamond.glb"),   "color": Color("#fee440"), "type": "dumb",   "is_ship": true, "level_speeds": [18.0, 21.0, 24.0, 27.0, 30.0, 33.0] },
-	{ "name": "ICO",       "health": 1, "wireframe": true,  "attack_mode": "ram",         "scene": preload("res://models/ico.glb"),       "color": Color("#9b5de5"), "type": "dumb",   "is_ship": true, "level_speeds": [17.0, 20.0, 23.0, 26.0, 29.0, 32.0] },
-	{ "name": "STAR",      "health": 2, "wireframe": true,  "attack_mode": "ram",         "scene": preload("res://models/star.glb"),      "color": Color("#f15bb5"), "type": "dumb",                    "level_speeds": [20.0, 24.0, 28.0, 32.0, 36.0, 40.0] },
+	{ "name": "QUAD ONE",  "health": 4, "wireframe": false, "attack_mode": "orbit_shot",  "scene": preload("res://scenes/quad_one.tscn"),  "color": Color("#38b000"), "type": "smart",  "is_ship": true, "scale": 1.6, "level_speeds": [20.0, 24.0, 28.0, 32.0, 36.0, 40.0], "level_squad_nums": [2, 2, 4, 4, 5, 5] },
+	{ "name": "COG",       "health": 6, "wireframe": true,  "attack_mode": "lead_volley", "scene": preload("res://models/cog.glb"),       "color": Color("#00ff88"), "type": "genius", "is_ship": true, "scale": 2.8, "level_speeds": [24.0, 28.0, 32.0, 36.0, 40.0, 44.0], "level_squad_nums": [2, 2, 4, 4, 5, 5] },
+	{ "name": "KNOT",      "health": 5, "wireframe": true,  "attack_mode": "flank_burst", "scene": preload("res://models/knot.glb"),      "color": Color("#00bbf9"), "type": "genius", "is_ship": true, "scale": 2.8, "level_speeds": [22.0, 26.0, 30.0, 34.0, 38.0, 42.0], "level_squad_nums": [2, 2, 4, 4, 5, 5] },
+	{ "name": "PYRAMID",   "health": 3, "wireframe": true,  "attack_mode": "orbit_shot",  "scene": preload("res://models/pyramid.glb"),   "color": Color("#ff6b35"), "type": "smart",  "is_ship": true, "scale": 2.6, "level_speeds": [16.0, 20.0, 24.0, 28.0, 32.0, 36.0], "level_squad_nums": [2, 2, 4, 4, 5, 5] },
+	{ "name": "HONEYCOMB", "health": 1, "wireframe": true,  "attack_mode": "ram",         "scene": preload("res://models/honeycomb.glb"), "color": Color("#00f5d4"), "type": "dumb",   "is_ship": true, "scale": 2.4, "level_speeds": [15.0, 18.0, 21.0, 24.0, 27.0, 30.0], "level_squad_nums": [2, 2, 4, 4, 5, 5] },
+	{ "name": "DIAMOND",   "health": 2, "wireframe": false, "attack_mode": "ram",         "scene": preload("res://models/diamond.glb"),   "color": Color("#fee440"), "type": "dumb",   "is_ship": true, "scale": 2.4, "level_speeds": [16.0, 19.0, 22.0, 25.0, 28.0, 31.0], "level_squad_nums": [2, 2, 4, 4, 5, 5] },
+	{ "name": "ICO",       "health": 1, "wireframe": true,  "attack_mode": "ram",         "scene": preload("res://models/ico.glb"),       "color": Color("#9b5de5"), "type": "dumb",   "is_ship": true, "scale": 2.4, "level_speeds": [15.0, 18.0, 21.0, 24.0, 27.0, 30.0], "level_squad_nums": [2, 2, 4, 4, 5, 5] },
+	{ "name": "STAR",      "health": 2, "wireframe": true,  "attack_mode": "ram",         "scene": preload("res://models/star.glb"),      "color": Color("#f15bb5"), "type": "dumb",                    "scale": 2.4, "level_speeds": [18.0, 21.0, 24.0, 27.0, 30.0, 33.0], "level_squad_nums": [2, 2, 4, 4, 5, 5] },
 ]
 
 static var _glow_tex: ImageTexture
@@ -21,6 +22,8 @@ static var _glow_tex: ImageTexture
 static var _last_deploy_voice_ms: int = 0
 
 var _halo: MeshInstance3D
+
+var _rotor_audio: AudioStreamPlayer3D = null
 
 var hp: int = 1
 var speed: float = 16.0
@@ -50,6 +53,10 @@ var _preferred_range: float = 65.0
 
 const HIT_COOLDOWN: float = 0.05
 
+var _muzzle_mat: StandardMaterial3D = null
+var _muzzle_point: Marker3D = null
+
+
 func _ready() -> void:
 	add_to_group("enemies")
 	add_to_group("target")
@@ -57,7 +64,7 @@ func _ready() -> void:
 	_player = get_tree().current_scene.get_node_or_null("PlayerShip")
 	_strafe_sign = 1.0 if randf() > 0.5 else -1.0
 
-	_preferred_range = randf_range(54.0, 78.0)
+	_preferred_range = randf_range(36.0, 52.0)
 	_fire_timer = randf_range(0.8, 1.8)
 
 	_build_enemy_visual()
@@ -172,12 +179,34 @@ func _physics_process(delta: float) -> void:
 			if _fire_timer <= 0.0 and dist < 260.0:
 				_execute_attack_volley(dist)
 
+	desired += _get_squad_steering()
+
 	if dodge_power > 0.0:
 		desired += _get_dodge_vector(dir) * dodge_power
 
 	_vel = _vel.lerp(desired, clampf(turn_rate * delta, 0.0, 1.0))
 	global_position += _vel * delta
+
+	if dodge_power > 0.0:
+		desired += _get_dodge_vector(dir) * dodge_power
+		desired = desired.limit_length(speed)
+
+	_vel = _vel.lerp(desired, clampf(turn_rate * delta, 0.0, 1.0))
+	global_position += _vel * delta
+	if is_instance_valid(_rotor_audio):
+		var spd_ratio := clampf(_vel.length() / maxf(speed, 1.0), 0.0, 1.3)
+		_rotor_audio.pitch_scale = lerpf(_rotor_audio.pitch_scale, 0.94 + spd_ratio * 0.16, clampf(delta * 5.0, 0.0, 1.0))
+
 	_clamp_to_arena()
+
+
+static func get_squad_count(entry: Dictionary) -> int:
+	var lvl_idx := clampi(GameData.current_level - 1, 0, 99)
+	var squad_table: Array = entry.get("level_squad_nums", [1])
+	if squad_table.is_empty():
+		return 1
+	return maxi(1, int(squad_table[mini(lvl_idx, squad_table.size() - 1)]))
+
 
 func _execute_attack_volley(dist: float) -> void:
 	match attack_mode:
@@ -217,17 +246,19 @@ func _fire_enemy_bolt(bolt_speed: float = 82.0, lead_factor: float = 0.0, yaw_sp
 	if absf(yaw_spread_rad) > 0.001:
 		shoot_dir = shoot_dir.rotated(Vector3.UP, yaw_spread_rad).normalized()
 
+	var spawn_origin := _muzzle_point.global_position if is_instance_valid(_muzzle_point) else (global_position + shoot_dir * 8.0)
 	var bolt := EnemyBolt.new()
 	bolt.add_to_group("enemy_projectile")
 	get_tree().current_scene.add_child(bolt)
-	bolt.setup(global_position + shoot_dir * 8.0, shoot_dir * bolt_speed, _color, self, _player)
+	bolt.setup(spawn_origin, shoot_dir * bolt_speed, _color, self, _player)
+	_flash_muzzle()
 	SFX.play("enemy_laser", -5.0, 0.12)
 
 
 func _clamp_to_arena() -> void:
-	global_position.x = clampf(global_position.x, -385.0, 385.0)
-	global_position.z = clampf(global_position.z, -385.0, 385.0)
-	global_position.y = clampf(global_position.y, 8.0, 246.0)
+	global_position.x = clampf(global_position.x, -132.0, 132.0)
+	global_position.z = clampf(global_position.z, -132.0, 132.0)
+	global_position.y = clampf(global_position.y, 6.0, 142.0)
 
 
 func set_spit_velocity(vel: Vector3) -> void:
@@ -292,7 +323,10 @@ func _build_enemy_visual() -> void:
 		mat.albedo_color = Color(_color.r * 1.4, _color.g * 1.4, _color.b * 1.4, 1.0)
 		_apply_material_recursive(_model_root, mat, is_wireframe)
 
-	scale = Vector3.ONE * 8.4
+	scale = Vector3.ONE * float(entry.get("scale", 2.6))
+
+	if enemy_name == "QUAD ONE":
+		_attach_quad_rotor_audio()
 
 	_attach_distance_glow()
 
@@ -347,13 +381,55 @@ func _attach_distance_glow() -> void:
 
 
 func _apply_material_recursive(node: Node, mat: Material, wireframe: bool = false) -> void:
-	if node is MeshInstance3D:
+	if enemy_name == "QUAD ONE":
+		if node is Marker3D and node.name == "MuzzlePoint":
+			_muzzle_point = node as Marker3D
+		elif node is MeshInstance3D:
+			_apply_quad_one_materials(node as MeshInstance3D)
+	elif node is MeshInstance3D:
 		var mi := node as MeshInstance3D
 		if wireframe and mi.mesh != null:
 			mi.mesh = _build_wireframe_mesh(mi.mesh)
 		mi.material_override = mat
+
 	for child in node.get_children():
 		_apply_material_recursive(child, mat, wireframe)
+
+
+func _apply_quad_one_materials(mi: MeshInstance3D) -> void:
+	mi.material_override = null
+	if mi.mesh == null:
+		return
+	var slot_keys := ["Body", "Belly", "Mouth", "Face", "Arm", "Motor", "Ring", "Barrel", "Muzzle"]
+	for s in range(mi.mesh.get_surface_count()):
+		var orig_mat := mi.mesh.surface_get_material(s)
+		var raw_name := orig_mat.resource_name.to_lower() if orig_mat != null else ""
+		var matched_tres := ""
+		for k in slot_keys:
+			if k.to_lower() in raw_name:
+				matched_tres = k
+				break
+		if matched_tres == "":
+			var n_lower := mi.name.to_lower()
+			if "gun" in n_lower:
+				matched_tres = ["Barrel", "Barrel", "Muzzle"][mini(s, 2)]
+			elif "rotor" in n_lower:
+				matched_tres = ["Arm", "Motor", "Ring"][mini(s, 2)]
+			else:
+				matched_tres = ["Body", "Belly", "Mouth", "Face"][mini(s, 3)]
+		var mat_path := "res://materials/quad_one/%s.tres" % matched_tres
+		if ResourceLoader.exists(mat_path):
+			var loaded_mat := load(mat_path) as StandardMaterial3D
+			if matched_tres == "Muzzle" and loaded_mat != null:
+				_muzzle_mat = loaded_mat.duplicate() as StandardMaterial3D
+				_muzzle_mat.albedo_color = Color("#3a0d14")
+				_muzzle_mat.emission_enabled = true
+				_muzzle_mat.emission = Color("#ff1a2b")
+				_muzzle_mat.emission_energy_multiplier = 0.0
+				mi.set_surface_override_material(s, _muzzle_mat)
+			else:
+				mi.set_surface_override_material(s, loaded_mat)
+
 
 func _build_wireframe_mesh(src_mesh: Mesh) -> ArrayMesh:
 	var out_mesh := ArrayMesh.new()
@@ -496,3 +572,59 @@ func _collide_with_player() -> void:
 	if push.length_squared() > 0.01 and _player is CharacterBody3D:
 		_player.velocity = push * 6.5
 	register_hit(_player.global_position, 1)
+
+
+func _flash_muzzle() -> void:
+	if _muzzle_mat == null:
+		return
+	_muzzle_mat.albedo_color = Color("#ff2233")
+	_muzzle_mat.emission_energy_multiplier = 4.5
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(_muzzle_mat, "emission_energy_multiplier", 0.0, 0.18).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_muzzle_mat, "albedo_color", Color("#3a0d14"), 0.18).set_ease(Tween.EASE_OUT)
+
+
+func _attach_quad_rotor_audio() -> void:
+	var stream := SFX.get_stream("quad_rotor_loop") if SFX.has_method("get_stream") else null
+	if stream == null:
+		return
+	_rotor_audio = AudioStreamPlayer3D.new()
+	_rotor_audio.bus = &"SFX"
+	_rotor_audio.stream = stream
+	_rotor_audio.volume_db = -3.0
+	_rotor_audio.unit_size = 18.0
+	_rotor_audio.max_distance = 135.0
+	_rotor_audio.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	_rotor_audio.panning_strength = 1.6
+	_rotor_audio.pitch_scale = randf_range(0.96, 1.04)
+	add_child(_rotor_audio)
+	_rotor_audio.play()
+
+
+func _get_squad_steering() -> Vector3:
+	var steer := Vector3.ZERO
+	var mates := 0
+	var center := Vector3.ZERO
+	for other in get_tree().get_nodes_in_group("enemies"):
+		if other == self or not (other is Node3D):
+			continue
+		var other_name := str(other.get("enemy_name"))
+		if other_name != enemy_name:
+			continue
+		var diff := global_position - (other as Node3D).global_position
+		var d := diff.length()
+		if d < 0.01 or d > 65.0:
+			continue
+		mates += 1
+		center += (other as Node3D).global_position
+		if d < 12.0:
+			# Soft repulsion so they don't clip inside each other
+			steer += (diff / d) * ((12.0 - d) / 12.0) * 18.0
+	if mates > 0:
+		center /= float(mates)
+		var to_center := center - global_position
+		if to_center.length() > 18.0:
+			# Gentle pull toward wingman so the squadron flies together
+			steer += to_center.normalized() * 10.0
+	return steer

@@ -1,9 +1,10 @@
 @tool
 extends MeshInstance3D
 
-@export var grid_size: float = 800.0
-@export var cell_size: float = 32.0
-@export var wall_height: float = 256.0
+@export var grid_size: float = 320.0
+@export var cell_size: float = 20.0
+@export var wall_height: float = 160.0
+
 @export var line_color: Color = Color(0.15, 0.78, 1.0, 1.0)
 @export var wall_color: Color = Color(1.0, 0.2, 0.55, 1.0)
 
@@ -17,6 +18,13 @@ const SPAWN_INTERVAL: float = 5.5
 const SPAWN_CHANCE: float = 0.45
 const MAX_PILLARS: int = 4
 const SAFE_RADIUS: float = 44.0
+
+const ROOM_HALF := 140.0       # 280m x 280m playable floor
+const ROOM_HEIGHT := 150.0     # 150m tall ceiling
+const TILE_SIZE := 26.0
+const PILLAR_WIDTH := 15.0
+const PILLAR_HEIGHT := 76.0    # Tall skyscrapers (~35x ship height!) to weave between
+const PILLAR_COUNT := 6
 
 var _lattice_collapsed: bool = false
 
@@ -36,6 +44,10 @@ var _level_completing: bool = false
 
 func _ready() -> void:
 	position = Vector3.ZERO
+	grid_size = 320.0
+	cell_size = 20.0
+	wall_height = 160.0
+
 	if not Engine.is_editor_hint():
 		var lvl: Dictionary = GameData.get_level_data()
 		var theme: Color = lvl.get("pillar_color", line_color)
