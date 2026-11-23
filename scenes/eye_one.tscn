@@ -3,3 +3,11 @@
 [ext_resource type="PackedScene" uid="uid://ca128gnwfsj2n" path="res://models/EyeOne.glb" id="1_uqbe7"]
 
 [node name="EyeOne" unique_id=1646964672 instance=ExtResource("1_uqbe7")]
+
+[node name="Muzzle" type="Node3D" parent="." index="3" unique_id=1171751790]
+
+[node name="Left" type="Marker3D" parent="Muzzle" index="0" unique_id=1566571560]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.1562252, 0, -1.1782211)
+
+[node name="Right" type="Marker3D" parent="Muzzle" index="1" unique_id=604305951]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.1515977, 0, -1.1782211)

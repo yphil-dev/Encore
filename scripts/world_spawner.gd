@@ -80,7 +80,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_3:
 			spawn_bonus("shield", spawn_pos)
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_Y:
-		spawn_squadron_by_name("EYE ONE")
+		spawn_squadron_by_name("WING ONE")
 		get_viewport().set_input_as_handled()
 		return
 

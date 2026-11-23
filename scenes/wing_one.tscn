@@ -1,0 +1,16 @@
+[gd_scene format=3 uid="uid://bgbvl8a0wt5n4"]
+
+[ext_resource type="PackedScene" uid="uid://d1h80vp18yxrm" path="res://models/WingOne.glb" id="1_tdtaj"]
+
+[node name="WingOne" unique_id=823171261 instance=ExtResource("1_tdtaj")]
+
+[node name="Cube" parent="." index="0" unique_id=1174957939]
+transform = Transform3D(0.764, 0, 0, 0, 0.55, 0, 0, 0, 3.361, 0, 0, 0)
+
+[node name="Muzzle" type="Node3D" parent="." index="1" unique_id=1322781515]
+
+[node name="Left" type="Marker3D" parent="Muzzle" index="0" unique_id=793839118]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.5095296, -0.57632995, -1.9658802)
+
+[node name="Right" type="Marker3D" parent="Muzzle" index="1" unique_id=1546394134]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.5447516, -0.57632995, -1.9658802)

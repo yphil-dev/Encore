@@ -1,0 +1,7 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://damwikc31wfhs"]
+
+[resource]
+resource_name = "Body"
+cull_mode = 2
+shading_mode = 0
+albedo_color = Color(0.12156863, 0.14117648, 0.21960784, 1)
