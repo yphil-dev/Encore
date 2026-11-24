@@ -1,13 +1,13 @@
 extends CharacterBody3D
 
-@export var max_speed: float = 38.0
-@export var thrust_acceleration: float = 24.0
-@export var space_drag: float = 1.2
+@export var max_speed: float = 42.0
+@export var thrust_acceleration: float = 72.0
+@export var space_drag: float = 2.4
 
-@export var pitch_speed: float = 2.1
-@export var yaw_speed: float = 1.7
-@export var roll_speed: float = 2.8
-@export var turn_inertia: float = 7.5
+@export var pitch_speed: float = 2.8
+@export var yaw_speed: float = 2.6
+@export var roll_speed: float = 3.2
+@export var turn_inertia: float = 12.0
 
 @export var base_speed: float = 36.0
 @export var boost_speed: float = 64.0
@@ -178,6 +178,8 @@ func _physics_process(delta: float) -> void:
 			ship_mesh.visible = true
 			var start_pos := _base_cam_pos + Vector3(0.0, -4.5, 16.0)
 			ship_mesh.position = start_pos.lerp(_base_mesh_pos, smooth_t)
+		if is_instance_valid(exhaust):
+			exhaust.emitting = raw_t < 0.72
 		if _intro_timer <= 0.0:
 			if GameData.current_level == 1:
 				get_tree().create_timer(1.0).timeout.connect(func() -> void:
@@ -227,6 +229,9 @@ func _physics_process(delta: float) -> void:
 	var target_pitch := (-raw_pitch if invert_y else raw_pitch) * pitch_speed
 	var target_yaw := Input.get_axis("ui_right", "ui_left") * yaw_speed
 	var target_roll := 0.0
+
+	# target_roll += Input.get_axis("ui_right", "ui_left") * (roll_speed * 0.45)
+
 	if Input.is_key_pressed(KEY_Q):
 		target_roll += roll_speed
 	if Input.is_key_pressed(KEY_E):
@@ -276,6 +281,13 @@ func _physics_process(delta: float) -> void:
 		velocity = velocity.move_toward(target_vel, accel * absf(net_throttle) * delta)
 	else:
 		velocity = velocity.lerp(Vector3.ZERO, space_drag * delta)
+
+	# Carve crisp turns: damp sideways velocity so the ship goes where the nose points
+	var fwd_speed := velocity.dot(forward_dir)
+	var fwd_vel := forward_dir * fwd_speed
+	var lateral_vel := velocity - fwd_vel
+	lateral_vel = lateral_vel.lerp(Vector3.ZERO, clampf(8.5 * delta, 0.0, 1.0))
+	velocity = fwd_vel + lateral_vel
 
 	var pre_move_speed := velocity.length()
 

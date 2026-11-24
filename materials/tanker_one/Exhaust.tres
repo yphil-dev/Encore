@@ -3,5 +3,5 @@
 [resource]
 resource_name = "Exhaust"
 cull_mode = 2
-albedo_color = Color(0.9063318, 0.9063318, 0.9063318, 1)
-roughness = 0.5
+shading_mode = 0
+albedo_color = Color(0, 0.9607843, 0.83137256, 1)

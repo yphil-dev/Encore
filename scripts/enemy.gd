@@ -10,7 +10,7 @@ const ENEMY_CATALOG := [
 	{ "name": "QUAD ONE",  "health": 4, "wireframe": false, "attack_mode": "orbit_shot",  "scene": preload("res://scenes/quad_one.tscn"),  "color": Color("#38b000"), "type": "smart",  "is_ship": true, "scale": 1.6, "shot_speed": 62.0, "shot_frequency": 0.45, "level_speeds": [20.0, 24.0, 28.0, 32.0, 36.0, 40.0], "level_squad_nums": [2, 2, 4, 4, 5, 5] },
 	{ "name": "EYE ONE",   "health": 3, "wireframe": false, "attack_mode": "flank_burst", "scene": preload("res://scenes/eye_one.tscn"),   "color": Color("#00bbf9"), "type": "smart",  "is_ship": true, "scale": 2.2, "shot_speed": 68.0, "shot_frequency": 0.40, "level_speeds": [24.0, 28.0, 32.0, 36.0, 40.0, 44.0], "level_squad_nums": [0, 3, 3, 4, 5, 6] },
 	{ "name": "WING ONE",  "health": 3, "wireframe": false, "attack_mode": "flank_burst", "scene": preload("res://scenes/wing_one.tscn"),  "color": Color("#ff2a55"), "type": "genius", "is_ship": true, "scale": 2.4, "shot_speed": 74.0, "shot_frequency": 0.38, "level_speeds": [28.0, 32.0, 36.0, 40.0, 44.0, 48.0], "level_squad_nums": [0, 0, 2, 3, 4, 4] },
-		{ "name": "TANKER ONE", "health": 8, "wireframe": false, "attack_mode": "lead_volley", "scene": preload("res://scenes/tanker_one.tscn"), "color": Color("#ff5500"), "type": "genius", "is_ship": true, "scale": 2.8, "shot_speed": 68.0, "shot_frequency": 0.35, "level_speeds": [14.0, 17.0, 20.0, 23.0, 26.0, 29.0], "level_squad_nums": [1, 0, 2, 3, 4, 4]},
+		{ "name": "TANK ONE", "health": 8, "wireframe": false, "attack_mode": "lead_volley", "scene": preload("res://scenes/tanker_one.tscn"), "color": Color("#ff5500"), "type": "genius", "is_ship": true, "scale": 2.8, "shot_speed": 68.0, "shot_frequency": 0.35, "level_speeds": [14.0, 17.0, 20.0, 23.0, 26.0, 29.0], "level_squad_nums": [1, 0, 2, 3, 4, 4]},
 	{ "name": "COG",       "health": 6, "wireframe": true,  "attack_mode": "lead_volley", "scene": preload("res://models/cog.glb"),       "color": Color("#00ff88"), "type": "genius", "is_ship": true, "scale": 2.8, "shot_speed": 78.0, "shot_frequency": 0.35, "level_speeds": [24.0, 28.0, 32.0, 36.0, 40.0, 44.0], "level_squad_nums": [0, 0, 0, 2, 2, 3] },
 	{ "name": "KNOT",      "health": 5, "wireframe": true,  "attack_mode": "flank_burst", "scene": preload("res://models/knot.glb"),      "color": Color("#00bbf9"), "type": "genius", "is_ship": true, "scale": 2.8, "shot_speed": 72.0, "shot_frequency": 0.42, "level_speeds": [22.0, 26.0, 30.0, 34.0, 38.0, 42.0], "level_squad_nums": [0, 0, 0, 2, 3, 3] },
 	{ "name": "PYRAMID",   "health": 3, "wireframe": true,  "attack_mode": "orbit_shot",  "scene": preload("res://models/pyramid.glb"),   "color": Color("#ff6b35"), "type": "smart",  "is_ship": true, "scale": 2.6, "shot_speed": 60.0, "shot_frequency": 0.45, "level_speeds": [16.0, 20.0, 24.0, 28.0, 32.0, 36.0], "level_squad_nums": [0, 0, 0, 0, 2, 3] },
@@ -24,7 +24,7 @@ const MULTI_MAT_FOLDERS := {
 	"QUAD ONE": "quad_one",
 	"EYE ONE": "eye_one",
 	"WING ONE": "wing_one",
-	"TANKER ONE": "tanker_one",
+	"TANK ONE": "tanker_one",
 }
 
 var _shot_speed: float = 65.0

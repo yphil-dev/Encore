@@ -24,7 +24,6 @@ const SAMPLE_RATE := 16000
 var _level_music: Dictionary = {}
 var _active_music_level: int = -1
 
-
 var _sounds: Dictionary = {}
 var _players: Array[AudioStreamPlayer] = []
 var _next_player: int = 0
