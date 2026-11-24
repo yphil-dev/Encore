@@ -1,0 +1,7 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://gyaa1w1bmvcq"]
+
+[resource]
+resource_name = "Eye.002"
+cull_mode = 2
+shading_mode = 0
+albedo_color = Color(1, 0.6666667, 0, 1)
