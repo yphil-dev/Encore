@@ -1,5 +1,0 @@
-[gd_scene format=3 uid="uid://dikvigewlp1nb"]
-
-[ext_resource type="PackedScene" uid="uid://c12egx2vp2ogs" path="res://models/Tanker.glb" id="1_mdpss"]
-
-[node name="Tanker" unique_id=1057458148 instance=ExtResource("1_mdpss")]

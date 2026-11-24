@@ -1,7 +1,0 @@
-[gd_resource type="StandardMaterial3D" format=3 uid="uid://dx5nidxmcokpb"]
-
-[resource]
-resource_name = "Hull"
-cull_mode = 2
-shading_mode = 0
-albedo_color = Color(0.14117648, 0.16078432, 0.21176471, 1)

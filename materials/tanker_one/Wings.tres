@@ -1,7 +1,0 @@
-[gd_resource type="StandardMaterial3D" format=3 uid="uid://cki3sy73l6lkp"]
-
-[resource]
-resource_name = "Wings"
-cull_mode = 2
-shading_mode = 0
-albedo_color = Color(0.21960784, 0.2509804, 0.32941177, 1)

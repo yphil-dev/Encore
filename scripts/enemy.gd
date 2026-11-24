@@ -10,26 +10,21 @@ const ENEMY_CATALOG := [
 	{ "name": "QUAD ONE",  "health": 4, "wireframe": false, "attack_mode": "orbit_shot",  "scene": preload("res://scenes/quad_one.tscn"),  "color": Color("#38b000"), "type": "smart",  "is_ship": true, "scale": 1.6, "shot_speed": 62.0, "shot_frequency": 0.45, "level_speeds": [20.0, 24.0, 28.0, 32.0, 36.0, 40.0], "level_squad_nums": [2, 2, 4, 4, 5, 5] },
 	{ "name": "EYE ONE",   "health": 3, "wireframe": false, "attack_mode": "flank_burst", "scene": preload("res://scenes/eye_one.tscn"),   "color": Color("#00bbf9"), "type": "smart",  "is_ship": true, "scale": 2.2, "shot_speed": 68.0, "shot_frequency": 0.40, "level_speeds": [24.0, 28.0, 32.0, 36.0, 40.0, 44.0], "level_squad_nums": [0, 3, 3, 4, 5, 6] },
 	{ "name": "WING ONE",  "health": 3, "wireframe": false, "attack_mode": "flank_burst", "scene": preload("res://scenes/wing_one.tscn"),  "color": Color("#ff2a55"), "type": "genius", "is_ship": true, "scale": 2.4, "shot_speed": 74.0, "shot_frequency": 0.38, "level_speeds": [28.0, 32.0, 36.0, 40.0, 44.0, 48.0], "level_squad_nums": [0, 0, 2, 3, 4, 4] },
-		{ "name": "TANK ONE", "health": 8, "wireframe": false, "attack_mode": "lead_volley", "scene": preload("res://scenes/tanker_one.tscn"), "color": Color("#ff5500"), "type": "genius", "is_ship": true, "scale": 2.8, "shot_speed": 68.0, "shot_frequency": 0.35, "level_speeds": [14.0, 17.0, 20.0, 23.0, 26.0, 29.0], "level_squad_nums": [1, 0, 2, 3, 4, 4]},
-	{ "name": "COG",       "health": 6, "wireframe": true,  "attack_mode": "lead_volley", "scene": preload("res://models/cog.glb"),       "color": Color("#00ff88"), "type": "genius", "is_ship": true, "scale": 2.8, "shot_speed": 78.0, "shot_frequency": 0.35, "level_speeds": [24.0, 28.0, 32.0, 36.0, 40.0, 44.0], "level_squad_nums": [0, 0, 0, 2, 2, 3] },
-	{ "name": "KNOT",      "health": 5, "wireframe": true,  "attack_mode": "flank_burst", "scene": preload("res://models/knot.glb"),      "color": Color("#00bbf9"), "type": "genius", "is_ship": true, "scale": 2.8, "shot_speed": 72.0, "shot_frequency": 0.42, "level_speeds": [22.0, 26.0, 30.0, 34.0, 38.0, 42.0], "level_squad_nums": [0, 0, 0, 2, 3, 3] },
-	{ "name": "PYRAMID",   "health": 3, "wireframe": true,  "attack_mode": "orbit_shot",  "scene": preload("res://models/pyramid.glb"),   "color": Color("#ff6b35"), "type": "smart",  "is_ship": true, "scale": 2.6, "shot_speed": 60.0, "shot_frequency": 0.45, "level_speeds": [16.0, 20.0, 24.0, 28.0, 32.0, 36.0], "level_squad_nums": [0, 0, 0, 0, 2, 3] },
-	{ "name": "HONEYCOMB", "health": 1, "wireframe": true,  "attack_mode": "ram",         "scene": preload("res://models/honeycomb.glb"), "color": Color("#00f5d4"), "type": "dumb",   "is_ship": true, "scale": 2.4, "shot_speed": 55.0, "shot_frequency": 0.30, "level_speeds": [15.0, 18.0, 21.0, 24.0, 27.0, 30.0], "level_squad_nums": [0, 0, 0, 0, 0, 0] },
-	{ "name": "DIAMOND",   "health": 2, "wireframe": false, "attack_mode": "ram",         "scene": preload("res://models/diamond.glb"),   "color": Color("#fee440"), "type": "dumb",   "is_ship": true, "scale": 2.4, "shot_speed": 55.0, "shot_frequency": 0.30, "level_speeds": [16.0, 19.0, 22.0, 25.0, 28.0, 31.0], "level_squad_nums": [0, 0, 0, 0, 0, 0] },
-	{ "name": "ICO",       "health": 1, "wireframe": true,  "attack_mode": "ram",         "scene": preload("res://models/ico.glb"),       "color": Color("#9b5de5"), "type": "dumb",   "is_ship": true, "scale": 2.4, "shot_speed": 55.0, "shot_frequency": 0.30, "level_speeds": [15.0, 18.0, 21.0, 24.0, 27.0, 30.0], "level_squad_nums": [0, 0, 0, 0, 0, 0] },
-	{ "name": "STAR",      "health": 2, "wireframe": true,  "attack_mode": "ram",         "scene": preload("res://models/star.glb"),      "color": Color("#f15bb5"), "type": "dumb",                    "scale": 2.4, "shot_speed": 55.0, "shot_frequency": 0.30, "level_speeds": [18.0, 21.0, 24.0, 27.0, 30.0, 33.0], "level_squad_nums": [0, 0, 0, 0, 0, 0] },
+	{ "name": "TANK ONE",  "health": 10, "wireframe": false, "attack_mode": "tank_heavy", "scene": preload("res://scenes/tank_one.tscn"), "color": Color("#ff5500"), "type": "genius", "is_ship": false, "is_tank": true, "scale": 4.4, "shot_speed": 68.0, "shot_frequency": 0.42, "has_missile_cannon": true, "missile_rate": 0.22, "missile_speed": 58.0, "missile_damage": 2, "missile_homing": true, "level_speeds": [12.0, 14.0, 16.0, 18.0, 20.0, 22.0], "level_squad_nums": [0, 1, 2, 2, 2, 3] }
 ]
 
 const MULTI_MAT_FOLDERS := {
 	"QUAD ONE": "quad_one",
 	"EYE ONE": "eye_one",
 	"WING ONE": "wing_one",
-	"TANK ONE": "tanker_one",
+	"TANK ONE": "tank_one",
 }
 
 var _shot_speed: float = 65.0
 var _shot_frequency: float = 0.45
 
+@export var _is_ship: bool = false
+@export var _is_tank: bool = false
 
 static var _glow_tex: ImageTexture
 static var _last_deploy_voice_ms: int = 0
@@ -61,7 +56,6 @@ var enemy_name: String = "DRONE"
 var attack_mode: String = "ram"
 var debug_catalog_index: int = -1
 
-var _is_ship: bool = false
 var _model_root: Node3D
 
 var _fire_timer: float = 1.2
@@ -70,6 +64,16 @@ var _preferred_range: float = 65.0
 const HIT_COOLDOWN: float = 0.05
 
 var _muzzle_mats: Array[StandardMaterial3D] = []
+
+var _center_muzzle: Marker3D = null
+var _center_muzzle_mat: StandardMaterial3D = null
+var _has_missile_cannon: bool = false
+var _missile_rate: float = 0.22
+var _missile_speed: float = 58.0
+var _missile_damage: int = 2
+var _missile_homing: bool = false
+var _missile_timer: float = 3.2
+
 var _muzzle_points: Array[Marker3D] = []
 
 func _ready() -> void:
@@ -100,20 +104,6 @@ var _hover_cooldown: float = 3.0
 var _flank_flip_timer: float = 2.2
 
 func _physics_process(delta: float) -> void:
-	if _is_ship:
-		if _vel.length_squared() > 0.25:
-			var fwd_dir := _vel.normalized()
-			var desired_up := _player.global_transform.basis.y if is_instance_valid(_player) else Vector3.UP
-			# Slowly blend enemy's current local up toward the player's canopy up
-			var blended_up := global_transform.basis.y.lerp(desired_up, clampf(2.2 * delta, 0.0, 1.0)).normalized()
-			if absf(fwd_dir.dot(blended_up)) > 0.98:
-				blended_up = global_transform.basis.y
-			var target_basis := Basis.looking_at(fwd_dir, blended_up)
-			global_transform.basis = global_transform.basis.orthonormalized().slerp(target_basis, clampf(8.0 * delta, 0.0, 1.0))
-			if is_instance_valid(_model_root):
-				var side_speed := global_transform.basis.x.dot(_vel)
-				_model_root.rotation.z = lerpf(_model_root.rotation.z, clampf(-side_speed * 0.025, -0.75, 0.75), 6.0 * delta)
-
 	if is_instance_valid(_halo):
 		var cam := get_viewport().get_camera_3d()
 		if is_instance_valid(cam):
@@ -131,6 +121,7 @@ func _physics_process(delta: float) -> void:
 	if dist < 0.01:
 		return
 	var dir := to_player / dist
+	var prev_vel := _vel
 
 	# 1. RAM mode: charges directly into player hull
 	if attack_mode == "ram" and dist <= 3.8 and _retreat_timer <= 0.0:
@@ -143,26 +134,30 @@ func _physics_process(delta: float) -> void:
 		var away := (-dir + Vector3(0.0, 0.25, 0.0)).normalized()
 		_vel = _vel.lerp(away * (speed * 0.85), 4.5 * delta)
 		global_position += _vel * delta
+		_apply_orientation(delta, to_player, prev_vel)
+		_update_missile_cannon(delta, dist)
 		_clamp_to_arena()
 		return
 
-	# Stationary hover / aim window so the player can lock onto them cleanly
-	if _hover_timer > 0.0:
-		_hover_timer -= delta
-		_vel = _vel.lerp(Vector3.ZERO, 7.0 * delta)
-		global_position += _vel * delta
-		if attack_mode != "ram":
-			_fire_timer -= delta
-			if _fire_timer <= 0.0 and dist < 240.0:
-				_execute_attack_volley(dist)
-		_clamp_to_arena()
-		return
+	# Stationary hover / aim window (skip forced stop on heavy tanks)
+	if not _is_tank:
+		if _hover_timer > 0.0:
+			_hover_timer -= delta
+			_vel = _vel.lerp(Vector3.ZERO, 7.0 * delta)
+			global_position += _vel * delta
+			_apply_orientation(delta, to_player, prev_vel)
+			if attack_mode != "ram":
+				_fire_timer -= delta
+				if _fire_timer <= 0.0 and dist < 240.0:
+					_execute_attack_volley(dist)
+			_clamp_to_arena()
+			return
 
-	_hover_cooldown -= delta
-	if _hover_cooldown <= 0.0 and dist < 210.0:
-		_hover_timer = randf_range(1.2, 1.8)
-		_hover_cooldown = randf_range(3.2, 5.0)
-		return
+		_hover_cooldown -= delta
+		if _hover_cooldown <= 0.0 and dist < 210.0:
+			_hover_timer = randf_range(1.2, 1.8)
+			_hover_cooldown = randf_range(3.2, 5.0)
+			return
 
 	var desired := dir * speed
 	var side := dir.cross(Vector3.UP).normalized()
@@ -199,22 +194,62 @@ func _physics_process(delta: float) -> void:
 			_fire_timer -= delta
 			if _fire_timer <= 0.0 and dist < 260.0:
 				_execute_attack_volley(dist)
+		"tank_heavy":
+			var flat_to_player := Vector3(to_player.x, 0.0, to_player.z)
+			var flat_dist := flat_to_player.length()
+			var flat_dir := flat_to_player.normalized() if flat_dist > 0.1 else -global_transform.basis.z
+			var flat_side := Vector3(-flat_dir.z, 0.0, flat_dir.x) * _strafe_sign
+			var radial_speed := clampf((flat_dist - 44.0) * 0.45, -speed * 0.4, speed * 0.75)
+			var target_y := clampf(_player.global_position.y + 4.5, 10.0, 132.0)
+			var vert_vel := clampf((target_y - global_position.y) * 1.4, -speed * 0.35, speed * 0.35)
+			desired = (flat_dir * radial_speed) + (flat_side * (speed * 0.42)) + Vector3(0.0, vert_vel, 0.0)
+			_fire_timer -= delta
+			if _fire_timer <= 0.0 and dist < 260.0:
+				_execute_attack_volley(dist)
 
 	desired += _get_squad_steering()
 
-	if dodge_power > 0.0:
+	if dodge_power > 0.0 and not _is_tank:
 		desired += _get_dodge_vector(dir) * dodge_power
 		desired = desired.limit_length(speed)
 
-	_vel = _vel.lerp(desired, clampf(turn_rate * delta, 0.0, 1.0))
+	var accel_rate := 2.2 if _is_tank else turn_rate
+	_vel = _vel.lerp(desired, clampf(accel_rate * delta, 0.0, 1.0))
 	global_position += _vel * delta
+	_apply_orientation(delta, to_player, prev_vel)
 	_update_propulsion_trail()
 
 	if is_instance_valid(_rotor_audio):
 		var spd_ratio := clampf(_vel.length() / maxf(speed, 1.0), 0.0, 1.3)
 		_rotor_audio.pitch_scale = lerpf(_rotor_audio.pitch_scale, 0.94 + spd_ratio * 0.16, clampf(delta * 5.0, 0.0, 1.0))
 
+	_update_missile_cannon(delta, dist)
 	_clamp_to_arena()
+
+
+func _apply_orientation(delta: float, to_player: Vector3, prev_vel: Vector3) -> void:
+	if _is_tank:
+		var flat_aim := Vector3(to_player.x, 0.0, to_player.z)
+		if flat_aim.length_squared() > 0.01:
+			var target_yaw := atan2(-flat_aim.x, -flat_aim.z)
+			rotation.y = lerp_angle(rotation.y, target_yaw, clampf(2.4 * delta, 0.0, 1.0))
+		var target_pitch := clampf(-_vel.y * 0.005, -0.06, 0.06)
+		var lateral_speed := _vel.dot(global_transform.basis.x)
+		var target_roll := clampf(-lateral_speed * 0.006, -0.07, 0.07)
+		rotation.x = lerpf(rotation.x, target_pitch, clampf(1.6 * delta, 0.0, 1.0))
+		rotation.z = lerpf(rotation.z, target_roll, clampf(1.6 * delta, 0.0, 1.0))
+	elif _is_ship:
+		# Aim -Z nose at the player when hovering or within 0.45s of firing; otherwise bank along velocity
+		var aiming_shot := (_hover_timer > 0.0) or (_fire_timer <= 0.45)
+		var look_vec := to_player.normalized() if aiming_shot else _vel.normalized()
+		if look_vec.length() > 0.2 and absf(look_vec.dot(Vector3.UP)) < 0.98:
+			var target_basis := Transform3D().looking_at(look_vec, Vector3.UP).basis
+			var bank_angle := 0.0 if aiming_shot else clampf(_vel.cross(prev_vel).y * 0.08, -0.45, 0.45)
+			var bank_basis := Basis(Vector3.FORWARD, bank_angle)
+			var saved_scale := scale
+			var turn_speed := 9.5 if aiming_shot else 6.5
+			global_transform.basis = global_transform.basis.orthonormalized().slerp(target_basis * bank_basis, clampf(turn_speed * delta, 0.0, 1.0))
+			scale = saved_scale
 
 
 static func get_squad_count(entry: Dictionary) -> int:
@@ -234,7 +269,7 @@ func _execute_attack_volley(dist: float) -> void:
 		"flank_burst":
 			_fire_enemy_bolt(_shot_speed, 0.35, 0.0)
 			_fire_timer = base_interval * randf_range(1.0, 1.35)
-		"lead_volley":
+		"lead_volley", "tank_heavy":
 			_fire_enemy_bolt(_shot_speed * 1.08, 0.65, -0.07)
 			_fire_enemy_bolt(_shot_speed * 1.08, 0.65, 0.07)
 			_fire_timer = base_interval * randf_range(1.1, 1.45)
@@ -244,22 +279,15 @@ func _execute_attack_volley(dist: float) -> void:
 
 
 func _fire_enemy_bolt(bolt_speed: float = 82.0, lead_factor: float = 0.0, yaw_spread_rad: float = 0.0) -> void:
-	var target_node: Node3D = _player
-	var target_vel := Vector3.ZERO
-	if is_instance_valid(_player) and _player is CharacterBody3D:
-		target_vel = (_player as CharacterBody3D).velocity
-
-	if not is_instance_valid(target_node):
+	if not is_instance_valid(_player):
 		return
 
-	var aim_pos := target_node.global_position
-	if lead_factor > 0.0:
-		var flight_time := global_position.distance_to(aim_pos) / maxf(bolt_speed, 1.0)
-		aim_pos += target_vel * (flight_time * lead_factor)
-
-	var shoot_dir := (aim_pos - global_position).normalized()
-	if absf(yaw_spread_rad) > 0.001:
-		shoot_dir = shoot_dir.rotated(Vector3.UP, yaw_spread_rad).normalized()
+	# Drone must orient its -Z forward axis toward the player before firing
+	var nose_fwd := -global_transform.basis.z.normalized()
+	var to_player_dir := (_player.global_position - global_position).normalized()
+	if nose_fwd.dot(to_player_dir) < 0.88:
+		_fire_timer = 0.08
+		return
 
 	var valid_muzzles: Array[Marker3D] = []
 	for mp in _muzzle_points:
@@ -268,11 +296,17 @@ func _fire_enemy_bolt(bolt_speed: float = 82.0, lead_factor: float = 0.0, yaw_sp
 
 	if valid_muzzles.size() > 0:
 		for mp in valid_muzzles:
+			var muzzle_dir := -mp.global_transform.basis.z.normalized()
+			if absf(yaw_spread_rad) > 0.001:
+				muzzle_dir = muzzle_dir.rotated(Vector3.UP, yaw_spread_rad).normalized()
 			var bolt := EnemyBolt.new()
 			bolt.add_to_group("enemy_projectile")
 			get_tree().current_scene.add_child(bolt)
-			bolt.setup(mp.global_position, shoot_dir * bolt_speed, _color, self, _player)
+			bolt.setup(mp.global_position, muzzle_dir * bolt_speed, _color, self, _player)
 	else:
+		var shoot_dir := nose_fwd
+		if absf(yaw_spread_rad) > 0.001:
+			shoot_dir = shoot_dir.rotated(Vector3.UP, yaw_spread_rad).normalized()
 		var bolt := EnemyBolt.new()
 		bolt.add_to_group("enemy_projectile")
 		get_tree().current_scene.add_child(bolt)
@@ -343,6 +377,8 @@ func _build_enemy_visual() -> void:
 
 	_color = entry.get("color", Color.WHITE)
 	_is_ship = entry.get("is_ship", false)
+	_is_tank = entry.get("is_tank", false)
+
 	enemy_name = str(entry.get("name", "DRONE")).to_upper()
 	hp = int(entry.get("health", prof.get("hp", 1)))
 	var is_wireframe: bool = bool(entry.get("wireframe", false))
@@ -350,6 +386,13 @@ func _build_enemy_visual() -> void:
 
 	_shot_speed = float(entry.get("shot_speed", 65.0))
 	_shot_frequency = float(entry.get("shot_frequency", 0.45))
+
+	_has_missile_cannon = bool(entry.get("has_missile_cannon", false))
+	_missile_rate = float(entry.get("missile_rate", 0.22))
+	_missile_speed = float(entry.get("missile_speed", 58.0))
+	_missile_damage = int(entry.get("missile_damage", 2))
+	_missile_homing = bool(entry.get("missile_homing", false))
+	_missile_timer = (1.0 / maxf(_missile_rate, 0.05)) * randf_range(0.75, 1.15)
 
 	var packed: PackedScene = entry.get("scene")
 	if packed:
@@ -365,7 +408,7 @@ func _build_enemy_visual() -> void:
 	match enemy_name:
 		"QUAD ONE":
 			_attach_engine_audio("drone_loop", 6.0, 135.0)
-		"TANKER ONE":
+		"TANK ONE":
 			_attach_engine_audio("drone_loop", 6.5, 165.0)
 			_init_propulsion_trail(Color("#ff5500"))
 		"EYE ONE":
@@ -434,7 +477,10 @@ func _apply_material_recursive(node: Node, mat: Material, wireframe: bool = fals
 		if node.name == "Muzzle" and not (node is MeshInstance3D):
 			for child in node.get_children():
 				if child is Marker3D:
-					_muzzle_points.append(child as Marker3D)
+					if child.name == "Center":
+						_center_muzzle = child as Marker3D
+					else:
+						_muzzle_points.append(child as Marker3D)
 		elif node is MeshInstance3D:
 			_apply_custom_tres_materials(node as MeshInstance3D, MULTI_MAT_FOLDERS[enemy_name])
 	elif node is MeshInstance3D:
@@ -485,7 +531,10 @@ func _apply_custom_tres_materials(mi: MeshInstance3D, folder: String) -> void:
 				m_mat.emission = Color("#ff1a2b")
 				m_mat.emission_energy_multiplier = 0.0
 				mi.set_surface_override_material(s, m_mat)
-				_muzzle_mats.append(m_mat)
+				if mi.name == "Cylinder_004":
+					_center_muzzle_mat = m_mat
+				else:
+					_muzzle_mats.append(m_mat)
 			else:
 				mi.set_surface_override_material(s, loaded_mat)
 
@@ -740,3 +789,55 @@ func _update_propulsion_trail() -> void:
 func _exit_tree() -> void:
 	if is_instance_valid(_trail_node):
 		_trail_node.queue_free()
+
+
+func _update_missile_cannon(delta: float, dist: float) -> void:
+	if not _has_missile_cannon:
+		return
+	var reload_duration := 1.0 / maxf(_missile_rate, 0.05)
+	_missile_timer -= delta
+
+	# Visual charge-up pulse on Muzzle/Center during the final 1.4s before firing
+	if is_instance_valid(_center_muzzle_mat):
+		var charge_window := minf(1.4, reload_duration * 0.65)
+		if _missile_timer > 0.0 and _missile_timer <= charge_window:
+			var charge_t := 1.0 - (_missile_timer / charge_window) # 0.0 -> 1.0
+			var pulse_freq := lerpf(6.0, 24.0, charge_t)
+			var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.001 * TAU * pulse_freq)
+			_center_muzzle_mat.albedo_color = Color("#3a0d14").lerp(Color("#ff5500"), charge_t * (0.4 + 0.6 * pulse))
+			_center_muzzle_mat.emission = Color("#ff4400")
+			_center_muzzle_mat.emission_energy_multiplier = charge_t * (1.2 + 3.8 * pulse)
+		elif _missile_timer > charge_window:
+			_center_muzzle_mat.albedo_color = Color("#3a0d14")
+			_center_muzzle_mat.emission_energy_multiplier = 0.0
+
+	if _missile_timer <= 0.0 and dist < 260.0 and is_instance_valid(_player):
+		# Drone must orient its -Z nose toward the player before firing!
+		var muzzle_node: Node3D = _center_muzzle if is_instance_valid(_center_muzzle) else self
+		var muzzle_fwd := -muzzle_node.global_transform.basis.z.normalized()
+		var to_target := (_player.global_position - muzzle_node.global_position).normalized()
+		if muzzle_fwd.dot(to_target) < 0.90:
+			_missile_timer = 0.05 # Hold fire at full charge until rotated into alignment
+			return
+
+		var homing_target: Node3D = _player if _missile_homing else null
+		Missile.spawn(
+			get_tree().current_scene,
+			muzzle_node.global_position,
+			muzzle_fwd,
+			_missile_speed * 0.7,
+			_missile_speed,
+			1.8 if _missile_homing else 0.0,
+			_missile_damage,
+			Color("#ff5500"),
+			"enemy",
+			homing_target,
+			self
+		)
+		SFX.play("enemy_laser", -2.0, -0.25)
+		if is_instance_valid(_center_muzzle_mat):
+			_center_muzzle_mat.albedo_color = Color("#ff2200")
+			_center_muzzle_mat.emission_energy_multiplier = 6.0
+			var tw := create_tween()
+			tw.tween_property(_center_muzzle_mat, "emission_energy_multiplier", 0.0, 0.25)
+		_missile_timer = reload_duration

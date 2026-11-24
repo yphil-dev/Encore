@@ -1,7 +1,0 @@
-[gd_resource type="StandardMaterial3D" format=3 uid="uid://gjqigme7bq8w"]
-
-[resource]
-resource_name = "Rim"
-cull_mode = 2
-shading_mode = 0
-albedo_color = Color(1, 0.33333334, 0, 1)

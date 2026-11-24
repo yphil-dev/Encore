@@ -1,7 +1,0 @@
-[gd_resource type="StandardMaterial3D" format=3 uid="uid://d0ya5yygonhc7"]
-
-[resource]
-resource_name = "Exhaust"
-cull_mode = 2
-shading_mode = 0
-albedo_color = Color(0, 0.9607843, 0.83137256, 1)
