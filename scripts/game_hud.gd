@@ -369,8 +369,9 @@ func _build_hud() -> void:
 	_bind_vertical_focus_loop([_game_over_restart_btn, _game_over_menu_btn])
 
 	# SPLASH SCREEN OVERLAY (Electric Vector Wireframe Title & Credits)
-	_splash_panel = TitleScreenOverlay.new()
+	_splash_panel = preload("res://scenes/title_screen.tscn").instantiate()
 	_splash_panel.visible = GameData.show_splash
+	_splash_panel.play_pressed.connect(_on_splash_play_pressed)
 	add_child(_splash_panel)
 
 	# SECTOR BRIEFING OVERLAY (Harmonized Electric Cyan / Ice-Mint Vector Style)
@@ -477,29 +478,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 
-	# Step 1: Dismiss Electric Title Screen -> Open Level Presentation / Briefing Screen
+	# Step 1: Let TitleScreen scene handle its own Play / Options buttons
 	if is_instance_valid(_splash_panel) and _splash_panel.visible:
-		if event.is_action_pressed("ui_accept"):
-			GameData.show_splash = false
-			_splash_panel.visible = false
-			if is_instance_valid(_briefing_panel):
-				_briefing_panel.visible = true
-			SFX.stop_all_sfx()
-			# SFX.play("lock_on", 0.0, 0.0)
-			get_viewport().set_input_as_handled()
 		return
 
-	# Step 2: Dismiss Level Presentation / Briefing Screen -> Unpause & Fly Ship In!
+	# Step 2: Dismiss the Pre-Mission Briefing Screen
 	if is_instance_valid(_briefing_panel) and _briefing_panel.visible:
-		if event.is_action_pressed("ui_accept"):
+		var key_enter: bool = event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER or event.keycode == KEY_SPACE)
+		var joy_accept: bool = event is InputEventJoypadButton and event.pressed and (event.button_index == JOY_BUTTON_A or event.button_index == JOY_BUTTON_START)
+		if key_enter or joy_accept or event.is_action_pressed("ui_accept"):
 			_briefing_panel.visible = false
-			if is_instance_valid(_radar):
-				_radar.visible = true
 			get_tree().paused = false
-			var ship := get_tree().current_scene.get_node_or_null("PlayerShip")
-			if is_instance_valid(ship) and ship.has_method("play_level_intro"):
-				ship.play_level_intro()
-			get_viewport().set_input_as_handled()
+			SFX.play("lock_on", 2.5, 0.0)
+			if is_instance_valid(get_viewport()):
+				get_viewport().set_input_as_handled()
 		return
 
 	# Step 3: Advance to Next Sector when Level Clear screen is showing
@@ -875,36 +867,61 @@ func flash_whiteout(duration: float = 1.3) -> void:
 class TitleScreenOverlay extends Control:
 	var font_big: Font = preload("res://fonts/MeromSans-Medium.ttf")
 	var font_small: Font = preload("res://fonts/MeromSans-Italic.ttf")
-	var font_studio: Font = preload("res://fonts/Analecta.ttf")
+	var font_studio: Font = preload("res://fonts/koskobold-bold.ttf")
 
 	var _t: float = 0.0
-	var _link_btn: Button
+	var _yphil_btn: Button
+	var _studio_btn: Button
+
+	var tex_ps4: Texture2D = preload("res://sprites/ps4.svg")
+	var tex_xbox: Texture2D = preload("res://sprites/xbox360.svg")
+	var tex_kbd: Texture2D = preload("res://sprites/keyboard.svg")
+	var _force_xbox: bool = false
+
+
+	func _is_xbox_pad() -> bool:
+		if _force_xbox:
+			return true
+		var pads := Input.get_connected_joypads()
+		if pads.is_empty():
+			return false
+		var jname := Input.get_joy_name(pads[0]).to_lower()
+		return ("xbox" in jname) or ("xinput" in jname) or ("microsoft" in jname)
+
+
+	func _input(event: InputEvent) -> void:
+		if not visible:
+			return
+		if event is InputEventKey and event.pressed and event.keycode == KEY_TAB:
+			_force_xbox = not _force_xbox
+			queue_redraw()
+			get_viewport().set_input_as_handled()
+
 
 	func _init() -> void:
 		set_anchors_preset(Control.PRESET_FULL_RECT)
 		process_mode = Node.PROCESS_MODE_ALWAYS
 
-		var link_center := CenterContainer.new()
-		link_center.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-		link_center.offset_top = -134.0
-		link_center.offset_bottom = -98.0
-		add_child(link_center)
+		_yphil_btn = _make_hotspot_button("https://yphil.gitlab.io/")
+		add_child(_yphil_btn)
 
-		_link_btn = Button.new()
-		_link_btn.text = "https://itch.io"
-		_link_btn.flat = true
-		_link_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		_link_btn.add_theme_font_override("font", font_small)
-		_link_btn.add_theme_font_size_override("font_size", 18)
-		_link_btn.add_theme_color_override("font_color", Color(0.2, 0.95, 1.0))
-		_link_btn.add_theme_color_override("font_hover_color", Color(0.25, 1.0, 0.78))
-		_link_btn.pressed.connect(func() -> void:
-			OS.shell_open("https://itch.io")
+		_studio_btn = _make_hotspot_button("https://itch.io")
+		add_child(_studio_btn)
+
+
+	func _make_hotspot_button(url: String) -> Button:
+		var btn := Button.new()
+		btn.flat = true
+		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var empty_sb := StyleBoxEmpty.new()
+		btn.add_theme_stylebox_override("normal", empty_sb)
+		btn.add_theme_stylebox_override("hover", empty_sb)
+		btn.add_theme_stylebox_override("pressed", empty_sb)
+		btn.add_theme_stylebox_override("focus", empty_sb)
+		btn.pressed.connect(func() -> void:
+			OS.shell_open(url)
 		)
-		link_center.add_child(_link_btn)
-		_link_btn.focus_mode = Control.FOCUS_ALL
-		_link_btn.focus_neighbor_top = NodePath(".")
-		_link_btn.focus_neighbor_bottom = NodePath(".")
+		return btn
 
 
 	func _process(delta: float) -> void:
@@ -970,20 +987,48 @@ class TitleScreenOverlay extends Control:
 				draw_line(p0, p1, arc_col, 1.8)
 				draw_line(p1, p2, arc_col, 1.4)
 
-		var box_w := 680.0
-		var box_h := 130.0
-		var box_rect := Rect2(cx - box_w * 0.5, h * 0.42, box_w, box_h)
-		draw_rect(box_rect, Color(0.02, 0.07, 0.12, 0.72), true)
+		var box_w := 880.0
+		var box_h := 214.0
+		var box_rect := Rect2(cx - box_w * 0.5, h * 0.355, box_w, box_h)
+		draw_rect(box_rect, Color(0.02, 0.07, 0.12, 0.78), true)
 		draw_rect(box_rect, Color(0.2, 0.95, 1.0, 0.55), false, 1.5)
 
-		var lines := [
-			"[R2 / R1 / SPACE] THRUST     |     [L2 / L1] AIRBRAKE",
-			"[X / CTRL] TWIN LASERS      |     [SQUARE / B] HOMING MISSILES",
-			"[TRIANGLE / SHIFT] TARGET LOCK   |   [LEFT STICK / ARROWS] FLIGHT"
-		]
-		for i in range(lines.size()):
-			var lw := font_small.get_string_size(lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-			draw_string(font_small, Vector2(cx - lw * 0.5, box_rect.position.y + 38.0 + float(i) * 32.0), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.82, 0.95, 1.0, 0.95))
+		# Center divider between Gamepad (left) and Keyboard (right)
+		draw_line(Vector2(cx, box_rect.position.y + 14.0), Vector2(cx, box_rect.end.y - 14.0), Color(0.2, 0.95, 1.0, 0.25), 1.0)
+
+		var is_xbox := _is_xbox_pad()
+		var pad_tex := tex_xbox if is_xbox else tex_ps4
+		var pad_center := Vector2(box_rect.position.x + box_w * 0.25, box_rect.position.y + box_h * 0.53)
+		var pad_sz := Vector2(154.0, 108.0)
+		draw_texture_rect(pad_tex, Rect2(pad_center - pad_sz * 0.5, pad_sz), false)
+
+		var pad_tag := "XBOX PAD  [TAB]" if is_xbox else "PS4 PAD  [TAB]"
+		draw_string(font_small, Vector2(box_rect.position.x + 14.0, box_rect.position.y + 22.0), pad_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.45, 0.85, 0.95, 0.78))
+
+		# Left-side Gamepad Callouts (adjusted for PS4 symmetrical sticks vs Xbox offset stick)
+		var l_stick_anchor := Vector2(-42.0, -8.0) if is_xbox else Vector2(-24.0, 16.0)
+		_draw_callout(pad_center + Vector2(-46.0, -38.0), pad_center + Vector2(-204.0, -62.0), "L1 / L2  AIRBRAKE", false)
+		_draw_callout(pad_center + l_stick_anchor,        pad_center + Vector2(-204.0, 46.0),  "L-STICK  FLIGHT", false)
+
+		# Right-side Gamepad Callouts
+		_draw_callout(pad_center + Vector2(46.0, -38.0), pad_center + Vector2(82.0, -62.0), "R1 / R2  THRUST", true)
+		_draw_callout(pad_center + Vector2(44.0, -10.0), pad_center + Vector2(82.0, -14.0), ("Y" if is_xbox else "TRI") + "  TARGET LOCK", true)
+		_draw_callout(pad_center + Vector2(36.0, 2.0),   pad_center + Vector2(82.0, 24.0),  ("X" if is_xbox else "SQR") + "  MISSILES", true)
+		_draw_callout(pad_center + Vector2(46.0, 14.0),  pad_center + Vector2(82.0, 62.0),  ("A" if is_xbox else "X")   + "  LASERS", true)
+
+		# Right Half: Keyboard SVG + Keycap Callouts
+		var kbd_center := Vector2(box_rect.position.x + box_w * 0.75, box_rect.position.y + box_h * 0.43)
+		var kbd_sz := Vector2(204.0, 92.0)
+		draw_texture_rect(tex_kbd, Rect2(kbd_center - kbd_sz * 0.5, kbd_sz), false)
+		draw_string(font_small, Vector2(cx + 14.0, box_rect.position.y + 22.0), "KEYBOARD", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.45, 0.85, 0.95, 0.78))
+
+		var kbd_line_1 := "[SPACE] THRUST   |   [ARROWS] FLIGHT"
+		var kbd_line_2 := "[CTRL] LASERS   |   [B] MISSILES   |   [SHIFT] LOCK"
+		var kw1 := font_small.get_string_size(kbd_line_1, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+		var kw2 := font_small.get_string_size(kbd_line_2, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+		draw_string(font_small, Vector2(kbd_center.x - kw1 * 0.5, box_rect.position.y + 162.0), kbd_line_1, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.86, 0.96, 1.0, 0.95))
+		draw_string(font_small, Vector2(kbd_center.x - kw2 * 0.5, box_rect.position.y + 188.0), kbd_line_2, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.86, 0.96, 1.0, 0.95))
+
 
 		# 4. Blinking Launch Prompt (Sleek Electric Mint-Cyan instead of yellow)
 		var blink := 0.45 + 0.55 * (0.5 + 0.5 * sin(_t * 6.5))
@@ -991,32 +1036,76 @@ class TitleScreenOverlay extends Control:
 		var pw := font_big.get_string_size(prompt, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
 		draw_string(font_big, Vector2(cx - pw * 0.5, h * 0.68), prompt, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(0.25, 1.0, 0.78, blink))
 
-		# 5. Author & Studio Credits
-		var part_a := "A Game by yPhil / "
-		var part_b := "Potato ROCK"
-		var part_c := " Studio"
+		# 5. Author & Studio Credits ("yPhil" -> gitlab.io, "Potato ROCK" -> itch.io)
+		var part_pre := "A Game by "
+		var part_yphil := "yPhil"
+		var part_slash := " / "
+		var part_studio := "Potato ROCK"
+		var part_post := " Studio"
 
 		var sz_main := 17
 		var sz_studio := 21
 
-		var wa := font_big.get_string_size(part_a, HORIZONTAL_ALIGNMENT_LEFT, -1, sz_main).x
-		var wb := font_studio.get_string_size(part_b, HORIZONTAL_ALIGNMENT_LEFT, -1, sz_studio).x
-		var wc := font_big.get_string_size(part_c, HORIZONTAL_ALIGNMENT_LEFT, -1, sz_main).x
+		var w_pre := font_big.get_string_size(part_pre, HORIZONTAL_ALIGNMENT_LEFT, -1, sz_main).x
+		var w_yphil := font_big.get_string_size(part_yphil, HORIZONTAL_ALIGNMENT_LEFT, -1, sz_main).x
+		var w_slash := font_big.get_string_size(part_slash, HORIZONTAL_ALIGNMENT_LEFT, -1, sz_main).x
+		var w_studio := font_studio.get_string_size(part_studio, HORIZONTAL_ALIGNMENT_LEFT, -1, sz_studio).x
+		var w_post := font_big.get_string_size(part_post, HORIZONTAL_ALIGNMENT_LEFT, -1, sz_main).x
 
-		var start_x := cx - (wa + wb + wc) * 0.5
+		var total_w := w_pre + w_yphil + w_slash + w_studio + w_post
+		var start_x := cx - total_w * 0.5
 		var cred_y := h - 148.0
-		var cred_col := Color(0.68, 0.88, 0.96, 0.92)
-		var studio_pos := Vector2(start_x + wa, cred_y)
+		var base_col := Color(0.68, 0.88, 0.96, 0.92)
 
-		draw_string(font_big, Vector2(start_x, cred_y), part_a, HORIZONTAL_ALIGNMENT_LEFT, -1, sz_main, cred_col)
+		var x_yphil := start_x + w_pre
+		var x_slash := x_yphil + w_yphil
+		var x_studio := x_slash + w_slash
+		var x_post := x_studio + w_studio
 
-		# Deep drop shadow + crisp dark outline + bright ice-white fill for "Potato ROCK"
-		draw_string(font_studio, studio_pos + Vector2(3.0, 3.0), part_b, HORIZONTAL_ALIGNMENT_LEFT, -1, sz_studio, Color(0.0, 0.02, 0.05, 0.95))
-		draw_string_outline(font_studio, studio_pos, part_b, HORIZONTAL_ALIGNMENT_LEFT, -1, sz_studio, 3, Color(0.05, 0.25, 0.35, 0.9))
-		draw_string(font_studio, studio_pos, part_b, HORIZONTAL_ALIGNMENT_LEFT, -1, sz_studio, Color(0.95, 0.99, 1.0, 1.0))
+		var yphil_hovered := is_instance_valid(_yphil_btn) and (_yphil_btn.is_hovered() or _yphil_btn.has_focus())
+		var studio_hovered := is_instance_valid(_studio_btn) and (_studio_btn.is_hovered() or _studio_btn.has_focus())
 
-		draw_string(font_big, Vector2(start_x + wa + wb, cred_y), part_c, HORIZONTAL_ALIGNMENT_LEFT, -1, sz_main, cred_col)
+		if is_instance_valid(_yphil_btn):
+			_yphil_btn.position = Vector2(x_yphil - 4.0, cred_y - 22.0)
+			_yphil_btn.size = Vector2(w_yphil + 8.0, 30.0)
 
+		if is_instance_valid(_studio_btn):
+			_studio_btn.position = Vector2(x_studio - 6.0, cred_y - 24.0)
+			_studio_btn.size = Vector2(w_studio + 12.0, 32.0)
+
+		draw_string(font_big, Vector2(start_x, cred_y), part_pre, HORIZONTAL_ALIGNMENT_LEFT, -1, sz_main, base_col)
+
+		var yphil_col := Color(0.25, 1.0, 0.78, 1.0) if yphil_hovered else Color(0.2, 0.95, 1.0, 1.0)
+		draw_string(font_big, Vector2(x_yphil, cred_y), part_yphil, HORIZONTAL_ALIGNMENT_LEFT, -1, sz_main, yphil_col)
+		if yphil_hovered:
+			draw_line(Vector2(x_yphil, cred_y + 4.0), Vector2(x_yphil + w_yphil, cred_y + 4.0), yphil_col, 1.5)
+
+		draw_string(font_big, Vector2(x_slash, cred_y), part_slash, HORIZONTAL_ALIGNMENT_LEFT, -1, sz_main, base_col)
+
+		var studio_pos := Vector2(x_studio, cred_y)
+		var outline_col := Color(0.15, 0.85, 0.75, 0.95) if studio_hovered else Color(0.05, 0.25, 0.35, 0.9)
+		draw_string(font_studio, studio_pos + Vector2(3.0, 3.0), part_studio, HORIZONTAL_ALIGNMENT_LEFT, -1, sz_studio, Color(0.0, 0.02, 0.05, 0.95))
+		draw_string_outline(font_studio, studio_pos, part_studio, HORIZONTAL_ALIGNMENT_LEFT, -1, sz_studio, 3, outline_col)
+		draw_string(font_studio, studio_pos, part_studio, HORIZONTAL_ALIGNMENT_LEFT, -1, sz_studio, Color(0.95, 0.99, 1.0, 1.0))
+		if studio_hovered:
+			draw_line(Vector2(x_studio, cred_y + 5.0), Vector2(x_studio + w_studio, cred_y + 5.0), Color(0.25, 1.0, 0.78, 0.9), 1.5)
+
+		draw_string(font_big, Vector2(x_post, cred_y), part_post, HORIZONTAL_ALIGNMENT_LEFT, -1, sz_main, base_col)
+
+	func _draw_callout(from_pos: Vector2, to_pos: Vector2, label_text: String, align_left: bool) -> void:
+		var line_col := Color(0.2, 0.95, 1.0, 0.7)
+		var text_col := Color(0.86, 0.96, 1.0, 0.95)
+		var elbow_x := to_pos.x + (-10.0 if align_left else 10.0)
+		var elbow := Vector2(elbow_x, to_pos.y)
+
+		draw_circle(from_pos, 2.5, line_col)
+		draw_line(from_pos, elbow, line_col, 1.2)
+		draw_line(elbow, to_pos, line_col, 1.2)
+
+		var font_size := 13
+		var text_w := font_small.get_string_size(label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var text_x := to_pos.x + 6.0 if align_left else to_pos.x - text_w - 6.0
+		draw_string(font_small, Vector2(text_x, to_pos.y + 4.0), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, text_col)
 
 
 func flash_weapon_slot(weapon_id: String) -> void:
@@ -1252,3 +1341,16 @@ func update_blast_magazine(count: int, max_charges: int, just_unlocked: bool = f
 		_reposition_weapons_stack()
 	elif just_unlocked or count > 0:
 		_animate_mag_reload(_blast_mag_row, _blast_mag_pips, COLOR_BLAST)
+
+
+func _on_splash_play_pressed() -> void:
+	GameData.show_splash = false
+	if is_instance_valid(_splash_panel):
+		# Release GUI focus so Return / X doesn't keep clicking the hidden PLAY button!
+		var focused := get_viewport().gui_get_focus_owner()
+		if focused:
+			focused.release_focus()
+		_splash_panel.visible = false
+	if is_instance_valid(_briefing_panel):
+		_briefing_panel.visible = true
+	SFX.stop_all_sfx()

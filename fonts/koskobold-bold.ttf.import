@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://dgvg1inkkt2ff"
-path="res://.godot/imported/Analecta.ttf-d1f1a8e73e20af1c5c543d3b0dd22098.fontdata"
+uid="uid://b35m5o65lgh5m"
+path="res://.godot/imported/koskobold-bold.ttf-86f6a58742f3ab9460b645ea202f8d57.fontdata"
 
 [deps]
 
-source_file="res://fonts/Analecta.ttf"
-dest_files=["res://.godot/imported/Analecta.ttf-d1f1a8e73e20af1c5c543d3b0dd22098.fontdata"]
+source_file="res://fonts/koskobold-bold.ttf"
+dest_files=["res://.godot/imported/koskobold-bold.ttf-86f6a58742f3ab9460b645ea202f8d57.fontdata"]
 
 [params]
 
