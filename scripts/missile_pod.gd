@@ -20,7 +20,6 @@ var _fire_was_pressed: bool = false
 @onready var _right_gun: Marker3D = get_node("../player_ship/RightGun")
 @onready var _hud := get_tree().current_scene.get_node_or_null("GameHUD")
 
-
 func _ready() -> void:
 	has_regular_mag = "missiles" in GameData.unlocked_weapons
 	has_homing_mag = "homing_missiles" in GameData.unlocked_weapons
@@ -30,12 +29,7 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	var pressed := (
-		Input.is_key_pressed(KEY_ENTER)
-		or Input.is_key_pressed(KEY_KP_ENTER)
-		or Input.is_key_pressed(KEY_B)
-		or Input.is_action_pressed("fire_missile")
-	)
+	var pressed := Input.is_action_pressed("fire_missile")
 
 	# Ignore held Enter/Start from dismissing the briefing screen or during the ship fly-in intro
 	if is_instance_valid(_ship) and _ship.get("_intro_timer") > 0.0:

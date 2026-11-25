@@ -68,6 +68,7 @@ var _active_banner_is_priority: bool = false
 
 var _briefing_panel: CenterContainer
 var _briefing_title_lbl: Label
+var _briefing_hints_lbl: Label
 
 var font_big: Font = preload("res://fonts/MeromSans-Medium.ttf")
 var font_small: Font = preload("res://fonts/MeromSans-Italic.ttf")
@@ -403,13 +404,13 @@ func _build_hud() -> void:
 	_briefing_title_lbl.add_theme_color_override("font_color", Color(0.2, 0.95, 1.0))
 	b_box.add_child(_briefing_title_lbl)
 
-	var b_hints := Label.new()
-	b_hints.text = "SHATTER %d PILLARS TO CLEAR THE SECTOR\n\n[R2 / R1 / SPACE] THRUST   |   [L2 / L1] BRAKE\n[X / CTRL] LASERS   |   [SQUARE / B] MISSILES   |   [TRIANGLE] LOCK" % int(lvl_data.get("goal", 6))
-	b_hints.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	b_hints.add_theme_font_override("font", font_small)
-	b_hints.add_theme_font_size_override("font_size", 17)
-	b_hints.add_theme_color_override("font_color", Color(0.75, 0.91, 0.98))
-	b_box.add_child(b_hints)
+	_briefing_hints_lbl = Label.new()
+	_briefing_hints_lbl.text = _build_briefing_hints_text(int(lvl_data.get("goal", 6)))
+	_briefing_hints_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_briefing_hints_lbl.add_theme_font_override("font", font_small)
+	_briefing_hints_lbl.add_theme_font_size_override("font_size", 17)
+	_briefing_hints_lbl.add_theme_color_override("font_color", Color(0.75, 0.91, 0.98))
+	b_box.add_child(_briefing_hints_lbl)
 
 	var b_prompt := Label.new()
 	b_prompt.text = "PRESS [X / RETURN] TO ENTER LEVEL %d" % GameData.current_level
@@ -624,7 +625,8 @@ func show_level_clear(completed_level: int, next_level_name: String) -> void:
 	if is_instance_valid(title):
 		title.text = "SECTOR 0%d CLEARED!" % completed_level
 	if is_instance_valid(hint):
-		hint.text = "NEXT: %s\n\nPRESS ENTER / SPACE OR CROSS TO LAUNCH" % next_level_name
+		var accept_txt := _get_confirm_binding_text()
+		hint.text = "NEXT: %s\n\nPRESS [%s] TO LAUNCH" % [next_level_name, accept_txt]
 	_level_clear_panel.modulate.a = 0.0
 	_level_clear_panel.visible = true
 	SFX.stop_all_sfx()
@@ -660,7 +662,7 @@ func _build_aligned_mag_row(title: String, col: Color, font_res: Font, out_pips:
 
 	var lbl := Label.new()
 	lbl.text = title
-	lbl.custom_minimum_size = Vector2(84, 16)
+	lbl.custom_minimum_size = Vector2(82, 0)
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_override("font", font_res)
 	lbl.add_theme_color_override("font_color", col)
@@ -1345,12 +1347,81 @@ func update_blast_magazine(count: int, max_charges: int, just_unlocked: bool = f
 
 func _on_splash_play_pressed() -> void:
 	GameData.show_splash = false
+	if is_instance_valid(_radar):
+		_radar.visible = true
 	if is_instance_valid(_splash_panel):
 		# Release GUI focus so Return / X doesn't keep clicking the hidden PLAY button!
 		var focused := get_viewport().gui_get_focus_owner()
 		if focused:
 			focused.release_focus()
 		_splash_panel.visible = false
+	if is_instance_valid(_briefing_hints_lbl):
+		var lvl_data: Dictionary = GameData.get_level_data()
+		_briefing_hints_lbl.text = _build_briefing_hints_text(int(lvl_data.get("goal", 6)))
 	if is_instance_valid(_briefing_panel):
 		_briefing_panel.visible = true
 	SFX.stop_all_sfx()
+
+
+func _build_briefing_hints_text(goal_count: int) -> String:
+	var thrust_txt := _get_binding_text(&"thrust")
+	var brake_txt := _get_binding_text(&"airbrake")
+	var laser_txt := _get_binding_text(&"fire_laser")
+	var missile_txt := _get_binding_text(&"fire_missile")
+	var lock_txt := _get_binding_text(&"target_lock")
+	var blast_txt := _get_binding_text(&"nova_blast")
+	return (
+		"SHATTER %d PILLARS TO CLEAR THE SECTOR\n\n" % goal_count
+		+ "[%s] THRUST   |   [%s] BRAKE\n" % [thrust_txt, brake_txt]
+		+ "[%s] LASERS   |   [%s] MISSILES   |   [%s] LOCK   |   [%s] BLAST" % [laser_txt, missile_txt, lock_txt, blast_txt]
+	)
+
+
+func _get_binding_text(action: StringName) -> String:
+	if not InputMap.has_action(action):
+		return "?"
+	var parts: Array[String] = []
+	const PAD_NAMES := {
+		JOY_BUTTON_A: "X",
+		JOY_BUTTON_B: "CIRCLE",
+		JOY_BUTTON_X: "SQUARE",
+		JOY_BUTTON_Y: "TRIANGLE",
+		JOY_BUTTON_LEFT_SHOULDER: "L1",
+		JOY_BUTTON_RIGHT_SHOULDER: "R1",
+		JOY_BUTTON_BACK: "SELECT",
+		JOY_BUTTON_START: "START",
+		JOY_BUTTON_LEFT_STICK: "L3",
+		JOY_BUTTON_RIGHT_STICK: "R3",
+	}
+	for ev in InputMap.action_get_events(action):
+		var label := ""
+		if ev is InputEventJoypadButton:
+			label = PAD_NAMES.get(ev.button_index, "PAD %d" % ev.button_index)
+		elif ev is InputEventJoypadMotion:
+			if ev.axis == JOY_AXIS_TRIGGER_LEFT:
+				label = "L2"
+			elif ev.axis == JOY_AXIS_TRIGGER_RIGHT:
+				label = "R2"
+			elif ev.axis in [JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y]:
+				label = "R-STICK"
+			else:
+				label = "L-STICK"
+		elif ev is InputEventKey:
+			var code: Key = ev.physical_keycode if ev.physical_keycode != KEY_NONE else ev.keycode
+			label = OS.get_keycode_string(code).to_upper()
+		elif ev is InputEventMouseButton:
+			label = "LMB" if ev.button_index == MOUSE_BUTTON_LEFT else ("RMB" if ev.button_index == MOUSE_BUTTON_RIGHT else "MOUSE %d" % ev.button_index)
+
+		if label != "" and not parts.has(label):
+			parts.append(label)
+
+	return " / ".join(parts) if not parts.is_empty() else "UNBOUND"
+
+
+func _get_confirm_binding_text() -> String:
+	var raw := _get_binding_text(&"ui_accept")
+	var filtered: Array[String] = []
+	for item in raw.split(" / "):
+		if item not in ["SPACE", "KP ENTER"]:
+			filtered.append(item)
+	return " / ".join(filtered) if not filtered.is_empty() else raw

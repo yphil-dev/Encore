@@ -115,8 +115,10 @@ func _ready() -> void:
 	if is_instance_valid(_hud) and _hud.has_method("update_blast_magazine") and "blast" in GameData.unlocked_weapons:
 		_hud.update_blast_magazine(GameData.blast_charges, GameData.MAX_BLAST_CHARGES, false)
 
-	# Register starter "laser" silently at boot; announcement fires 1s after ship fly-in completes
-	grant_weapon_bonus("laser", false)
+	# Keep "laser" locked on Level 1 until the post-intro grant_weapon_bonus("laser", true) triggers;
+	# on later levels (2+), ensure it is already unlocked silently.
+	if GameData.current_level > 1:
+		grant_weapon_bonus("laser", false)
 
 	if is_instance_valid(camera):
 		_base_cam_pos = camera.position
@@ -162,6 +164,44 @@ func _ready() -> void:
 	_base_cam_fov = camera.fov
 	if not get_tree().paused:
 		play_level_intro()
+
+
+func _get_flight_axes() -> Vector2:
+	var use_right_stick := false
+	var use_wasd := false
+
+	for ev in InputMap.action_get_events(&"flight_control"):
+		if ev is InputEventJoypadMotion:
+			if ev.axis == JOY_AXIS_RIGHT_X or ev.axis == JOY_AXIS_RIGHT_Y:
+				use_right_stick = true
+		elif ev is InputEventJoypadButton:
+			if ev.button_index == JOY_BUTTON_RIGHT_STICK:
+				use_right_stick = true
+		elif ev is InputEventKey:
+			var code: Key = ev.physical_keycode if ev.physical_keycode != KEY_NONE else ev.keycode
+			if code in [KEY_W, KEY_A, KEY_S, KEY_D]:
+				use_wasd = true
+
+	var stick_x := Input.get_joy_axis(0, JOY_AXIS_RIGHT_X if use_right_stick else JOY_AXIS_LEFT_X)
+	var stick_y := Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y if use_right_stick else JOY_AXIS_LEFT_Y)
+	if absf(stick_x) < 0.15:
+		stick_x = 0.0
+	if absf(stick_y) < 0.15:
+		stick_y = 0.0
+
+	var key_x := 0.0
+	var key_y := 0.0
+	if use_wasd:
+		key_x = float(Input.is_key_pressed(KEY_A)) - float(Input.is_key_pressed(KEY_D))
+		key_y = float(Input.is_key_pressed(KEY_W)) - float(Input.is_key_pressed(KEY_S))
+	else:
+		key_x = float(Input.is_key_pressed(KEY_LEFT)) - float(Input.is_key_pressed(KEY_RIGHT))
+		key_y = float(Input.is_key_pressed(KEY_UP)) - float(Input.is_key_pressed(KEY_DOWN))
+
+	# Joypad Y-axis is -1.0 when pushed UP, matching ui_up (+1.0) when negated
+	var yaw_val := clampf(-stick_x + key_x, -1.0, 1.0)
+	var pitch_val := clampf(-stick_y + key_y, -1.0, 1.0)
+	return Vector2(yaw_val, pitch_val)
 
 
 func _physics_process(delta: float) -> void:
@@ -225,9 +265,10 @@ func _physics_process(delta: float) -> void:
 		else:
 			ship_mesh.visible = true
 
-	var raw_pitch := Input.get_axis("ui_down", "ui_up")
+	var flight_axes := _get_flight_axes()
+	var raw_pitch := flight_axes.y
 	var target_pitch := (-raw_pitch if invert_y else raw_pitch) * pitch_speed
-	var target_yaw := Input.get_axis("ui_right", "ui_left") * yaw_speed
+	var target_yaw := flight_axes.x * yaw_speed
 	var target_roll := 0.0
 
 	# target_roll += Input.get_axis("ui_right", "ui_left") * (roll_speed * 0.45)
@@ -261,16 +302,11 @@ func _physics_process(delta: float) -> void:
 
 	var forward_dir := -transform.basis.z
 
-	# Right Trigger (R2) + Right Shoulder (R1) + Space -> Forward Thrust
-	var r2 := Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT)
-	var r1 := 1.0 if Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER) else 0.0
-	var key_fwd := 1.0 if Input.is_key_pressed(KEY_SPACE) else 0.0
-	var forward_throttle := clampf(maxf(maxf(r2, r1), key_fwd), 0.0, 1.0)
+	# Forward Thrust (reads Space, R1, R2, or any custom rebound key/button from InputMap)
+	var forward_throttle := clampf(Input.get_action_strength("thrust"), 0.0, 1.0)
 
-	# Left Trigger (L2) + Left Shoulder (L1) -> Brake / Reverse Thrust
-	var l2 := Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT)
-	var l1 := 1.0 if Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_SHOULDER) else 0.0
-	var brake_throttle := clampf(maxf(l2, l1), 0.0, 1.0)
+	# Brake / Reverse Thrust (reads Alt, L1, L2, or any custom rebound key/button from InputMap)
+	var brake_throttle := clampf(Input.get_action_strength("airbrake"), 0.0, 1.0)
 
 	var net_throttle := forward_throttle - brake_throttle
 	var thrusting := forward_throttle > 0.08
@@ -458,11 +494,8 @@ func _update_reticle(delta: float, firing: bool) -> void:
 				_aim_candidate = target_area
 
 	if has_homing_missiles():
-		var lock_pressed := (
-			Input.is_key_pressed(KEY_SHIFT)
-			or Input.is_key_pressed(KEY_C)
-			or Input.is_action_pressed("target_lock")
-		)
+		var lock_pressed := Input.is_action_pressed("target_lock")
+
 		if lock_pressed and not _lock_was_pressed:
 			if _aim_candidate != null:
 				_locked_target = _aim_candidate
@@ -497,19 +530,12 @@ func _update_reticle(delta: float, firing: bool) -> void:
 
 func _handle_weapons(delta: float) -> void:
 	_fire_timer = maxf(0.0, _fire_timer - delta)
-	var firing := (
-		Input.is_key_pressed(KEY_CTRL)
-		or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
-		or Input.is_action_pressed("fire_laser")
-	)
+	var firing := Input.is_action_pressed("fire_laser")
 
 	_update_reticle(delta, firing)
 
-	# Nova Blast Smart-Bomb Trigger (Circle / JOY_BUTTON_B or [N])
-	var blast_pressed := (
-		Input.is_key_pressed(KEY_N)
-		or Input.is_action_pressed("nova_blast")
-	)
+	# Nova Blast Smart-Bomb Trigger
+	var blast_pressed := Input.is_action_pressed("nova_blast")
 	if blast_pressed and not _blast_was_pressed:
 		if GameData.blast_charges > 0:
 			GameData.blast_charges -= 1
