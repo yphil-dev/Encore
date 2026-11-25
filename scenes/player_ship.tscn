@@ -2,26 +2,6 @@
 
 [ext_resource type="PackedScene" uid="uid://bhify3brp70lq" path="res://models/player_ship.glb" id="1_wbtlb"]
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_k0juu"]
-shading_mode = 0
-albedo_color = Color(0.9999997, 0.050659075, 0.3118205, 1)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_43pc8"]
-albedo_color = Color(0.70401496, 0.15366367, 0.1507434, 1)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_3e7g5"]
-albedo_color = Color(0.10980392, 0.14509805, 0.21176471, 1)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_xl1lq"]
-albedo_color = Color(0.70401496, 0.15366367, 0.1507434, 1)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_lojln"]
-albedo_color = Color(0.1568, 0.23482668, 0.28, 1)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_8j4tx"]
-albedo_color = Color(0.3707651, 0.28851134, 0.016210388, 1)
-emission = Color(0.85109174, 0, 0.17470884, 1)
-
 [sub_resource type="Gradient" id="Gradient_ys4te"]
 offsets = PackedFloat32Array(0, 0.3108108, 0.5720721, 0.8648649)
 colors = PackedColorArray(1, 0.8, 0, 1, 1, 0.33333334, 0, 1, 0.9019608, 0, 0.14901961, 1, 1, 0, 0.46666667, 1)
@@ -62,15 +42,6 @@ size = Vector3(0.5, 0.5, 0.5)
 
 [node name="player_ship" unique_id=1614520046 instance=ExtResource("1_wbtlb")]
 
-[node name="Cube" parent="." index="0" unique_id=456377014]
-transform = Transform3D(-2.1855694e-08, 0, -0.5, 0, 0.5, 0, 0.5, 0, -2.1855694e-08, 0, 0, 0)
-surface_material_override/0 = SubResource("StandardMaterial3D_k0juu")
-surface_material_override/1 = SubResource("StandardMaterial3D_43pc8")
-surface_material_override/2 = SubResource("StandardMaterial3D_3e7g5")
-surface_material_override/3 = SubResource("StandardMaterial3D_xl1lq")
-surface_material_override/4 = SubResource("StandardMaterial3D_lojln")
-surface_material_override/5 = SubResource("StandardMaterial3D_8j4tx")
-
 [node name="OmniLight3D" type="OmniLight3D" parent="." index="1" unique_id=1359871196]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 1.2)
 light_color = Color(0, 0.8980392, 1, 1)
@@ -84,7 +55,7 @@ process_material = SubResource("ParticleProcessMaterial_wbtlb")
 draw_pass_1 = SubResource("PrismMesh_wbtlb")
 
 [node name="LeftGun" type="Marker3D" parent="." index="3" unique_id=1670100296]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6131214, -0.039526433, -0.7851232)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.510384, 0.63948333, -2.4826474)
 
 [node name="RightGun" type="Marker3D" parent="." index="4" unique_id=1772993782]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6028161, -0.039526433, -0.7851232)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5122042, 0.63948333, -2.4826474)

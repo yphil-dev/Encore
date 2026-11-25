@@ -6,6 +6,7 @@ signal play_pressed
 @onready var _main_view: Control = $MainView
 @onready var _options_view: Control = $OptionsView
 
+@onready var _title_lbl: Label = $MainView/TitleLabel
 @onready var _play_btn: Button = $MainView/MenuBox/PlayBtn
 @onready var _options_btn: Button = $MainView/MenuBox/OptionsBtn
 @onready var _high_score_lbl: Label = $MainView/HighScoreLabel
@@ -81,6 +82,8 @@ var _t: float = 0.0
 
 
 func _ready() -> void:
+	if is_instance_valid(_title_lbl):
+		_title_lbl.draw.connect(_on_title_arcs_draw)
 	if is_instance_valid(_diagram_canvas):
 		_diagram_canvas.draw.connect(_on_diagram_draw)
 	for root in _callout_roots:
@@ -120,6 +123,7 @@ func _ready() -> void:
 
 	# Connect signals
 	_play_btn.pressed.connect(func() -> void:
+		GameData.show_splash = false
 		play_pressed.emit()
 	)
 	_options_btn.pressed.connect(_show_options_view)
@@ -140,6 +144,8 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	if is_instance_valid(_title_lbl) and _title_lbl.is_visible_in_tree():
+		_title_lbl.queue_redraw()
 	if Engine.is_editor_hint():
 		_sync_callout_markers()
 		if is_instance_valid(_diagram_canvas):
@@ -522,3 +528,63 @@ func _draw_arrow_callout(font: Font, label_anchor: Vector2, target_pt: Vector2, 
 	var text_w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var tx := label_anchor.x + 6.0 if text_on_right else label_anchor.x - text_w - 6.0
 	_diagram_canvas.draw_string(font, Vector2(tx, label_anchor.y + 5.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, text_col)
+
+
+func _on_title_arcs_draw() -> void:
+	var w := _title_lbl.size.x
+	var h := _title_lbl.size.y
+	var cx := w * 0.5
+	var top_y := h * 0.18
+	var bot_y := h * 0.82
+
+	# Deterministic stepped random seed (~24 fps crackle) so bolts snap sharply like real electricity
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(floor(_t * 24.0)) * 7919 + 1337
+
+	# Anchor points around the top and bottom edges of "ENCORE AGAIN"
+	var anchors: Array[Vector2] = [
+		Vector2(cx - 210.0, top_y),
+		Vector2(cx - 115.0, top_y - 4.0),
+		Vector2(cx - 10.0, top_y),
+		Vector2(cx + 95.0, top_y - 3.0),
+		Vector2(cx + 205.0, top_y + 2.0),
+		Vector2(cx - 180.0, bot_y),
+		Vector2(cx - 40.0, bot_y + 3.0),
+		Vector2(cx + 120.0, bot_y),
+	]
+
+	for b in range(3):
+		if rng.randf() < 0.25:
+			continue
+		var i0 := rng.randi_range(0, anchors.size() - 1)
+		var i1 := (i0 + rng.randi_range(1, 3)) % anchors.size()
+		var p0 := anchors[i0]
+		var p1 := anchors[i1]
+		var alpha := rng.randf_range(0.55, 1.0)
+		_draw_jagged_bolt(_title_lbl, p0, p1, rng, 18.0, alpha, true)
+
+
+func _draw_jagged_bolt(canvas: Control, p0: Vector2, p1: Vector2, rng: RandomNumberGenerator, jag: float, alpha: float, allow_branch: bool) -> void:
+	var segs := 8
+	var delta := p1 - p0
+	var perp := Vector2(-delta.y, delta.x).normalized()
+	var pts := PackedVector2Array([p0])
+
+	for s in range(1, segs):
+		var u := float(s) / float(segs)
+		var env := sin(u * PI)
+		var offset := rng.randf_range(-jag, jag) * env
+		var pt := p0.lerp(p1, u) + perp * offset
+		pts.append(pt)
+
+		# Occasional sharp sub-branch fork
+		if allow_branch and s == 3 and rng.randf() < 0.55:
+			var fork_end := pt + (delta.normalized() * rng.randf_range(18.0, 38.0)) + perp * rng.randf_range(-24.0, 24.0)
+			_draw_jagged_bolt(canvas, pt, fork_end, rng, jag * 0.55, alpha * 0.7, false)
+
+	pts.append(p1)
+
+	var col_glow := Color(0.15, 0.95, 1.0, 0.32 * alpha)
+	var col_core := Color(0.85, 1.0, 0.98, 0.92 * alpha)
+	canvas.draw_polyline(pts, col_glow, 4.0, true)
+	canvas.draw_polyline(pts, col_core, 1.3, true)

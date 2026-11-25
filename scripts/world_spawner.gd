@@ -1,5 +1,88 @@
 extends Node3D
 
+const EXO_GLB := preload("res://models/Exo.glb")
+
+const EXO_WIRE_SHADER_CODE := """
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+
+uniform vec4 base_wire_color : source_color = vec4(0.03, 0.28, 0.42, 1.0);
+uniform vec4 pulse_color : source_color = vec4(0.28, 0.85, 1.0, 1.0);
+uniform vec4 void_fog_color : source_color = vec4(0.01, 0.04, 0.06, 1.0);
+uniform float base_energy : hint_range(0.1, 3.0) = 0.35;
+uniform float pulse_energy : hint_range(0.5, 8.0) = 2.4;
+uniform float pulse_speed : hint_range(0.5, 8.0) = 1.9;
+uniform float wave_frequency : hint_range(1.0, 15.0) = 3.5;
+uniform float fog_near : hint_range(5.0, 80.0) = 20.0;
+uniform float fog_far : hint_range(60.0, 260.0) = 150.0;
+uniform float phase_offset = 0.0;
+
+varying vec3 local_pos;
+varying float cam_dist;
+
+void vertex() {
+	local_pos = VERTEX;
+	vec3 world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	cam_dist = distance(CAMERA_POSITION_WORLD, world_pos);
+}
+
+void fragment() {
+	float coord = local_pos.y * 0.7 + local_pos.x * 0.5 + local_pos.z * 0.4;
+	float wave = sin(coord * wave_frequency - TIME * pulse_speed + phase_offset);
+	float pulse = pow(max(0.0, wave), 9.0);
+
+	vec3 wire_col = mix(base_wire_color.rgb * base_energy, pulse_color.rgb * pulse_energy, pulse);
+
+	// Distance depth cue: far cages darken into the void while close ones stay crisp
+	float fog_factor = smoothstep(fog_near, fog_far, cam_dist);
+	ALBEDO = mix(wire_col, void_fog_color.rgb, fog_factor * 0.92);
+}
+"""
+
+const CORE_ORB_SHADER_CODE := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
+
+uniform vec4 core_color : source_color = vec4(1.0, 0.94, 0.82, 1.0);
+uniform vec4 halo_color : source_color = vec4(1.0, 0.24, 0.05, 1.0);
+uniform float glow_intensity : hint_range(1.0, 12.0) = 3.8;
+uniform float pulse_rate : hint_range(0.0, 8.0) = 2.4;
+uniform float fog_near : hint_range(5.0, 80.0) = 20.0;
+uniform float fog_far : hint_range(60.0, 260.0) = 150.0;
+uniform float phase_offset = 0.0;
+
+varying float cam_dist;
+
+void vertex() {
+	cam_dist = distance(CAMERA_POSITION_WORLD, NODE_POSITION_WORLD);
+
+	// Pure camera-aligned billboard ignoring parent rock spin
+	vec3 world_center = NODE_POSITION_WORLD;
+	float scale_x = length(MODEL_MATRIX[0].xyz);
+	float scale_y = length(MODEL_MATRIX[1].xyz);
+	vec3 cam_right = INV_VIEW_MATRIX[0].xyz;
+	vec3 cam_up = INV_VIEW_MATRIX[1].xyz;
+	vec3 world_pos = world_center + cam_right * VERTEX.x * scale_x + cam_up * VERTEX.y * scale_y;
+	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(world_pos, 1.0);
+}
+
+void fragment() {
+	vec2 centered_uv = (UV - vec2(0.5)) * 2.0;
+	float dist = length(centered_uv);
+	if (dist > 1.0) {
+		discard;
+	}
+	float breathe = 0.88 + 0.12 * sin(TIME * pulse_rate + phase_offset);
+	float halo = pow(clamp(1.0 - dist, 0.0, 1.0), 1.8) * breathe;
+	float hot_core = pow(clamp(1.0 - dist * 1.45, 0.0, 1.0), 2.4);
+
+	// Close orbs burn bright; far orbs soften into the distance
+	float depth_dim = mix(1.0, 0.22, smoothstep(fog_near, fog_far, cam_dist));
+	ALBEDO = mix(halo_color.rgb, core_color.rgb, hot_core) * glow_intensity * depth_dim;
+	ALPHA = halo * depth_dim;
+}
+"""
+
 @export var asteroid_count: int = 35
 @export var area_radius: float = 125.0
 
@@ -11,14 +94,24 @@ var _bonus_duration: float = 10.0
 var _bonus_timer: float = 10.0
 var _active_bonus: Bonus = null
 
+var _exos_total: int = 20
+var _exos_destroyed: int = 0
+
 func _ready() -> void:
-	_rng.seed = 1337
-	_spawn_asteroids()
 	var lvl: Dictionary = GameData.get_level_data()
+	_rng.seed = 1337 + GameData.current_level
+	asteroid_count = int(lvl.get("exo_density", asteroid_count))
+	_exos_total = asteroid_count
+	_exos_destroyed = 0
+	_spawn_asteroids()
+
 	_bonus_interval = float(lvl.get("bonus_interval", 10.0))
 	_bonus_duration = float(lvl.get("bonus_duration", 10.0))
 	_bonus_timer = 3.0
-	get_tree().create_timer(2.2, false).timeout.connect(func() -> void:
+
+	# Give Level 1 players breathing room before the first drone squad arrives
+	var first_squad_delay := 16.0 if GameData.current_level == 1 else 3.5
+	get_tree().create_timer(first_squad_delay, false).timeout.connect(func() -> void:
 		spawn_squadron_by_name("QUAD ONE")
 	)
 
@@ -138,6 +231,12 @@ func _random_air_pos(min_y: float = 8.0, max_y: float = 65.0) -> Vector3:
 
 
 func _spawn_asteroids() -> void:
+	var wire_shader := Shader.new()
+	wire_shader.code = EXO_WIRE_SHADER_CODE
+
+	var orb_shader := Shader.new()
+	orb_shader.code = CORE_ORB_SHADER_CODE
+
 	for i in range(asteroid_count):
 		var rock := Area3D.new()
 		rock.add_to_group("target")
@@ -145,19 +244,28 @@ func _spawn_asteroids() -> void:
 
 		rock.position = _random_air_pos(6.0, 70.0)
 		var size := _rng.randf_range(2.2, 6.0)
+		var phase := _rng.randf_range(0.0, TAU)
 
-		var mi := MeshInstance3D.new()
-		var mesh := SphereMesh.new()
-		mesh.radius = size
-		mesh.height = size * _rng.randf_range(1.4, 2.2)
-		mesh.radial_segments = 6
-		mesh.rings = 3
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.32, 0.35, 0.42, 1.0)
-		mat.roughness = 0.85
-		mesh.material = mat
-		mi.mesh = mesh
-		rock.add_child(mi)
+		# 1. Outer Wireframe Exo Cage (animated energy surges)
+		var exo_inst := EXO_GLB.instantiate() as Node3D
+		exo_inst.scale = Vector3.ONE * size
+		var wire_mat := ShaderMaterial.new()
+		wire_mat.shader = wire_shader
+		wire_mat.set_shader_parameter("phase_offset", phase)
+		for child in exo_inst.find_children("*", "MeshInstance3D", true, false):
+			(child as MeshInstance3D).material_override = wire_mat
+		rock.add_child(exo_inst)
+
+		# 2. Inner "Ball of Light" (2-triangle camera-facing procedural glow quad)
+		var core_mi := MeshInstance3D.new()
+		var quad := QuadMesh.new()
+		quad.size = Vector2.ONE * (size * 1.65)
+		var orb_mat := ShaderMaterial.new()
+		orb_mat.shader = orb_shader
+		orb_mat.set_shader_parameter("phase_offset", phase)
+		core_mi.mesh = quad
+		core_mi.material_override = orb_mat
+		rock.add_child(core_mi)
 
 		var col := CollisionShape3D.new()
 		var shape := SphereShape3D.new()
@@ -168,8 +276,9 @@ func _spawn_asteroids() -> void:
 		add_child(rock)
 		_asteroids.append({
 			"node": rock,
-			"spin": Vector3(_rng.randf_range(-0.6, 0.6), _rng.randf_range(-0.6, 0.6), 0.0)
+			"spin": Vector3(_rng.randf_range(-0.5, 0.5), _rng.randf_range(-0.5, 0.5), 0.0)
 		})
+
 
 func _spawn_pop(pos: Vector3, col: Color, radius: float) -> void:
 	var burst := MeshInstance3D.new()
@@ -199,14 +308,23 @@ func destroy_target(target: Area3D) -> void:
 		return
 	var pos := target.global_position
 	var is_drone := target.is_in_group("enemy_drone")
+	var is_exo := target.is_in_group("asteroid")
 	var burst_col := Color(2.6, 0.2, 0.35, 1.0) if is_drone else Color(2.2, 1.1, 0.2, 1.0)
 	var burst_size := 2.6 if is_drone else 3.2
 
 	SFX.play("explosion", -1.0, 0.15)
 
 	target.remove_from_group("target")
+	target.remove_from_group("asteroid")
 	target.queue_free()
 	_spawn_explosion_shards(pos, burst_col, burst_size)
+
+	if is_exo:
+		_exos_destroyed += 1
+		var grid := get_tree().current_scene.get_node_or_null("GridFloor")
+		if is_instance_valid(grid) and grid.has_method("on_exo_destroyed"):
+			grid.on_exo_destroyed(_exos_destroyed, _exos_total)
+
 
 func _spawn_explosion_shards(pos: Vector3, col: Color, radius: float) -> void:
 	_spawn_pop(pos, col, radius)

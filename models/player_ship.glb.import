@@ -40,7 +40,35 @@ import_script/path=""
 materials/extract=0
 materials/extract_format=0
 materials/extract_path=""
-_subresources={}
+_subresources={
+"materials": {
+"Cockpit": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://materials/player_ship/Cockpit.tres",
+"use_external/path": "uid://c3yawsorf4oxa"
+},
+"Exhaust": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://materials/player_ship/Exhaust.tres",
+"use_external/path": "uid://3b2lgjov2wj3"
+},
+"Hull": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://materials/player_ship/Hull.tres",
+"use_external/path": "uid://c0ck006qq1lhh"
+},
+"Rim": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://materials/player_ship/Rim.tres",
+"use_external/path": "uid://ddopt6i4fsfmf"
+},
+"Wings": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://materials/player_ship/Wings.tres",
+"use_external/path": "uid://cubj3p4qent1"
+}
+}
+}
 gltf/naming_version=2
 gltf/embedded_image_handling=1
 gltf/texture_map_mode=1

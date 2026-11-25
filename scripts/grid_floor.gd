@@ -109,9 +109,11 @@ func _process(delta: float) -> void:
 	var room_cap := _get_room_capacity()
 	var active_count := _occupied.size()
 	var hud := get_tree().current_scene.get_node_or_null("GameHUD")
+	var spawner := get_tree().current_scene.get_node_or_null("CourseSpawner")
 	if is_instance_valid(hud) and hud.has_method("update_lattice_density"):
-		var goal: int = lvl.get("goal", 6)
-		hud.update_lattice_density(active_count, room_cap, _pillars_destroyed, goal)
+		var exos_done: int = int(spawner.get("_exos_destroyed")) if is_instance_valid(spawner) else 0
+		var exos_goal: int = int(spawner.get("_exos_total")) if is_instance_valid(spawner) else int(lvl.get("exo_density", 20))
+		hud.update_lattice_density(active_count, room_cap, exos_done, exos_goal)
 
 	if active_count >= room_cap and not _lattice_collapsed and not _level_completing:
 		_trigger_structural_collapse()
@@ -378,15 +380,14 @@ func damage_pillar_body(body_node: Node, hit_pos: Vector3) -> void:
 
 func on_pillar_destroyed() -> void:
 	_pillars_destroyed += 1
-	var lvl: Dictionary = GameData.get_level_data()
-	var goal: int = lvl.get("goal", 6)
 
-	if _pillars_destroyed >= goal and not _level_completing:
+func on_exo_destroyed(destroyed_count: int, total_count: int) -> void:
+	if destroyed_count >= total_count and not _level_completing:
 		_level_completing = true
 		var next_idx := GameData.current_level % GameData.LEVELS.size()
 		var next_name: String = GameData.LEVELS.get(next_idx).get("name", "NEXT SECTOR")
 
-		# Brief cinematic slow-motion beat so the final pillar shatter finishes smoothly
+		# Brief cinematic slow-motion beat so the final Exo burst finishes smoothly
 		Engine.time_scale = 0.45
 		await get_tree().create_timer(1.5, true, false, true).timeout
 		Engine.time_scale = 1.0
@@ -399,6 +400,7 @@ func on_pillar_destroyed() -> void:
 		var hud := get_tree().current_scene.get_node_or_null("GameHUD")
 		if is_instance_valid(hud) and hud.has_method("show_level_clear"):
 			hud.show_level_clear(GameData.current_level, next_name)
+
 
 func _trigger_structural_collapse() -> void:
 	_lattice_collapsed = true

@@ -42,6 +42,8 @@ var hull: int = 8
 @export var invert_y: bool = true
 
 var _gun_pod_mat: StandardMaterial3D
+var _exhaust_mat: StandardMaterial3D
+var _gun_flash_timer: float = 0.0
 
 var god_mode: bool = false
 
@@ -134,13 +136,26 @@ func _ready() -> void:
 		if _hud.has_method("update_hull"):
 			_hud.update_hull(hull, max_hull)
 
-	var cube_mi := get_node_or_null("player_ship/Cube") as MeshInstance3D
-	if is_instance_valid(cube_mi):
-		var mat := cube_mi.get_surface_override_material(5)
-		if mat is StandardMaterial3D:
-			_gun_pod_mat = (mat as StandardMaterial3D).duplicate()
-			_gun_pod_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			cube_mi.set_surface_override_material(5, _gun_pod_mat)
+	var hull_mi := get_node_or_null("player_ship/Hull") as MeshInstance3D
+	if is_instance_valid(hull_mi):
+		for surf_idx in range(hull_mi.get_surface_override_material_count()):
+			var active_mat := hull_mi.get_active_material(surf_idx)
+			if active_mat is StandardMaterial3D:
+				if active_mat.resource_path.ends_with("Exhaust.tres"):
+					_exhaust_mat = (active_mat as StandardMaterial3D).duplicate()
+					_exhaust_mat.emission_enabled = true
+					hull_mi.set_surface_override_material(surf_idx, _exhaust_mat)
+				elif active_mat.resource_path.ends_with("Rim.tres"):
+					_gun_pod_mat = (active_mat as StandardMaterial3D).duplicate()
+					_gun_pod_mat.emission_enabled = true
+					_gun_pod_mat.emission = Color(1.0, 0.35, 0.05)
+					_gun_pod_mat.emission_energy_multiplier = 0.0
+					hull_mi.set_surface_override_material(surf_idx, _gun_pod_mat)
+
+	if is_instance_valid(exhaust) and exhaust.draw_pass_1:
+		var pass_mat := exhaust.draw_pass_1.surface_get_material(0)
+		if pass_mat is StandardMaterial3D:
+			exhaust.material_override = pass_mat.duplicate()
 
 	_init_hit_burst()
 	_init_shield_visual()
@@ -386,6 +401,52 @@ func _physics_process(delta: float) -> void:
 			exhaust.amount_ratio = lerpf(0.3, 1.0, thrust_ratio)
 			exhaust.speed_scale = lerpf(0.6, 1.5, thrust_ratio)
 
+	if is_instance_valid(_gun_pod_mat):
+		if _gun_flash_timer > 0.0:
+			_gun_flash_timer = maxf(_gun_flash_timer - delta, 0.0)
+			var flash_t := _gun_flash_timer / 0.08
+			_gun_pod_mat.emission = Color(1.0, 0.25, 0.02).lerp(Color(1.0, 0.95, 0.8), flash_t)
+			_gun_pod_mat.emission_energy_multiplier = lerpf(0.0, 6.0, flash_t)
+		else:
+			_gun_pod_mat.emission_energy_multiplier = 0.0
+
+	if is_instance_valid(_exhaust_mat):
+		var heat_t := 0.0
+		if engine_active and (_exhaust_cut_timer <= 0.0):
+			heat_t = clampf(speed_ratio * (1.0 if thrusting else 0.55), 0.0, 1.0)
+
+		# Color ramp: Idle Cool Cyan (0.0) -> Hot Red (0.55) -> White-Hot (1.0)
+		var idle_col := Color(0.05, 0.55, 1.0)
+		var red_col := Color(1.0, 0.08, 0.02)
+		var white_hot_col := Color(1.0, 0.92, 0.85)
+
+		var target_col: Color
+		var target_energy: float
+		if heat_t < 0.55:
+			var st := heat_t / 0.55
+			target_col = idle_col.lerp(red_col, st)
+			target_energy = lerpf(0.8, 3.2, st)
+		else:
+			var st := (heat_t - 0.55) / 0.45
+			target_col = red_col.lerp(white_hot_col, st)
+			target_energy = lerpf(3.2, 6.5, st)
+
+		_exhaust_mat.albedo_color = _exhaust_mat.albedo_color.lerp(target_col, 10.0 * delta)
+		_exhaust_mat.emission = _exhaust_mat.emission.lerp(target_col, 10.0 * delta)
+		_exhaust_mat.emission_energy_multiplier = lerpf(_exhaust_mat.emission_energy_multiplier, target_energy, 10.0 * delta)
+
+		var thruster_light := get_node_or_null("player_ship/OmniLight3D") as OmniLight3D
+		if is_instance_valid(thruster_light):
+			thruster_light.light_color = thruster_light.light_color.lerp(target_col, 10.0 * delta)
+			thruster_light.light_energy = lerpf(thruster_light.light_energy, lerpf(0.4, 3.5, heat_t), 10.0 * delta)
+
+		if is_instance_valid(exhaust) and exhaust.material_override is StandardMaterial3D:
+			var p_mat := exhaust.material_override as StandardMaterial3D
+			p_mat.albedo_color = _exhaust_mat.albedo_color
+			if p_mat.emission_enabled:
+				p_mat.emission = _exhaust_mat.emission
+				p_mat.emission_energy_multiplier = _exhaust_mat.emission_energy_multiplier * 0.75
+
 
 func play_level_intro() -> void:
 	_intro_timer = 1.65
@@ -552,7 +613,7 @@ func _handle_weapons(delta: float) -> void:
 	if _laser_overheated and _laser_heat <= 0.0:
 		_laser_overheated = false
 
-	if is_instance_valid(_hud):
+	if is_instance_valid(_hud) and _hud.has_method("update_laser_heat"):
 		_hud.update_laser_heat(_laser_heat, _laser_overheated)
 
 	_overheat_click_timer = maxf(0.0, _overheat_click_timer - delta)
@@ -564,6 +625,7 @@ func _handle_weapons(delta: float) -> void:
 
 	var has_laser := "laser" in GameData.unlocked_weapons
 	if firing and _fire_timer <= 0.0 and not _laser_overheated and has_laser:
+		_gun_flash_timer = 0.08
 		_fire_timer = fire_cooldown
 		_spawn_laser_bolt(left_gun.global_position)
 		_spawn_laser_bolt(right_gun.global_position)

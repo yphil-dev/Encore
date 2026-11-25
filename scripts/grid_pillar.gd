@@ -33,8 +33,10 @@ var _line_mat: StandardMaterial3D
 var _core_mat: StandardMaterial3D
 var _age: float = 0.0
 var _hit_flash: float = 0.0
+
 var _spit_timer: float = 1.5
 var _branch_timer: float = 4.0
+
 var _launched: bool = false
 var _dying: bool = false
 var _spitting: bool = false
@@ -63,8 +65,9 @@ func setup_beam(p_key: String, p_target_pos: Vector3, p_axis: Vector3, p_length:
 	_hp = _max_hp
 
 
-	_spit_timer = randf_range(0.8, spit_interval)
+	_spit_timer = randf_range(12.0, 16.0) if GameData.current_level == 1 else randf_range(1.5, spit_interval)
 	_branch_timer = randf_range(branch_interval * 0.6, branch_interval * 1.3)
+
 	hidden_pos = target_pos - (axis * pillar_length)
 
 	add_to_group("pillar")

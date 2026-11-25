@@ -58,7 +58,6 @@ grow_vertical = 2
 color = Color(0.01, 0.03, 0.06, 0.78)
 
 [node name="MainView" type="Control" parent="." unique_id=1497653429]
-visible = false
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -209,6 +208,7 @@ theme_override_font_sizes/font_size = 18
 text = " Studio"
 
 [node name="OptionsView" type="CenterContainer" parent="." unique_id=459198579]
+visible = false
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0

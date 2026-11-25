@@ -70,6 +70,8 @@ var _briefing_panel: CenterContainer
 var _briefing_title_lbl: Label
 var _briefing_hints_lbl: Label
 
+const LOGO_3D_SCENE := preload("res://scenes/logo_3d.tscn")
+
 var font_big: Font = preload("res://fonts/MeromSans-Medium.ttf")
 var font_small: Font = preload("res://fonts/MeromSans-Italic.ttf")
 
@@ -387,6 +389,10 @@ func _build_hud() -> void:
 	b_style.bg_color = Color(0.02, 0.06, 0.11, 0.92)
 	b_style.border_color = Color(0.2, 0.95, 1.0, 0.65)
 	b_style.set_border_width_all(2)
+	b_style.content_margin_top = 20
+	b_style.content_margin_bottom = 24
+	b_style.content_margin_left = 24
+	b_style.content_margin_right = 24
 	b_bg.add_theme_stylebox_override("panel", b_style)
 	_briefing_panel.add_child(b_bg)
 
@@ -394,6 +400,12 @@ func _build_hud() -> void:
 	b_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	b_box.add_theme_constant_override("separation", 16)
 	b_bg.add_child(b_box)
+
+	var logo_3d := LOGO_3D_SCENE.instantiate()
+	logo_3d.custom_minimum_size = Vector2(720, 520)
+	logo_3d.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	logo_3d.process_mode = Node.PROCESS_MODE_ALWAYS
+	b_box.add_child(logo_3d)
 
 	var lvl_data: Dictionary = GameData.get_level_data()
 	_briefing_title_lbl = Label.new()
@@ -792,6 +804,18 @@ func update_laser_heat(heat_ratio: float, overheated: bool) -> void:
 	_ensure_built()
 	var pct := clampf(heat_ratio, 0.0, 1.0)
 	_heat_bar.size.x = 276.0 * pct
+
+	if overheated:
+		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.02)
+		var warn_col := Color(1.0, 0.15, 0.25).lerp(Color(1.0, 0.85, 0.85), pulse * 0.5)
+		_heat_bar.color = warn_col
+		_overheat_label.text = "LASER OVERHEAT"
+		_overheat_label.add_theme_color_override("font_color", warn_col)
+	else:
+		var bar_col := Color(0.2, 0.95, 1.0).lerp(Color(1.0, 0.45, 0.1), pow(pct, 2.0))
+		_heat_bar.color = bar_col
+		_overheat_label.text = "PULSE LASER"
+		_overheat_label.add_theme_color_override("font_color", Color(0.2, 0.95, 1.0))
 
 
 func add_score(points: int) -> void:
