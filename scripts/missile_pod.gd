@@ -34,7 +34,7 @@ func _physics_process(delta: float) -> void:
 		Input.is_key_pressed(KEY_ENTER)
 		or Input.is_key_pressed(KEY_KP_ENTER)
 		or Input.is_key_pressed(KEY_B)
-		or Input.is_joy_button_pressed(0, JOY_BUTTON_X)
+		or Input.is_action_pressed("fire_missile")
 	)
 
 	# Ignore held Enter/Start from dismissing the briefing screen or during the ship fly-in intro

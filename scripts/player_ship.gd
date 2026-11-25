@@ -461,7 +461,7 @@ func _update_reticle(delta: float, firing: bool) -> void:
 		var lock_pressed := (
 			Input.is_key_pressed(KEY_SHIFT)
 			or Input.is_key_pressed(KEY_C)
-			or Input.is_joy_button_pressed(0, JOY_BUTTON_Y)
+			or Input.is_action_pressed("target_lock")
 		)
 		if lock_pressed and not _lock_was_pressed:
 			if _aim_candidate != null:
@@ -500,7 +500,7 @@ func _handle_weapons(delta: float) -> void:
 	var firing := (
 		Input.is_key_pressed(KEY_CTRL)
 		or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
-		or Input.is_joy_button_pressed(0, JOY_BUTTON_A)
+		or Input.is_action_pressed("fire_laser")
 	)
 
 	_update_reticle(delta, firing)
@@ -508,7 +508,7 @@ func _handle_weapons(delta: float) -> void:
 	# Nova Blast Smart-Bomb Trigger (Circle / JOY_BUTTON_B or [N])
 	var blast_pressed := (
 		Input.is_key_pressed(KEY_N)
-		or Input.is_joy_button_pressed(0, JOY_BUTTON_B)
+		or Input.is_action_pressed("nova_blast")
 	)
 	if blast_pressed and not _blast_was_pressed:
 		if GameData.blast_charges > 0:

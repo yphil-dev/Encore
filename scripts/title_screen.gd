@@ -19,8 +19,23 @@ signal play_pressed
 @onready var _voice_btn: Button = $OptionsView/Panel/Margin/VBox/TogglesRow/VoiceMuteBtn
 
 @onready var _diagram_canvas: Control = $OptionsView/Panel/Margin/VBox/DiagramCanvas
-@onready var _kbd_rect: TextureRect = $OptionsView/Panel/Margin/VBox/DiagramCanvas/KeyboardRect
-@onready var _pad_rect: TextureRect = $OptionsView/Panel/Margin/VBox/DiagramCanvas/Ps4Rect
+@onready var _kbd_rect: TextureRect = $OptionsView/Panel/Margin/VBox/DiagramCanvas/KB
+@onready var _pad_rect: TextureRect = $OptionsView/Panel/Margin/VBox/DiagramCanvas/Pad
+
+const FONT_TOGGLE_ON: Font = preload("res://fonts/MeromSans-Italic.ttf")
+const FONT_TOGGLE_OFF: Font = preload("res://fonts/MeromSans-Regular.ttf")
+
+@onready var _callout_roots: Array[Control] = [
+	$OptionsView/Panel/Margin/VBox/DiagramCanvas/KB/Callouts,
+	$OptionsView/Panel/Margin/VBox/DiagramCanvas/Pad/Callouts
+]
+
+@export_range(0.5, 10.0, 0.5) var callout_line_width: float = 2.0:
+	set(value):
+		callout_line_width = value
+		for root in _callout_roots:
+			if is_instance_valid(root):
+				root.queue_redraw()
 
 var _t: float = 0.0
 
@@ -28,6 +43,15 @@ var _t: float = 0.0
 func _ready() -> void:
 	if is_instance_valid(_diagram_canvas):
 		_diagram_canvas.draw.connect(_on_diagram_draw)
+	for root in _callout_roots:
+		if is_instance_valid(root):
+			if not root.draw.is_connected(_on_callouts_draw.bind(root)):
+				root.draw.connect(_on_callouts_draw.bind(root))
+			if not root.item_rect_changed.is_connected(root.queue_redraw):
+				root.item_rect_changed.connect(root.queue_redraw)
+			var controls_box := root.get_node_or_null("Controls") as Container
+			if is_instance_valid(controls_box) and not controls_box.sort_children.is_connected(root.queue_redraw):
+				controls_box.sort_children.connect(root.queue_redraw)
 
 	if Engine.is_editor_hint():
 		return
@@ -74,6 +98,10 @@ func _process(delta: float) -> void:
 	_t += delta
 	if Engine.is_editor_hint() and is_instance_valid(_diagram_canvas):
 		_diagram_canvas.queue_redraw()
+	if Engine.is_editor_hint():
+		for root in _callout_roots:
+			if is_instance_valid(root):
+				root.queue_redraw()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -99,10 +127,14 @@ func _show_main_view() -> void:
 func _show_options_view() -> void:
 	_main_view.visible = false
 	_options_view.visible = true
-	if is_instance_valid(_diagram_canvas):
-		_diagram_canvas.queue_redraw()
 	if not Engine.is_editor_hint() and is_instance_valid(_back_btn):
 		_back_btn.grab_focus()
+	await get_tree().process_frame
+	if is_instance_valid(_diagram_canvas):
+		_diagram_canvas.queue_redraw()
+	for root in _callout_roots:
+		if is_instance_valid(root):
+			root.queue_redraw()
 
 
 func _on_music_changed(val: float) -> void:
@@ -135,59 +167,95 @@ func _on_voice_pressed() -> void:
 
 
 func _refresh_toggle_labels() -> void:
-	_invert_btn.text = "INVERT PITCH: ON" if GameData.invert_pitch else "INVERT PITCH: OFF"
-	_voice_btn.text = "RADIO VOICE: MUTED" if SFX.voice_muted else "RADIO VOICE: ON"
+	_apply_toggle_style(_invert_btn, "INVERT PITCH: ON" if GameData.invert_pitch else "INVERT PITCH: OFF", GameData.invert_pitch)
+	_apply_toggle_style(_voice_btn, "RADIO VOICE: MUTED" if SFX.voice_muted else "RADIO VOICE: ON", not SFX.voice_muted)
 
 
-# Draws the divider, headers, and leader arrows pointing to Keyboard (left) & PS4 Pad (right)
-func _on_diagram_draw() -> void:
-	if not is_instance_valid(_kbd_rect) or not is_instance_valid(_pad_rect):
+func _apply_toggle_style(btn: Button, label_text: String, is_active: bool) -> void:
+	if not is_instance_valid(btn):
 		return
+	btn.text = label_text
+	btn.add_theme_font_override("font", FONT_TOGGLE_ON if is_active else FONT_TOGGLE_OFF)
 
+
+func _get_fitted_tex_rect(tex_rect: TextureRect) -> Rect2:
+	var box := tex_rect.get_rect()
+	if tex_rect.texture == null:
+		return box
+	var tex_size := tex_rect.texture.get_size()
+	if tex_size.x <= 0.0 or tex_size.y <= 0.0:
+		return box
+	var scale := minf(box.size.x / tex_size.x, box.size.y / tex_size.y)
+	var fitted_size := tex_size * scale
+	var fitted_pos := box.position + (box.size - fitted_size) * 0.5
+	return Rect2(fitted_pos, fitted_size)
+
+
+# Draws the divider, headers, and leader arrows from scene Label/Marker2D nodes behind KbdRect and Ps4Rect
+func _on_diagram_draw() -> void:
 	var font: Font = get_theme_default_font()
 	var w := _diagram_canvas.size.x
-	var h := _diagram_canvas.size.y
 	var cx := w * 0.5
 
-	# Center vertical divider
-	_diagram_canvas.draw_line(Vector2(cx, 12.0), Vector2(cx, h - 12.0), Color(0.2, 0.95, 1.0, 0.25), 1.5)
+# Draws ON TOP of KbdRect and Ps4Rect
+func _on_callouts_draw(root: Control) -> void:
+	var controls_box := root.get_node_or_null("Controls")
+	var label_parent: Node = controls_box if is_instance_valid(controls_box) else root
 
-	# Section Titles
-	_diagram_canvas.draw_string(font, Vector2(20.0, 26.0), "KEYBOARD", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.45, 0.85, 0.95, 0.85))
-	_diagram_canvas.draw_string(font, Vector2(cx + 20.0, 26.0), "CONTROLLER", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.45, 0.85, 0.95, 0.85))
+	var inv_xform := root.get_global_transform().affine_inverse()
 
-	# --- LEFT: KEYBOARD CALLOUTS (Anchored relative to KeyboardRect) ---
-	var kr := _kbd_rect.get_rect()
-	var k_ctrl   := Vector2(kr.position.x + kr.size.x * 0.08, kr.position.y + kr.size.y * 0.84)
-	var k_shift  := Vector2(kr.position.x + kr.size.x * 0.10, kr.position.y + kr.size.y * 0.66)
-	var k_space  := Vector2(kr.position.x + kr.size.x * 0.42, kr.position.y + kr.size.y * 0.86)
-	var k_b      := Vector2(kr.position.x + kr.size.x * 0.48, kr.position.y + kr.size.y * 0.68)
-	var k_arrows := Vector2(kr.position.x + kr.size.x * 0.86, kr.position.y + kr.size.y * 0.80)
+	# Compensate for parent scale (e.g., Pad scaled at 0.414) so line thickness matches across both diagrams
+	var root_scale := root.get_global_transform().get_scale().x
+	var scale_comp := 1.0 / root_scale if root_scale > 0.01 else 1.0
+	var line_width := callout_line_width * scale_comp
 
-	_draw_arrow_callout(font, Vector2(kr.position.x - 16.0, kr.position.y + 18.0),  k_shift,  "SHIFT  LOCK", false)
-	_draw_arrow_callout(font, Vector2(kr.position.x - 16.0, kr.end.y - 12.0),       k_ctrl,   "CTRL  LASERS", false)
-	_draw_arrow_callout(font, Vector2(kr.position.x + kr.size.x * 0.42, kr.end.y + 34.0), k_space, "SPACE  THRUST", false)
-	_draw_arrow_callout(font, Vector2(kr.end.x + 16.0, kr.position.y + 18.0),       k_b,      "B  MISSILES", true)
-	_draw_arrow_callout(font, Vector2(kr.end.x + 16.0, kr.end.y - 12.0),            k_arrows, "ARROWS  FLIGHT", true)
+	for lbl in label_parent.get_children():
+		if not (lbl is Label) or not lbl.visible:
+			continue
 
-	# --- RIGHT: PS4 CONTROLLER CALLOUTS (Anchored relative to Ps4Rect) ---
-	var pr := _pad_rect.get_rect()
-	var p_l12   := Vector2(pr.position.x + pr.size.x * 0.21, pr.position.y + pr.size.y * 0.14)
-	var p_stick := Vector2(pr.position.x + pr.size.x * 0.34, pr.position.y + pr.size.y * 0.66)
-	var p_r12   := Vector2(pr.position.x + pr.size.x * 0.79, pr.position.y + pr.size.y * 0.14)
-	var p_tri   := Vector2(pr.position.x + pr.size.x * 0.78, pr.position.y + pr.size.y * 0.36)
-	var p_sqr   := Vector2(pr.position.x + pr.size.x * 0.71, pr.position.y + pr.size.y * 0.47)
-	var p_cross := Vector2(pr.position.x + pr.size.x * 0.78, pr.position.y + pr.size.y * 0.58)
+		var lbl_pos: Vector2 = inv_xform * lbl.global_position
+		var lbl_rect := Rect2(lbl_pos, lbl.size)
 
-	# Left of PS4 pad
-	_draw_arrow_callout(font, Vector2(pr.position.x - 18.0, pr.position.y + 14.0), p_l12,   "L1 / L2  AIRBRAKE", false)
-	_draw_arrow_callout(font, Vector2(pr.position.x - 18.0, pr.end.y - 16.0),      p_stick, "L-STICK  FLIGHT", false)
+		var markers: Array[Marker2D] = []
+		for child in lbl.get_children():
+			if child is Marker2D:
+				markers.append(child)
 
-	# Right of PS4 pad
-	_draw_arrow_callout(font, Vector2(pr.end.x + 18.0, pr.position.y + 4.0),       p_r12,   "R1 / R2  THRUST", true)
-	_draw_arrow_callout(font, Vector2(pr.end.x + 18.0, pr.position.y + 38.0),      p_tri,   "TRI  TARGET LOCK", true)
-	_draw_arrow_callout(font, Vector2(pr.end.x + 18.0, pr.position.y + 72.0),      p_sqr,   "SQR  MISSILES", true)
-	_draw_arrow_callout(font, Vector2(pr.end.x + 18.0, pr.position.y + 106.0),     p_cross, "X  LASERS", true)
+		markers.sort_custom(func(a: Marker2D, b: Marker2D) -> bool:
+			return a.position.x < b.position.x
+		)
+
+		for i in range(markers.size()):
+			var marker := markers[i]
+			var target_pt: Vector2 = inv_xform * (lbl.global_position + marker.position)
+
+			# Custom color per line via Marker2D's Visibility > Self Modulate
+			var line_col := marker.self_modulate
+			if line_col.is_equal_approx(Color.WHITE):
+				line_col = Color(0.2, 0.95, 1.0, 0.9)
+
+			var text_below := lbl_rect.get_center().y > target_pt.y
+			var anchor_y := lbl_rect.position.y - 4.0 if text_below else lbl_rect.end.y + 4.0
+			var anchor_x := lbl_rect.get_center().x
+			if markers.size() > 1:
+				anchor_x += (float(i) - float(markers.size() - 1) * 0.5) * 14.0
+
+			var label_anchor := Vector2(anchor_x, anchor_y)
+			var mid_y := lerpf(label_anchor.y, target_pt.y, 0.5)
+			var corner_1 := Vector2(label_anchor.x, mid_y)
+			var corner_2 := Vector2(target_pt.x, mid_y)
+
+			var pts := PackedVector2Array([label_anchor])
+			if absf(corner_1.y - label_anchor.y) > 0.5:
+				pts.append(corner_1)
+			if absf(corner_2.x - corner_1.x) > 0.5:
+				pts.append(corner_2)
+			if (target_pt - corner_2).length_squared() > 0.5:
+				pts.append(target_pt)
+
+			if pts.size() >= 2:
+				root.draw_polyline(pts, line_col, line_width, true)
+
 
 
 func _draw_arrow_callout(font: Font, label_anchor: Vector2, target_pt: Vector2, text: String, text_on_right: bool) -> void:
