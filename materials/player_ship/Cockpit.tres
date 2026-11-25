@@ -1,0 +1,8 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://c3yawsorf4oxa"]
+
+[resource]
+resource_name = "Cockpit"
+cull_mode = 2
+albedo_color = Color(1, 0.6666535, 0, 1)
+metallic = 0.9
+roughness = 0.08
