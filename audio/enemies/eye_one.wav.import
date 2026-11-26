@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://ctd7ql34cmtnl"
-path="res://.godot/imported/cog_go.wav-acd1d8958558841e81f05a8260c6c27b.sample"
+uid="uid://cnnhc4yyot5da"
+path="res://.godot/imported/eye_one.wav-772b0e5e683c40d38cc5c940bae051ae.sample"
 
 [deps]
 
-source_file="res://audio/cog_go.wav"
-dest_files=["res://.godot/imported/cog_go.wav-acd1d8958558841e81f05a8260c6c27b.sample"]
+source_file="res://audio/enemies/eye_one.wav"
+dest_files=["res://.godot/imported/eye_one.wav-772b0e5e683c40d38cc5c940bae051ae.sample"]
 
 [params]
 

@@ -25,6 +25,12 @@ var _level_music: Dictionary = {}
 var _active_music_level: int = -1
 
 var _sounds: Dictionary = {}
+var _default_volumes: Dictionary = {
+	"port_open": -16.0,
+	"pillar_spit": -50.0,
+	# Add any sound name with a dB offset (0.0 = unchanged, +6.0 = ~2x louder, -6.0 = ~half volume)
+}
+
 var _players: Array[AudioStreamPlayer] = []
 var _next_player: int = 0
 var _engine_player: AudioStreamPlayer
@@ -88,6 +94,8 @@ func _ready() -> void:
 	_sounds["pillar_shatter"] = _gen_pillar_shatter()
 	_sounds["exo_shatter"] = _gen_exo_shatter()
 	_sounds["pillar_spit"] = _gen_pillar_spit()
+	_sounds["port_open"] = _gen_port_open()
+	_sounds["electric_buzz"] = _gen_electric_buzz()
 	_sounds["electric_buzz"] = _gen_electric_buzz()
 	_sounds["enemy_laser"] = _gen_enemy_laser()
 	_sounds["radio_squelch"] = _gen_radio_squelch()
@@ -139,13 +147,14 @@ func _ready() -> void:
 			(blast_boom as AudioStreamOggVorbis).loop = false
 		_sounds["blast_boom"] = blast_boom
 
-	if ResourceLoader.exists("res://audio/deployed.wav"):
-		_sounds["deployed_suffix"] = load("res://audio/deployed.wav")
+	if ResourceLoader.exists("res://audio/enemies/deployed.wav"):
+		print("yep")
+		_sounds["deployed_suffix"] = load("res://audio/enemies/deployed.wav")
 
-	for v_name in ["cog", "knot", "pyramid", "honeycomb", "diamond", "ico", "star", "quad_one"]:
-		var name_path := "res://audio/%s.wav" % v_name
-		if ResourceLoader.exists(name_path):
-			_sounds["voice_" + v_name] = load(name_path)
+	for enemy_name in ["quad_one", "eye_one", "wing_one", "tank_one"]:
+		var enemy_path := "res://audio/enemies/%s.wav" % enemy_name
+		if ResourceLoader.exists(enemy_path):
+			_sounds["voice_" + enemy_name] = load(enemy_path)
 
 	if ResourceLoader.exists("res://audio/locked.wav"):
 		_sounds["voice_enemy_locked"] = load("res://audio/locked.wav")
@@ -784,6 +793,47 @@ func _gen_pillar_spit() -> AudioStreamWAV:
 		data[i] = int(clampf(mix * 1.1, -1.0, 1.0) * 127.0)
 
 	return _make_wav(data)
+
+func _gen_port_open() -> AudioStreamWAV:
+	# Deep electric servo door hum + pneumatic seal hiss (0.95s)
+	var duration := 0.95
+	var count := int(SAMPLE_RATE * duration)
+	var data := PackedByteArray()
+	data.resize(count)
+
+	var p_base := 0.0
+	var p_hum := 0.0
+	var lp_air := 0.0
+	var prev_air := 0.0
+
+	for i in range(count):
+		var t := float(i) / count
+
+		# 1. Smooth electric drive motor hum (60 Hz + 120 Hz transformer harmonic, subtle spin-up/down)
+		var spin := 1.0 - 0.12 * pow(t - 0.45, 2.0)
+		p_base += (62.0 * spin) / SAMPLE_RATE
+		p_hum += (124.0 * spin) / SAMPLE_RATE
+		var hum_env := sin(minf(t * 7.0, 1.0) * PI * 0.5) * sin(minf((1.0 - t) * 4.5, 1.0) * PI * 0.5)
+		var electric_hum := (sin(p_base * TAU) * 0.65 + sin(p_hum * TAU) * 0.28 + sin(p_hum * TAU * 1.5) * 0.12) * hum_env
+
+		# 2. Pneumatic seal depressurization (initial hiss burst + soft air slide)
+		var noise := randf_range(-1.0, 1.0)
+		lp_air = lerpf(lp_air, noise, 0.22)
+		var bp_air := lp_air - prev_air
+		prev_air = lp_air
+		var seal_burst := exp(-t * 14.0) * 0.65
+		var slide_air := hum_env * 0.28
+		var pneumatic := (bp_air * 1.6 + lp_air * 0.35) * (seal_burst + slide_air)
+
+		# 3. Soft cushioned end-stop thump when door reaches full open
+		var stop_t := maxf(t - 0.80, 0.0)
+		var cushion_stop := sin(stop_t * 280.0) * exp(-stop_t * 32.0) * (0.45 if t >= 0.80 else 0.0)
+
+		var mix := electric_hum + pneumatic + cushion_stop
+		data[i] = int(clampf(mix * 1.1, -1.0, 1.0) * 127.0)
+
+	return _make_wav(data)
+
 
 func _gen_enemy_laser() -> AudioStreamWAV:
 	# Menacing lower-pitched alien/enemy plasma zap (0.16s)

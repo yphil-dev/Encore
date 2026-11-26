@@ -637,6 +637,7 @@ theme_override_fonts/font = ExtResource("2_font_big")
 theme_override_font_sizes/font_size = 38
 text = "FLIGHT CONTROL"
 horizontal_alignment = 1
+
 [node name="Pause Menu" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/Callouts" unique_id=744109345]
 custom_minimum_size = Vector2(85, 0)
 layout_mode = 1
@@ -656,35 +657,48 @@ theme_override_fonts/font = ExtResource("2_font_big")
 theme_override_font_sizes/font_size = 38
 text = "PAUSE MENU"
 horizontal_alignment = 1
+
 [node name="ButtonTargets" type="Control" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad" unique_id=1672127245]
 anchors_preset = 0
 offset_right = 40.0
 offset_bottom = 40.0
+
 [node name="Cross" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/ButtonTargets" unique_id=1178983502]
 self_modulate = Color(0.43137255, 0.45490196, 1, 1)
 position = Vector2(309.11304, 253.56929)
+
 [node name="Circle" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/ButtonTargets" unique_id=1805968742]
 self_modulate = Color(1, 0, 0.05882353, 1)
 position = Vector2(207.68532, 306.6981)
+
 [node name="Square" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/ButtonTargets" unique_id=69107749]
 self_modulate = Color(1, 0.3647059, 0.59607846, 1)
 position = Vector2(391.2212, 301.8682)
+
 [node name="Triangle" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/ButtonTargets" unique_id=678463959]
 self_modulate = Color(3.3691526e-07, 0.8482095, 0.27074662, 1)
 position = Vector2(297.0383, 367.07172)
+
 [node name="Select" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/ButtonTargets" unique_id=1944589694]
 position = Vector2(830.7413, 321.18777)
+
 [node name="Start" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/ButtonTargets" unique_id=717814543]
 position = Vector2(586.8318, 318.77283)
+
 [node name="L1" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/ButtonTargets" unique_id=1433665173]
 position = Vector2(1118.1199, 540.9478)
+
 [node name="L2" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/ButtonTargets" unique_id=408700199]
 position = Vector2(1098.8003, 671.35486)
+
 [node name="R1" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/ButtonTargets" unique_id=1621687363]
 position = Vector2(287.37854, 545.7777)
+
 [node name="R2" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/ButtonTargets" unique_id=131812725]
 position = Vector2(306.6981, 666.52496)
+
 [node name="StickL" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/ButtonTargets" unique_id=1352535692]
 position = Vector2(893.52985, 159.38641)
+
 [node name="StickR" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/ButtonTargets" unique_id=377563890]
-position = Vector2(507.13858, 164.21631)                                                                                    
+position = Vector2(507.13858, 164.21631)

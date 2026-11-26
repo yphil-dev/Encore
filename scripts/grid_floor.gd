@@ -44,6 +44,7 @@ var _room_shape: String = "cube"
 var _wobbly_wall_mats: Array[ShaderMaterial] = []
 
 var _branch_rhythm_timer: float = 0.0
+var _first_pillar_spawned: bool = false
 
 var _level_completing: bool = false
 
@@ -249,6 +250,10 @@ func _spawn_lattice_beam(key: String, start_pos: Vector3, beam_axis: Vector3, be
 	_occupied[key] = true
 	var pillar := GridPillar.new()
 	add_child(pillar)
+
+	var is_first := not _first_pillar_spawned
+	_first_pillar_spawned = true
+
 	pillar.setup_beam(
 		key,
 		start_pos,
@@ -261,8 +266,10 @@ func _spawn_lattice_beam(key: String, start_pos: Vector3, beam_axis: Vector3, be
 		pillar_branch_interval,
 		func(k: String) -> void: _occupied.erase(k),
 		_spawn_orthogonal_branch,
-		_room_shape == "wobbly_cube"
+		_room_shape == "wobbly_cube",
+		is_first
 	)
+
 
 
 func _get_room_capacity() -> int:

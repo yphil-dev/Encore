@@ -50,7 +50,7 @@ var max_enemies_per_pillar: int = 1
 var wobble_enabled: bool = false
 var _wobble_phase: float = 0.0
 
-func setup_beam(p_key: String, p_target_pos: Vector3, p_axis: Vector3, p_length: float, p_cell: float, p_player: Node3D, p_enemy: PackedScene, p_spit_interval: float, p_branch_interval: float, p_on_freed: Callable, p_on_branch: Callable, p_wobble: bool = false) -> void:
+func setup_beam(p_key: String, p_target_pos: Vector3, p_axis: Vector3, p_length: float, p_cell: float, p_player: Node3D, p_enemy: PackedScene, p_spit_interval: float, p_branch_interval: float, p_on_freed: Callable, p_on_branch: Callable, p_wobble: bool = false, p_is_first: bool = false) -> void:
 	cell_key = p_key
 	target_pos = p_target_pos
 	axis = p_axis.normalized()
@@ -58,6 +58,7 @@ func setup_beam(p_key: String, p_target_pos: Vector3, p_axis: Vector3, p_length:
 	cell_size = p_cell
 	player = p_player
 	enemy_scene = p_enemy
+
 	spit_interval = p_spit_interval
 	branch_interval = p_branch_interval
 	on_freed = p_on_freed
@@ -72,7 +73,10 @@ func setup_beam(p_key: String, p_target_pos: Vector3, p_axis: Vector3, p_length:
 
 	var lvl_num: int = GameData.current_level
 	spit_interval = 14.0 if lvl_num == 1 else maxf(4.5, p_spit_interval)
-	_spit_timer = randf_range(14.0, 18.0) if lvl_num == 1 else randf_range(3.0, spit_interval)
+	if p_is_first:
+		_spit_timer = 0.5
+	else:
+		_spit_timer = randf_range(14.0, 18.0) if lvl_num == 1 else randf_range(3.0, spit_interval)
 	_branch_timer = randf_range(branch_interval * 0.6, branch_interval * 1.3)
 
 	hidden_pos = target_pos - (axis * pillar_length)
@@ -426,6 +430,7 @@ func _spit_enemy() -> void:
 	port.position = (local_normal * (hw + 0.08)) + Vector3(0.0, local_dist, 0.0)
 	port.rotation = local_rot
 	add_child(port)
+	SFX.play("port_open", 2.5, 0.06)
 
 	var tw := create_tween()
 	tw.tween_method(func(t: float) -> void:
