@@ -39,6 +39,17 @@ const LABEL_TO_ACTION := {
 	"Pause Menu": &"pause_menu",
 }
 
+const KEYBOARD_ROWS := [
+	{"title": "THRUST", "action": &"thrust"},
+	{"title": "AIRBRAKE", "action": &"airbrake"},
+	{"title": "LASER GUN", "action": &"fire_laser"},
+	{"title": "TARGET LOCK", "action": &"target_lock"},
+	{"title": "FIRE MISSILE", "action": &"fire_missile"},
+	{"title": "BLAST BOMB", "action": &"nova_blast"},
+	{"title": "FLIGHT CONTROL", "action": &"flight_control"},
+	{"title": "PAUSE MENU", "action": &"pause_menu"},
+]
+
 const JOY_BUTTON_TO_NODE := {
 	JOY_BUTTON_A: "Cross",
 	JOY_BUTTON_B: "Circle",
@@ -174,6 +185,7 @@ func _ready() -> void:
 			_title_lbl.queue_redraw()
 		SFX.play("electric_buzz", -11.0, 0.10)
 		GameData.show_splash = false
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		play_pressed.emit()
 	)
 	_options_btn.pressed.connect(_show_options_view)
@@ -269,6 +281,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _show_main_view() -> void:
+	if GameData.show_splash:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_cancel_rebind()
 	_arc_burst_timer = 4.2
 	_arc_active_timer = 0.0
@@ -293,17 +307,6 @@ func _show_options_view() -> void:
 	_sync_callout_markers()
 
 
-const KEYBOARD_ROWS := [
-	["THRUST", &"thrust"],
-	["AIRBRAKE", &"airbrake"],
-	["LASER GUN", &"fire_laser"],
-	["TARGET LOCK", &"target_lock"],
-	["FIRE MISSILE", &"fire_missile"],
-	["BLAST BOMB", &"nova_blast"],
-	["FLIGHT CONTROL", &"flight_control"],
-	["PAUSE MENU", &"pause_menu"],
-]
-
 var _key_badges: Dictionary = {}
 
 
@@ -326,8 +329,8 @@ func _build_keyboard_grid() -> void:
 	pill_style.content_margin_bottom = 2
 
 	for row in KEYBOARD_ROWS:
-		var title_text: String = row
-		var action_name: StringName = row
+		var title_text: String = row.title
+		var action_name: StringName = row.action
 
 		var name_lbl := Label.new()
 		name_lbl.text = title_text
@@ -370,11 +373,18 @@ func _refresh_keyboard_grid() -> void:
 		for ev in InputMap.action_get_events(action_name):
 			if ev is InputEventKey:
 				var code: Key = ev.physical_keycode if ev.physical_keycode != KEY_NONE else ev.keycode
+				if ev.physical_keycode != KEY_NONE:
+					code = DisplayServer.keyboard_get_keycode_from_physical(ev.physical_keycode)
 				var s := OS.get_keycode_string(code).to_upper()
 				if s != "" and not keys.has(s):
 					keys.append(s)
-		if action_name == &"flight_control" and keys.size() >= 4:
-			badge.text = "WASD" if "W" in keys else "ARROWS"
+		if action_name == &"flight_control":
+			if "Z" in keys or "Q" in keys:
+				badge.text = "ZQSD"
+			elif "W" in keys or "A" in keys:
+				badge.text = "WASD"
+			else:
+				badge.text = "ARROW KEYS"
 		else:
 			badge.text = " / ".join(keys) if not keys.is_empty() else "---"
 
@@ -426,29 +436,56 @@ func _setup_rebindable_labels() -> void:
 
 func _on_callout_label_gui_input(event: InputEvent, lbl: Label, action: StringName, is_pad: bool) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var focused := get_viewport().gui_get_focus_owner()
+		if focused:
+			focused.release_focus()
 		_cancel_rebind()
 		_rebinding_label = lbl
 		_rebinding_action = action
 		_rebinding_is_pad = is_pad
 		_rebinding_original_text = lbl.text
-		lbl.text = "[ PRESS BUTTON ]" if is_pad else "[ PRESS KEY ]"
+		if action == &"flight_control" and not is_pad:
+			lbl.text = "[ WASD / ARROWS ]"
+		else:
+			lbl.text = "[ PRESS BUTTON ]" if is_pad else "[ PRESS KEY ]"
 		lbl.modulate = Color(1.0, 0.85, 0.2)
 		SFX.play("lock_on", 2.0, 0.0)
 		get_viewport().set_input_as_handled()
 
 
 func _apply_new_binding(new_event: InputEvent) -> void:
-	for existing in InputMap.action_get_events(_rebinding_action):
-		var existing_is_pad := (existing is InputEventJoypadButton) or (existing is InputEventJoypadMotion)
-		if existing_is_pad == _rebinding_is_pad:
-			InputMap.action_erase_event(_rebinding_action, existing)
+	if _rebinding_action == &"flight_control" and not _rebinding_is_pad and new_event is InputEventKey:
+		var phys: Key = new_event.physical_keycode
+		var logical: Key = new_event.keycode
+		var is_wasd := (phys in [KEY_W, KEY_A, KEY_S, KEY_D]) or (logical in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_Z, KEY_Q])
+		var is_arrows := (phys in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]) or (logical in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT])
+		if not is_wasd and not is_arrows:
+			return # Ignore any key other than WASD/ZQSD or Arrow keys
 
-	InputMap.action_add_event(_rebinding_action, new_event)
+		for existing in InputMap.action_get_events(&"flight_control"):
+			if existing is InputEventKey:
+				InputMap.action_erase_event(&"flight_control", existing)
+
+		var target_keys: Array = [KEY_W, KEY_A, KEY_S, KEY_D] if is_wasd else [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]
+		for k: Key in target_keys:
+			var kev := InputEventKey.new()
+			kev.physical_keycode = k
+			InputMap.action_add_event(&"flight_control", kev)
+	else:
+		for existing in InputMap.action_get_events(_rebinding_action):
+			var existing_is_pad := (existing is InputEventJoypadButton) or (existing is InputEventJoypadMotion)
+			if existing_is_pad == _rebinding_is_pad:
+				InputMap.action_erase_event(_rebinding_action, existing)
+
+		InputMap.action_add_event(_rebinding_action, new_event)
+
 	_save_custom_bindings()
 
+	var was_pad := _rebinding_is_pad
 	_rebinding_label.text = _rebinding_original_text
 	_rebinding_label.modulate = Color.WHITE
-	_rebinding_label.add_theme_font_override("font", FONT_TOGGLE_OFF)
+	if was_pad:
+		_rebinding_label.add_theme_font_override("font", FONT_TOGGLE_OFF)
 	_rebinding_label = null
 	SFX.play("lock_on", 2.5, 0.0)
 
@@ -628,6 +665,7 @@ func _save_custom_bindings() -> void:
 
 
 func _load_custom_bindings() -> void:
+	_ensure_flight_action()
 	var cfg := ConfigFile.new()
 	if cfg.load(CONTROLS_SAVE_PATH) != OK:
 		return

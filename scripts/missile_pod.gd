@@ -29,7 +29,7 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	var pressed := Input.is_action_pressed("fire_missile")
+	var pressed := Input.is_action_pressed("fire_missile") or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 
 	# Ignore held Enter/Start from dismissing the briefing screen or during the ship fly-in intro
 	if is_instance_valid(_ship) and _ship.get("_intro_timer") > 0.0:

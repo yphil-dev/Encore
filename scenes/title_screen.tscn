@@ -374,7 +374,6 @@ theme_override_constants/v_separation = 5
 columns = 2
 
 [node name="KeyboardIcon" type="TextureRect" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/KeyboardCol" unique_id=797621782]
-modulate = Color(1, 1, 1, 0.35)
 custom_minimum_size = Vector2(0, 74)
 layout_mode = 2
 size_flags_vertical = 3

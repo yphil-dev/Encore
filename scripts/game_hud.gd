@@ -539,7 +539,7 @@ func _build_hud() -> void:
 	b_box.add_child(_briefing_hints_lbl)
 
 	var b_prompt := Label.new()
-	b_prompt.text = "PRESS [X / RETURN] TO ENTER LEVEL %d" % GameData.current_level
+	b_prompt.text = "CLICK MOUSE OR PRESS [X / RETURN] TO ENTER LEVEL %d" % GameData.current_level
 	b_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b_prompt.add_theme_font_override("font", font_big)
 	b_prompt.add_theme_font_size_override("font_size", 22)
@@ -603,6 +603,36 @@ func _build_hud() -> void:
 	lc_box.add_child(lc_next)
 
 
+func _input(event: InputEvent) -> void:
+	# Step 2: Dismiss the Pre-Mission Briefing Screen on any key confirm, joypad accept, or ANY mouse button
+	if is_instance_valid(_briefing_panel) and _briefing_panel.visible:
+		var key_enter: bool = event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER or event.keycode == KEY_SPACE)
+		var joy_accept: bool = event is InputEventJoypadButton and event.pressed and (event.button_index == JOY_BUTTON_A or event.button_index == JOY_BUTTON_START)
+		var any_mouse_btn: bool = event is InputEventMouseButton and event.pressed
+		if key_enter or joy_accept or any_mouse_btn or event.is_action_pressed("ui_accept"):
+			_briefing_panel.visible = false
+			if is_instance_valid(_shared_logo_holder):
+				_shared_logo_holder.visible = false
+			get_tree().paused = false
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			SFX.play("lock_on", 2.5, 0.0)
+			if is_instance_valid(get_viewport()):
+				get_viewport().set_input_as_handled()
+		return
+
+	# Step 3: Advance to Next Sector when Level Clear screen is showing
+	if is_instance_valid(_level_clear_panel) and _level_clear_panel.visible:
+		var any_mouse_btn: bool = event is InputEventMouseButton and event.pressed
+		if any_mouse_btn or event.is_action_pressed("ui_accept"):
+			get_viewport().set_input_as_handled()
+			GameData.current_level = (GameData.current_level % GameData.LEVELS.size()) + 1
+			SFX.stop_all_sfx()
+			get_tree().paused = false
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			get_tree().reload_current_scene()
+		return
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	# ESC Behavior:
 	# - Already on Title Screen -> ignore
@@ -617,39 +647,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			or (is_instance_valid(_level_clear_panel) and _level_clear_panel.visible)
 			or (is_instance_valid(_game_over_panel) and _game_over_panel.visible)
 		)
+		var vp := get_viewport()
+		if is_instance_valid(vp):
+			vp.set_input_as_handled()
 		if in_overlay:
 			_return_to_main_menu()
 		else:
 			_toggle_pause()
-		get_viewport().set_input_as_handled()
 		return
 
 	# Step 1: Let TitleScreen scene handle its own Play / Options buttons
 	if is_instance_valid(_splash_panel) and _splash_panel.visible:
-		return
-
-	# Step 2: Dismiss the Pre-Mission Briefing Screen
-	if is_instance_valid(_briefing_panel) and _briefing_panel.visible:
-		var key_enter: bool = event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER or event.keycode == KEY_SPACE)
-		var joy_accept: bool = event is InputEventJoypadButton and event.pressed and (event.button_index == JOY_BUTTON_A or event.button_index == JOY_BUTTON_START)
-		if key_enter or joy_accept or event.is_action_pressed("ui_accept"):
-			_briefing_panel.visible = false
-			if is_instance_valid(_shared_logo_holder):
-				_shared_logo_holder.visible = false
-			get_tree().paused = false
-			SFX.play("lock_on", 2.5, 0.0)
-			if is_instance_valid(get_viewport()):
-				get_viewport().set_input_as_handled()
-		return
-
-	# Step 3: Advance to Next Sector when Level Clear screen is showing
-	if is_instance_valid(_level_clear_panel) and _level_clear_panel.visible:
-		if event.is_action_pressed("ui_accept"):
-			get_viewport().set_input_as_handled()
-			GameData.current_level = (GameData.current_level % GameData.LEVELS.size()) + 1
-			SFX.stop_all_sfx()
-			get_tree().paused = false
-			get_tree().reload_current_scene()
 		return
 
 	# Step 4: Restart on [R] (available anytime during gameplay or Game Over)
@@ -670,6 +678,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			GameData.current_level = (GameData.current_level % GameData.LEVELS.size()) + 1
 			SFX.stop_all_sfx()
 			get_tree().paused = false
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			get_tree().reload_current_scene()
 			return
 
@@ -697,6 +706,7 @@ func _toggle_pause() -> void:
 	var will_pause := not _pause_panel.visible
 	_pause_panel.visible = will_pause
 	get_tree().paused = will_pause
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if will_pause else Input.MOUSE_MODE_CAPTURED
 	SFX.play("lock_on", -2.0 if will_pause else 0.0, 0.0)
 	if will_pause:
 		var first_btn := _pause_panel.find_child("ResumeBtn", true, false) as Button
@@ -767,6 +777,7 @@ func show_level_clear(completed_level: int, next_level_name: String) -> void:
 	_ensure_built()
 	SFX.stop_all_sfx()
 	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 	if completed_level >= GameData.LEVELS.size() and is_instance_valid(_victory_panel):
 		var is_new_best: bool = int(GameData.score) >= int(GameData.high_score) and int(GameData.score) > 0
@@ -810,6 +821,7 @@ func show_level_clear(completed_level: int, next_level_name: String) -> void:
 
 func _on_victory_new_run_pressed() -> void:
 	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	GameData.show_splash = false
 	if GameData.has_method("reset_run"):
 		GameData.reset_run()
@@ -1004,6 +1016,7 @@ func show_game_over() -> void:
 	if is_instance_valid(_game_over_panel):
 		_game_over_panel.visible = true
 	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if is_instance_valid(_game_over_restart_btn):
 		_game_over_restart_btn.grab_focus()
 
@@ -1012,6 +1025,7 @@ func _on_game_over_restart_pressed() -> void:
 	GameData.reset_run()
 	SFX.stop_all_sfx()
 	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	get_tree().reload_current_scene()
 
 
@@ -1626,8 +1640,8 @@ func _build_briefing_hints_text(goal_count: int) -> String:
 	var blast_txt := _get_binding_text(&"nova_blast")
 	return (
 		"DESTROY ALL %d EXO CORES TO CLEAR THE SECTOR\n\n" % goal_count
-		+ "[%s] THRUST   |   [%s] BRAKE\n" % [thrust_txt, brake_txt]
-		+ "[%s] LASERS   |   [%s] MISSILES   |   [%s] LOCK   |   [%s] BLAST" % [laser_txt, missile_txt, lock_txt, blast_txt]
+		+ "[%s] THRUST   |   [%s] BRAKE   |   [MOUSE] AIM\n" % [thrust_txt, brake_txt]
+		+ "[LMB / %s] LASERS   |   [RMB / %s] MISSILES   |   [MMB / %s] LOCK   |   [%s] BLAST" % [laser_txt, missile_txt, lock_txt, blast_txt]
 	)
 
 
@@ -1662,6 +1676,8 @@ func _get_binding_text(action: StringName) -> String:
 				label = "L-STICK"
 		elif ev is InputEventKey:
 			var code: Key = ev.physical_keycode if ev.physical_keycode != KEY_NONE else ev.keycode
+			if ev.physical_keycode != KEY_NONE:
+				code = DisplayServer.keyboard_get_keycode_from_physical(ev.physical_keycode)
 			label = OS.get_keycode_string(code).to_upper()
 		elif ev is InputEventMouseButton:
 			label = "LMB" if ev.button_index == MOUSE_BUTTON_LEFT else ("RMB" if ev.button_index == MOUSE_BUTTON_RIGHT else "MOUSE %d" % ev.button_index)

@@ -8,6 +8,9 @@ extends CharacterBody3D
 @export var yaw_speed: float = 2.6
 @export var roll_speed: float = 3.2
 @export var turn_inertia: float = 12.0
+@export var mouse_sensitivity: float = 0.0028
+
+var _mouse_look_delta := Vector2.ZERO
 
 @export var base_speed: float = 36.0
 @export var boost_speed: float = 64.0
@@ -178,24 +181,17 @@ func _ready() -> void:
 	_base_cam_rot = camera.rotation
 	_base_cam_fov = camera.fov
 	if not get_tree().paused:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		play_level_intro()
 
 
-func _get_flight_axes() -> Vector2:
+func _get_pad_stick_axes() -> Vector2:
 	var use_right_stick := false
-	var use_wasd := false
-
 	for ev in InputMap.action_get_events(&"flight_control"):
-		if ev is InputEventJoypadMotion:
-			if ev.axis == JOY_AXIS_RIGHT_X or ev.axis == JOY_AXIS_RIGHT_Y:
-				use_right_stick = true
-		elif ev is InputEventJoypadButton:
-			if ev.button_index == JOY_BUTTON_RIGHT_STICK:
-				use_right_stick = true
-		elif ev is InputEventKey:
-			var code: Key = ev.physical_keycode if ev.physical_keycode != KEY_NONE else ev.keycode
-			if code in [KEY_W, KEY_A, KEY_S, KEY_D]:
-				use_wasd = true
+		if ev is InputEventJoypadMotion and (ev.axis == JOY_AXIS_RIGHT_X or ev.axis == JOY_AXIS_RIGHT_Y):
+			use_right_stick = true
+		elif ev is InputEventJoypadButton and ev.button_index == JOY_BUTTON_RIGHT_STICK:
+			use_right_stick = true
 
 	var stick_x := Input.get_joy_axis(0, JOY_AXIS_RIGHT_X if use_right_stick else JOY_AXIS_LEFT_X)
 	var stick_y := Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y if use_right_stick else JOY_AXIS_LEFT_Y)
@@ -203,20 +199,30 @@ func _get_flight_axes() -> Vector2:
 		stick_x = 0.0
 	if absf(stick_y) < 0.15:
 		stick_y = 0.0
+	return Vector2(-stick_x, -stick_y)
 
-	var key_x := 0.0
-	var key_y := 0.0
+
+# Returns Vector2(bank_roll, forward_minus_brake) from either WASD/ZQSD or Arrow Keys
+func _get_kbd_flight_input() -> Vector2:
+	var use_wasd := false
+	for ev in InputMap.action_get_events(&"flight_control"):
+		if ev is InputEventKey:
+			var code: Key = ev.physical_keycode if ev.physical_keycode != KEY_NONE else ev.keycode
+			if code in [KEY_W, KEY_A, KEY_S, KEY_D]:
+				use_wasd = true
+				break
+
+	var bank := 0.0
+	var throttle := 0.0
 	if use_wasd:
-		key_x = float(Input.is_key_pressed(KEY_A)) - float(Input.is_key_pressed(KEY_D))
-		key_y = float(Input.is_key_pressed(KEY_W)) - float(Input.is_key_pressed(KEY_S))
+		# Physical W/A/S/D automatically maps to Z/Q/S/D on AZERTY and W/A/S/D on QWERTY
+		bank = float(Input.is_physical_key_pressed(KEY_A)) - float(Input.is_physical_key_pressed(KEY_D))
+		throttle = float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S))
 	else:
-		key_x = float(Input.is_key_pressed(KEY_LEFT)) - float(Input.is_key_pressed(KEY_RIGHT))
-		key_y = float(Input.is_key_pressed(KEY_UP)) - float(Input.is_key_pressed(KEY_DOWN))
+		bank = float(Input.is_key_pressed(KEY_LEFT)) - float(Input.is_key_pressed(KEY_RIGHT))
+		throttle = float(Input.is_key_pressed(KEY_UP)) - float(Input.is_key_pressed(KEY_DOWN))
 
-	# Joypad Y-axis is -1.0 when pushed UP, matching ui_up (+1.0) when negated
-	var yaw_val := clampf(-stick_x + key_x, -1.0, 1.0)
-	var pitch_val := clampf(-stick_y + key_y, -1.0, 1.0)
-	return Vector2(yaw_val, pitch_val)
+	return Vector2(bank, throttle)
 
 
 func _physics_process(delta: float) -> void:
@@ -280,16 +286,14 @@ func _physics_process(delta: float) -> void:
 		else:
 			ship_mesh.visible = true
 
-	var flight_axes := _get_flight_axes()
-	var raw_pitch := flight_axes.y
+	var pad_axes := _get_pad_stick_axes()
+	var kbd_flight := _get_kbd_flight_input()
+
+	var raw_pitch := pad_axes.y
 	var target_pitch := (-raw_pitch if invert_y else raw_pitch) * pitch_speed
-	var target_yaw := flight_axes.x * yaw_speed
-	var target_roll := 0.0
+	var target_yaw := pad_axes.x * yaw_speed
+	var target_roll := kbd_flight.x * roll_speed
 
-	# target_roll += Input.get_axis("ui_right", "ui_left") * (roll_speed * 0.45)
-
-	if Input.is_key_pressed(KEY_Q):
-		target_roll += roll_speed
 	if Input.is_key_pressed(KEY_E):
 		target_roll -= roll_speed
 
@@ -302,6 +306,14 @@ func _physics_process(delta: float) -> void:
 	rotate_object_local(Vector3.RIGHT, turn_velocity.x * delta)
 	rotate_object_local(Vector3.UP, turn_velocity.y * delta)
 	rotate_object_local(Vector3.FORWARD, turn_velocity.z * delta)
+
+	# Always-on Mouse Look (pitch & yaw directly from relative mouse motion)
+	if _mouse_look_delta.length_squared() > 0.0:
+		var m_pitch := (-_mouse_look_delta.y if invert_y else _mouse_look_delta.y) * mouse_sensitivity
+		var m_yaw := -_mouse_look_delta.x * mouse_sensitivity
+		rotate_object_local(Vector3.RIGHT, m_pitch)
+		rotate_object_local(Vector3.UP, m_yaw)
+		_mouse_look_delta = Vector2.ZERO
 
 	# Slowly auto-stabilize roll back upright (canopy +Y aligned to world UP, facing -Z)
 	# if absf(target_roll) < 0.05:
@@ -317,11 +329,13 @@ func _physics_process(delta: float) -> void:
 
 	var forward_dir := -transform.basis.z
 
-	# Forward Thrust (reads Space, R1, R2, or any custom rebound key/button from InputMap)
-	var forward_throttle := clampf(Input.get_action_strength("thrust"), 0.0, 1.0)
+	# Forward Thrust: W/Z or Up Arrow (from flight_control) OR Space / R1 / R2 (from thrust action)
+	var kbd_fwd := maxf(0.0, kbd_flight.y)
+	var kbd_brk := maxf(0.0, -kbd_flight.y)
+	var forward_throttle := clampf(maxf(Input.get_action_strength("thrust"), kbd_fwd), 0.0, 1.0)
 
-	# Brake / Reverse Thrust (reads Alt, L1, L2, or any custom rebound key/button from InputMap)
-	var brake_throttle := clampf(Input.get_action_strength("airbrake"), 0.0, 1.0)
+	# Brake / Reverse Thrust: S or Down Arrow (from flight_control) OR Alt / L1 / L2 (from airbrake action)
+	var brake_throttle := clampf(maxf(Input.get_action_strength("airbrake"), kbd_brk), 0.0, 1.0)
 
 	var net_throttle := forward_throttle - brake_throttle
 	var thrusting := forward_throttle > 0.08
@@ -458,6 +472,10 @@ func play_level_intro() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_mouse_look_delta += event.relative
+		return
+
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_I:
 			invert_y = not invert_y
@@ -556,7 +574,7 @@ func _update_reticle(delta: float, firing: bool) -> void:
 				_aim_candidate = target_area
 
 	if has_homing_missiles():
-		var lock_pressed := Input.is_action_pressed("target_lock")
+		var lock_pressed := Input.is_action_pressed("target_lock") or Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE)
 
 		if lock_pressed and not _lock_was_pressed:
 			if _aim_candidate != null:
@@ -597,7 +615,7 @@ func _update_reticle(delta: float, firing: bool) -> void:
 
 func _handle_weapons(delta: float) -> void:
 	_fire_timer = maxf(0.0, _fire_timer - delta)
-	var firing := Input.is_action_pressed("fire_laser")
+	var firing := Input.is_action_pressed("fire_laser") or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 
 	_update_reticle(delta, firing)
 
