@@ -100,6 +100,45 @@ func _ready() -> void:
 		return
 
 	process_mode = Node.PROCESS_MODE_ALWAYS
+
+	# Single-line huge "ENCORE AGAIN" banner at the top, leaving center clear for the 3D ship
+	if is_instance_valid(_title_lbl):
+		_title_lbl.text = "ENCORE AGAIN"
+		_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_title_lbl.add_theme_font_size_override("font_size", 112)
+		_title_lbl.offset_left = -560.0
+		_title_lbl.offset_right = 560.0
+		_title_lbl.offset_top = 42.0
+		_title_lbl.offset_bottom = 178.0
+
+	var menu_box := get_node_or_null("MainView/MenuBox") as Control
+	if is_instance_valid(menu_box):
+		menu_box.offset_top = 188.0
+		menu_box.offset_bottom = 306.0
+
+	if is_instance_valid(_high_score_lbl):
+		_high_score_lbl.offset_top = 322.0
+		_high_score_lbl.offset_bottom = 354.0
+
+	var credits_row := get_node_or_null("MainView/CreditsRow") as Control
+	if is_instance_valid(credits_row):
+		credits_row.offset_top = -54.0
+		credits_row.offset_bottom = -18.0
+
+	for btn in [_play_btn, _options_btn, _back_btn, _invert_btn, _voice_btn]:
+		if is_instance_valid(btn):
+			btn.add_theme_font_override("font", FONT_TOGGLE_OFF)
+			var update_btn_font := func() -> void:
+				var selected: bool = btn.has_focus() or btn.is_hovered()
+				btn.add_theme_font_override("font", FONT_TOGGLE_ON if selected else FONT_TOGGLE_OFF)
+			btn.focus_entered.connect(update_btn_font)
+			btn.focus_exited.connect(update_btn_font)
+			btn.mouse_entered.connect(update_btn_font)
+			btn.mouse_exited.connect(update_btn_font)
+
+	_bind_slider_selection_font(_music_slider, _music_val_lbl)
+	_bind_slider_selection_font(_sfx_slider, _sfx_val_lbl)
+
 	_load_custom_bindings()
 	_setup_rebindable_labels()
 	_show_main_view()
@@ -200,6 +239,9 @@ func _show_main_view() -> void:
 	_cancel_rebind()
 	_main_view.visible = true
 	_options_view.visible = false
+	var hud := get_parent()
+	if is_instance_valid(hud) and hud.has_method("set_shared_logo_visible"):
+		hud.set_shared_logo_visible(true)
 	if not Engine.is_editor_hint() and is_instance_valid(_play_btn):
 		_play_btn.grab_focus()
 
@@ -207,12 +249,11 @@ func _show_main_view() -> void:
 func _show_options_view() -> void:
 	_main_view.visible = false
 	_options_view.visible = true
+	var hud := get_parent()
+	if is_instance_valid(hud) and hud.has_method("set_shared_logo_visible"):
+		hud.set_shared_logo_visible(false)
 	if not Engine.is_editor_hint() and is_instance_valid(_back_btn):
 		_back_btn.grab_focus()
-	await get_tree().process_frame
-	_sync_callout_markers()
-	if is_instance_valid(_diagram_canvas):
-		_diagram_canvas.queue_redraw()
 
 
 func _ensure_flight_action() -> void:
@@ -244,16 +285,19 @@ func _setup_rebindable_labels() -> void:
 			if not InputMap.has_action(action_name):
 				continue
 
+			lbl.add_theme_font_override("font", FONT_TOGGLE_OFF)
 			lbl.mouse_filter = Control.MOUSE_FILTER_STOP
 			lbl.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			lbl.gui_input.connect(_on_callout_label_gui_input.bind(lbl, action_name, is_pad))
 			lbl.mouse_entered.connect(func() -> void:
 				if _rebinding_label != lbl:
 					lbl.modulate = Color(0.25, 1.0, 0.78)
+					lbl.add_theme_font_override("font", FONT_TOGGLE_ON)
 			)
 			lbl.mouse_exited.connect(func() -> void:
 				if _rebinding_label != lbl:
 					lbl.modulate = Color.WHITE
+					lbl.add_theme_font_override("font", FONT_TOGGLE_OFF)
 			)
 
 
@@ -281,6 +325,7 @@ func _apply_new_binding(new_event: InputEvent) -> void:
 
 	_rebinding_label.text = _rebinding_original_text
 	_rebinding_label.modulate = Color.WHITE
+	_rebinding_label.add_theme_font_override("font", FONT_TOGGLE_OFF)
 	_rebinding_label = null
 	SFX.play("lock_on", 2.5, 0.0)
 
@@ -291,6 +336,7 @@ func _cancel_rebind() -> void:
 	if is_instance_valid(_rebinding_label):
 		_rebinding_label.text = _rebinding_original_text
 		_rebinding_label.modulate = Color.WHITE
+		_rebinding_label.add_theme_font_override("font", FONT_TOGGLE_OFF)
 	_rebinding_label = null
 
 
@@ -417,11 +463,34 @@ func _refresh_toggle_labels() -> void:
 	_apply_toggle_style(_voice_btn, "RADIO VOICE: MUTED" if SFX.voice_muted else "RADIO VOICE: ON", not SFX.voice_muted)
 
 
-func _apply_toggle_style(btn: Button, label_text: String, is_active: bool) -> void:
+func _apply_toggle_style(btn: Button, label_text: String, _is_active: bool) -> void:
 	if not is_instance_valid(btn):
 		return
 	btn.text = label_text
-	btn.add_theme_font_override("font", FONT_TOGGLE_ON if is_active else FONT_TOGGLE_OFF)
+	var selected: bool = btn.has_focus() or btn.is_hovered()
+	btn.add_theme_font_override("font", FONT_TOGGLE_ON if selected else FONT_TOGGLE_OFF)
+
+
+func _bind_slider_selection_font(slider: HSlider, val_lbl: Label) -> void:
+	if not is_instance_valid(slider):
+		return
+	var hovered := false
+	var update_font := func() -> void:
+		var selected: bool = slider.has_focus() or hovered
+		var f: Font = FONT_TOGGLE_ON if selected else FONT_TOGGLE_OFF
+		if is_instance_valid(val_lbl):
+			val_lbl.add_theme_font_override("font", f)
+	update_font.call()
+	slider.focus_entered.connect(update_font)
+	slider.focus_exited.connect(update_font)
+	slider.mouse_entered.connect(func() -> void:
+		hovered = true
+		update_font.call()
+	)
+	slider.mouse_exited.connect(func() -> void:
+		hovered = false
+		update_font.call()
+	)
 
 
 func _get_fitted_tex_rect(tex_rect: TextureRect) -> Rect2:
@@ -541,16 +610,16 @@ func _on_title_arcs_draw() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(floor(_t * 24.0)) * 7919 + 1337
 
-	# Anchor points around the top and bottom edges of "ENCORE AGAIN"
+	var half_span := 420.0
 	var anchors: Array[Vector2] = [
-		Vector2(cx - 210.0, top_y),
-		Vector2(cx - 115.0, top_y - 4.0),
-		Vector2(cx - 10.0, top_y),
-		Vector2(cx + 95.0, top_y - 3.0),
-		Vector2(cx + 205.0, top_y + 2.0),
-		Vector2(cx - 180.0, bot_y),
-		Vector2(cx - 40.0, bot_y + 3.0),
-		Vector2(cx + 120.0, bot_y),
+		Vector2(cx - half_span, top_y),
+		Vector2(cx - half_span * 0.55, top_y - 6.0),
+		Vector2(cx - half_span * 0.08, top_y),
+		Vector2(cx + half_span * 0.48, top_y - 5.0),
+		Vector2(cx + half_span, top_y + 3.0),
+		Vector2(cx - half_span * 0.85, bot_y),
+		Vector2(cx - half_span * 0.18, bot_y + 4.0),
+		Vector2(cx + half_span * 0.62, bot_y),
 	]
 
 	for b in range(3):

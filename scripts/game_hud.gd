@@ -53,6 +53,8 @@ var _radar: TacticalRadar
 
 var _pause_panel: CenterContainer
 
+var _top_left_bar: VBoxContainer
+var _top_center_bar: VBoxContainer
 var _lattice_label: Label
 var _danger_label: Label
 
@@ -69,6 +71,9 @@ var _active_banner_is_priority: bool = false
 var _briefing_panel: CenterContainer
 var _briefing_title_lbl: Label
 var _briefing_hints_lbl: Label
+
+var _shared_logo_holder: CenterContainer
+var _shared_logo: SubViewportContainer
 
 const LOGO_3D_SCENE := preload("res://scenes/logo_3d.tscn")
 
@@ -144,6 +149,8 @@ func _build_hud() -> void:
 	var top_left := VBoxContainer.new()
 	top_left.position = Vector2(24, 20)
 	top_left.add_theme_constant_override("separation", 6)
+	top_left.visible = not GameData.show_splash
+	_top_left_bar = top_left
 	add_child(top_left)
 
 	_score_label = Label.new()
@@ -238,6 +245,7 @@ func _build_hud() -> void:
 	_pitch_label.add_theme_font_override("font", font_small)
 
 	_pitch_label.add_theme_color_override("font_color", Color(0.2, 0.95, 1.0))
+	_pitch_label.visible = not GameData.show_splash
 	add_child(_pitch_label)
 
 	# TOP-CENTER: Lattice Density Counter + Danger Warning
@@ -248,6 +256,8 @@ func _build_hud() -> void:
 	top_center.offset_right = 220
 	top_center.offset_top = 20
 	top_center.add_theme_constant_override("separation", 4)
+	top_center.visible = not GameData.show_splash
+	_top_center_bar = top_center
 	add_child(top_center)
 
 	_lattice_label = Label.new()
@@ -418,11 +428,10 @@ func _build_hud() -> void:
 	b_box.add_theme_constant_override("separation", 16)
 	b_bg.add_child(b_box)
 
-	var logo_3d := LOGO_3D_SCENE.instantiate()
-	logo_3d.custom_minimum_size = Vector2(720, 520)
-	logo_3d.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	logo_3d.process_mode = Node.PROCESS_MODE_ALWAYS
-	b_box.add_child(logo_3d)
+	var logo_spacer := Control.new()
+	logo_spacer.custom_minimum_size = Vector2(720, 440)
+	logo_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b_box.add_child(logo_spacer)
 
 	var lvl_data: Dictionary = GameData.get_level_data()
 	_briefing_title_lbl = Label.new()
@@ -449,8 +458,27 @@ func _build_hud() -> void:
 	b_prompt.add_theme_color_override("font_color", Color(0.25, 1.0, 0.78))
 	b_box.add_child(b_prompt)
 
+	# Persistent shared 3D Logo layer (ship-only on Title Screen -> stays fixed -> cage forms on Briefing)
+	_shared_logo_holder = CenterContainer.new()
+	_shared_logo_holder.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_shared_logo_holder.offset_top = -76.0
+	_shared_logo_holder.offset_bottom = -76.0
+	_shared_logo_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shared_logo_holder.process_mode = Node.PROCESS_MODE_ALWAYS
+	_shared_logo_holder.visible = GameData.show_splash
+	add_child(_shared_logo_holder)
+
+	_shared_logo = LOGO_3D_SCENE.instantiate()
+	_shared_logo.custom_minimum_size = Vector2(720, 520)
+	_shared_logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shared_logo.process_mode = Node.PROCESS_MODE_ALWAYS
+	_shared_logo_holder.add_child(_shared_logo)
+
 	if GameData.show_splash:
 		get_tree().paused = true
+		var shared_logo_anim := _shared_logo.get_node_or_null("SubViewport/encore_logo")
+		if is_instance_valid(shared_logo_anim) and shared_logo_anim.has_method("show_ship_only"):
+			shared_logo_anim.show_ship_only()
 
 	# LEVEL CLEAR OVERLAY
 	_level_clear_panel = CenterContainer.new()
@@ -518,6 +546,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		var joy_accept: bool = event is InputEventJoypadButton and event.pressed and (event.button_index == JOY_BUTTON_A or event.button_index == JOY_BUTTON_START)
 		if key_enter or joy_accept or event.is_action_pressed("ui_accept"):
 			_briefing_panel.visible = false
+			if is_instance_valid(_shared_logo_holder):
+				_shared_logo_holder.visible = false
 			get_tree().paused = false
 			SFX.play("lock_on", 2.5, 0.0)
 			if is_instance_valid(get_viewport()):
@@ -1410,21 +1440,58 @@ func update_blast_magazine(count: int, max_charges: int, just_unlocked: bool = f
 		_animate_mag_reload(_blast_mag_row, _blast_mag_pips, COLOR_BLAST)
 
 
+func set_shared_logo_visible(vis: bool) -> void:
+	if is_instance_valid(_shared_logo_holder):
+		_shared_logo_holder.visible = vis
+
+
 func _on_splash_play_pressed() -> void:
 	GameData.show_splash = false
 	if is_instance_valid(_radar):
 		_radar.visible = true
+	if is_instance_valid(_top_left_bar):
+		_top_left_bar.visible = true
+	if is_instance_valid(_top_center_bar):
+		_top_center_bar.visible = true
+	if is_instance_valid(_pitch_label):
+		_pitch_label.visible = true
+
 	if is_instance_valid(_splash_panel):
-		# Release GUI focus so Return / X doesn't keep clicking the hidden PLAY button!
 		var focused := get_viewport().gui_get_focus_owner()
 		if focused:
 			focused.release_focus()
-		_splash_panel.visible = false
+
 	if is_instance_valid(_briefing_hints_lbl):
 		var lvl_data: Dictionary = GameData.get_level_data()
 		_briefing_hints_lbl.text = _build_briefing_hints_text(int(lvl_data.get("exo_density", 20)))
+
+	# Keep _shared_logo locked in place while Title fades out, Briefing fades in behind it, then Pillar snaps on
+	if is_instance_valid(_shared_logo_holder):
+		_shared_logo_holder.visible = true
+
 	if is_instance_valid(_briefing_panel):
+		_briefing_panel.modulate.a = 0.0
 		_briefing_panel.visible = true
+
+	var tw := create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	if is_instance_valid(_splash_panel):
+		tw.tween_property(_splash_panel, "modulate:a", 0.0, 0.22)
+		tw.tween_callback(func() -> void:
+			if is_instance_valid(_splash_panel):
+				_splash_panel.visible = false
+				_splash_panel.modulate.a = 1.0
+		)
+	if is_instance_valid(_briefing_panel):
+		tw.tween_property(_briefing_panel, "modulate:a", 1.0, 0.26)
+		tw.tween_interval(0.32)
+
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(_shared_logo):
+			var logo_anim := _shared_logo.get_node_or_null("SubViewport/encore_logo")
+			if is_instance_valid(logo_anim) and logo_anim.has_method("reveal_pillar"):
+				logo_anim.reveal_pillar()
+	)
 	SFX.stop_all_sfx()
 
 
