@@ -13,8 +13,8 @@ uniform float base_energy : hint_range(0.1, 3.0) = 0.35;
 uniform float pulse_energy : hint_range(0.5, 8.0) = 2.4;
 uniform float pulse_speed : hint_range(0.5, 8.0) = 1.9;
 uniform float wave_frequency : hint_range(1.0, 15.0) = 3.5;
-uniform float fog_near : hint_range(5.0, 80.0) = 20.0;
-uniform float fog_far : hint_range(60.0, 260.0) = 150.0;
+uniform float fog_near : hint_range(5.0, 80.0) = 45.0;
+uniform float fog_far : hint_range(60.0, 360.0) = 260.0;
 uniform float phase_offset = 0.0;
 
 varying vec3 local_pos;
@@ -33,9 +33,9 @@ void fragment() {
 
 	vec3 wire_col = mix(base_wire_color.rgb * base_energy, pulse_color.rgb * pulse_energy, pulse);
 
-	// Distance depth cue: far cages darken into the void while close ones stay crisp
+	// Distance depth cue: far cages stay readable while close ones burn brightest
 	float fog_factor = smoothstep(fog_near, fog_far, cam_dist);
-	ALBEDO = mix(wire_col, void_fog_color.rgb, fog_factor * 0.92);
+	ALBEDO = mix(wire_col, void_fog_color.rgb, fog_factor * 0.45);
 }
 """
 
@@ -47,8 +47,8 @@ uniform vec4 core_color : source_color = vec4(1.0, 0.94, 0.82, 1.0);
 uniform vec4 halo_color : source_color = vec4(1.0, 0.24, 0.05, 1.0);
 uniform float glow_intensity : hint_range(1.0, 12.0) = 3.8;
 uniform float pulse_rate : hint_range(0.0, 8.0) = 2.4;
-uniform float fog_near : hint_range(5.0, 80.0) = 20.0;
-uniform float fog_far : hint_range(60.0, 260.0) = 150.0;
+uniform float fog_near : hint_range(5.0, 80.0) = 45.0;
+uniform float fog_far : hint_range(60.0, 360.0) = 260.0;
 uniform float phase_offset = 0.0;
 
 varying float cam_dist;
@@ -76,10 +76,10 @@ void fragment() {
 	float halo = pow(clamp(1.0 - dist, 0.0, 1.0), 1.8) * breathe;
 	float hot_core = pow(clamp(1.0 - dist * 1.45, 0.0, 1.0), 2.4);
 
-	// Close orbs burn bright; far orbs soften into the distance
-	float depth_dim = mix(1.0, 0.22, smoothstep(fog_near, fog_far, cam_dist));
+	// Close orbs burn bright; far orbs keep a strong beacon glow so distant Exos remain easy to spot
+	float depth_dim = mix(1.0, 0.65, smoothstep(fog_near, fog_far, cam_dist));
 	ALBEDO = mix(halo_color.rgb, core_color.rgb, hot_core) * glow_intensity * depth_dim;
-	ALPHA = halo * depth_dim;
+	ALPHA = halo * mix(1.0, 0.78, smoothstep(fog_near, fog_far, cam_dist));
 }
 """
 

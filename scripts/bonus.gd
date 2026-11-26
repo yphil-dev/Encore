@@ -264,9 +264,10 @@ func _pop_and_collect() -> void:
 	SFX.play("bonus", 2.0, 0.0)
 
 	var entry: Dictionary = BONUS_CATALOG.get(bonus_type, {})
+	var is_new_weapon := bool(entry.get("is_weapon", false)) and not (bonus_type in GameData.unlocked_weapons)
 	var audio_key: String = entry.get("audio", "")
 	if not audio_key.is_empty():
-		if entry.get("is_weapon", false) and SFX.has_method("play_new_weapon"):
+		if is_new_weapon and SFX.has_method("play_new_weapon"):
 			SFX.play_new_weapon(audio_key)
 		else:
 			SFX.play(audio_key, 2.0, 0.0)
@@ -276,7 +277,7 @@ func _pop_and_collect() -> void:
 
 	var hud := get_tree().current_scene.get_node_or_null("GameHUD")
 	if is_instance_valid(hud) and hud.has_method("show_banner"):
-		var prefix := "NEW WEAPON // " if entry.get("is_weapon", false) else ""
+		var prefix := "NEW WEAPON // " if is_new_weapon else ""
 		hud.show_banner(prefix + bonus_name, bonus_col)
 
 	if is_instance_valid(_player):
