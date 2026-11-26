@@ -5,8 +5,8 @@ const LEVELS := [
 	{ "num": 2, "name": "SECTOR 02 // COBALT MATRIX",     "pillar_color": Color(0.15, 0.82, 1.0), "pillar_hp": 4, "branch_interval": 13.0, "dumb": 0.7, "smart": 0.3, "genius": 0.0, "goal": 8,  "exo_density": 12, "bonus_interval": 11.0, "bonus_duration": 9.5 },
 	{ "num": 3, "name": "SECTOR 03 // SOLAR LATTICE",     "pillar_color": Color(1.0, 0.88, 0.15), "pillar_hp": 5, "branch_interval": 10.5, "dumb": 0.4, "smart": 0.6, "genius": 0.0, "goal": 10, "exo_density": 16, "bonus_interval": 12.0, "bonus_duration": 9.0 },
 	{ "num": 4, "name": "SECTOR 04 // AMBER CORE",        "pillar_color": Color(1.0, 0.48, 0.10), "pillar_hp": 5, "branch_interval": 8.5,  "dumb": 0.2, "smart": 0.6, "genius": 0.2, "goal": 12, "exo_density": 22, "bonus_interval": 13.0, "bonus_duration": 8.5 },
-	{ "num": 5, "name": "SECTOR 05 // CRIMSON NEXUS",     "pillar_color": Color(1.0, 0.18, 0.65), "pillar_hp": 6, "branch_interval": 7.0,  "dumb": 0.0, "smart": 0.4, "genius": 0.6, "goal": 14, "exo_density": 26, "bonus_interval": 14.0, "bonus_duration": 8.0 },
-	{ "num": 6, "name": "SECTOR 06 // OMEGA SINGULARITY", "pillar_color": Color(0.68, 0.25, 1.0), "pillar_hp": 6, "branch_interval": 5.5,  "dumb": 0.0, "smart": 0.0, "genius": 1.0, "goal": 16, "exo_density": 30, "bonus_interval": 15.0, "bonus_duration": 7.5 },
+	{ "num": 5, "name": "SECTOR 05 // CRIMSON SPHERE",    "room_shape": "sphere",      "pillar_color": Color(1.0, 0.18, 0.65), "pillar_hp": 6, "branch_interval": 7.0,  "dumb": 0.0, "smart": 0.4, "genius": 0.6, "goal": 14, "exo_density": 26, "bonus_interval": 14.0, "bonus_duration": 8.0 },
+	{ "num": 6, "name": "SECTOR 06 // OMEGA SINGULARITY", "room_shape": "wobbly_cube", "pillar_color": Color(0.68, 0.25, 1.0), "pillar_hp": 6, "branch_interval": 5.5,  "dumb": 0.0, "smart": 0.0, "genius": 1.0, "goal": 16, "exo_density": 30, "bonus_interval": 15.0, "bonus_duration": 7.5 },
 ]
 
 const DEBUG_MODE: bool = true

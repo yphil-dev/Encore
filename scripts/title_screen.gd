@@ -241,7 +241,7 @@ func _show_main_view() -> void:
 	_options_view.visible = false
 	var hud := get_parent()
 	if is_instance_valid(hud) and hud.has_method("set_shared_logo_visible"):
-		hud.set_shared_logo_visible(true)
+		hud.set_shared_logo_visible(GameData.show_splash)
 	if not Engine.is_editor_hint() and is_instance_valid(_play_btn):
 		_play_btn.grab_focus()
 

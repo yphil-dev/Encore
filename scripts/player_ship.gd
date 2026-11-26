@@ -350,9 +350,10 @@ func _physics_process(delta: float) -> void:
 	if SFX.has_method("update_music_intensity"):
 		SFX.update_music_intensity(speed_ratio, is_accel, delta)
 
-	global_position.x = clampf(global_position.x, -132.0, 132.0)
-	global_position.z = clampf(global_position.z, -132.0, 132.0)
-	global_position.y = clampf(global_position.y, 4.0, 144.0)
+	if str(GameData.get_level_data().get("room_shape", "cube")) != "sphere":
+		global_position.x = clampf(global_position.x, -132.0, 132.0)
+		global_position.z = clampf(global_position.z, -132.0, 132.0)
+		global_position.y = clampf(global_position.y, 4.0, 144.0)
 
 	_hit_sound_timer = maxf(0.0, _hit_sound_timer - delta)
 	if get_slide_collision_count() > 0:
@@ -717,18 +718,25 @@ func _handle_weapons(delta: float) -> void:
 			_bolts.remove_at(i)
 			continue
 
-		# 3. Check Arena Walls / Floor / Ceiling so beams visibly splash on walls instead of vanishing
-		var space_state := get_world_3d().direct_space_state
-		var query := PhysicsRayQueryParameters3D.create(old_pos, new_pos)
-		query.exclude = Array([get_rid()], TYPE_RID, "", null)
-		query.collide_with_bodies = true
-		var ray_hit := space_state.intersect_ray(query)
-		if not ray_hit.is_empty():
-			var wall_pos: Vector3 = ray_hit.get("position")
-			_spawn_big_impact_flare(wall_pos, Color(1.0, 0.3, 0.7, 1.0))
-			node.queue_free()
-			_bolts.remove_at(i)
-			continue
+		# 3. Check Arena Walls / Floor / Ceiling (or Sphere Shell on Sector 05)
+		if str(GameData.get_level_data().get("room_shape", "cube")) == "sphere":
+			if new_pos.length() >= 155.0:
+				_spawn_big_impact_flare(new_pos.normalized() * 155.0, Color(1.0, 0.18, 0.65, 1.0))
+				node.queue_free()
+				_bolts.remove_at(i)
+				continue
+		else:
+			var space_state := get_world_3d().direct_space_state
+			var query := PhysicsRayQueryParameters3D.create(old_pos, new_pos)
+			query.exclude = Array([get_rid()], TYPE_RID, "", null)
+			query.collide_with_bodies = true
+			var ray_hit := space_state.intersect_ray(query)
+			if not ray_hit.is_empty():
+				var wall_pos: Vector3 = ray_hit.get("position")
+				_spawn_big_impact_flare(wall_pos, Color(1.0, 0.3, 0.7, 1.0))
+				node.queue_free()
+				_bolts.remove_at(i)
+				continue
 
 		if b["life"] <= 0.0:
 			node.queue_free()

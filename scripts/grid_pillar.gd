@@ -43,8 +43,10 @@ var _spitting: bool = false
 
 var _enemies_spawned: int = 0
 var max_enemies_per_pillar: int = 1
+var wobble_enabled: bool = false
+var _wobble_phase: float = 0.0
 
-func setup_beam(p_key: String, p_target_pos: Vector3, p_axis: Vector3, p_length: float, p_cell: float, p_player: Node3D, p_enemy: PackedScene, p_spit_interval: float, p_branch_interval: float, p_on_freed: Callable, p_on_branch: Callable) -> void:
+func setup_beam(p_key: String, p_target_pos: Vector3, p_axis: Vector3, p_length: float, p_cell: float, p_player: Node3D, p_enemy: PackedScene, p_spit_interval: float, p_branch_interval: float, p_on_freed: Callable, p_on_branch: Callable, p_wobble: bool = false) -> void:
 	cell_key = p_key
 	target_pos = p_target_pos
 	axis = p_axis.normalized()
@@ -71,14 +73,19 @@ func setup_beam(p_key: String, p_target_pos: Vector3, p_axis: Vector3, p_length:
 
 	hidden_pos = target_pos - (axis * pillar_length)
 
+	wobble_enabled = p_wobble
+	_wobble_phase = (p_target_pos.x * 0.025) + (p_target_pos.y * 0.031) + (p_target_pos.z * 0.021)
+
 	add_to_group("pillar")
 	position = hidden_pos
 	visible = false
 
-	if axis.is_equal_approx(Vector3.RIGHT):
-		rotation_degrees = Vector3(0.0, 0.0, -90.0)
-	elif axis.is_equal_approx(Vector3.BACK):
-		rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	# Align local +Y axis along arbitrary 3D direction (supports orthogonal cube + radial sphere pillars)
+	var up_dir := axis
+	var ref := Vector3.FORWARD if absf(up_dir.dot(Vector3.UP)) > 0.99 else Vector3.UP
+	var right_dir := ref.cross(up_dir).normalized()
+	var fwd_dir := right_dir.cross(up_dir).normalized()
+	transform.basis = Basis(right_dir, up_dir, fwd_dir).orthonormalized()
 
 	_build_visuals_and_collider()
 	_spawn_warning()
@@ -160,7 +167,17 @@ func _process(delta: float) -> void:
 			_line_mat.albedo_color = _line_mat.albedo_color.lerp(_settled_color, (t - 0.80) / 0.20)
 		return
 
-	position = target_pos
+	if wobble_enabled:
+		var t_sec := Time.get_ticks_msec() * 0.001
+		var phase := (target_pos.x * 0.022) + (target_pos.y * 0.028) + (target_pos.z * 0.022)
+		var wobble_off := Vector3(
+			sin(t_sec * 1.35 + phase) * 9.5,
+			cos(t_sec * 1.10 + phase * 1.2) * 7.5,
+			sin(t_sec * 1.25 + phase * 0.9 + 1.1) * 9.5
+		)
+		position = target_pos + wobble_off
+	else:
+		position = target_pos
 	_update_active_state(delta)
 
 func _update_active_state(delta: float) -> void:

@@ -38,6 +38,11 @@ var _perf_timer: float = 0.0
 var _pillars_destroyed: int = 0
 var _level_cleared: bool = false
 
+const SPHERE_RADIUS: float = 155.0
+
+var _room_shape: String = "cube"
+var _wobbly_wall_mats: Array[ShaderMaterial] = []
+
 var _branch_rhythm_timer: float = 0.0
 
 var _level_completing: bool = false
@@ -50,16 +55,20 @@ func _ready() -> void:
 
 	if not Engine.is_editor_hint():
 		var lvl: Dictionary = GameData.get_level_data()
+		_room_shape = str(lvl.get("room_shape", "cube"))
 		var theme: Color = lvl.get("pillar_color", line_color)
-		# Floor grid lines match the sector's signature color
 		line_color = theme
-		# Perimeter walls get a richer complementary/shifted hue for clear depth contrast
 		wall_color = Color.from_hsv(fmod(theme.h + 0.12, 1.0), clampf(theme.s * 1.05, 0.0, 1.0), theme.v)
 
 	SFX.play_level_music(GameData.current_level)
 
-	_build_base_grid()
-	_build_arena_colliders_and_walls()
+	if _room_shape == "sphere":
+		mesh = null
+		_build_sphere_arena()
+	else:
+		_build_base_grid()
+		_build_arena_colliders_and_walls()
+
 	if not Engine.is_editor_hint():
 		_player = get_parent().get_node_or_null("PlayerShip")
 		if ResourceLoader.exists("res://scenes/enemy.tscn"):
@@ -77,6 +86,9 @@ func _process(delta: float) -> void:
 		_player = get_parent().get_node_or_null("PlayerShip")
 
 	var lvl: Dictionary = GameData.get_level_data()
+
+	if _room_shape == "sphere":
+		_enforce_sphere_bounds()
 
 	if _lattice_collapsed or _level_completing:
 		return
@@ -136,6 +148,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # DEBUG
 func _try_spawn_vertical_pillar() -> void:
+	if _room_shape == "sphere":
+		_try_spawn_sphere_pillar()
+		return
+
 	var p_pos := _player.global_position if is_instance_valid(_player) else Vector3.ZERO
 	var half := grid_size * 0.5
 	var max_cell_idx := int(half / cell_size) - 1
@@ -154,7 +170,41 @@ func _try_spawn_vertical_pillar() -> void:
 		_spawn_lattice_beam(key, center, Vector3.UP, wall_height)
 		return
 
+
+func _try_spawn_sphere_pillar() -> void:
+	var p_pos := _player.global_position if is_instance_valid(_player) else Vector3.ZERO
+	for attempt in range(25):
+		var outward := Vector3(randfn(0.0, 1.0), randfn(0.0, 1.0), randfn(0.0, 1.0)).normalized()
+		if outward.length_squared() < 0.01:
+			continue
+		var shell_pos := outward * SPHERE_RADIUS
+		# Point inward toward center with a wild angular twist so beams criss-cross
+		var chaos_dir := (-outward + Vector3(randf_range(-0.35, 0.35), randf_range(-0.35, 0.35), randf_range(-0.35, 0.35))).normalized()
+		var key := "SPH_%d" % randi()
+		if _occupied.has(key):
+			continue
+		# Ensure the beam doesn't spawn right through the player
+		var to_player := p_pos - shell_pos
+		var proj := clampf(to_player.dot(chaos_dir), 0.0, SPHERE_RADIUS * 1.8)
+		var closest := shell_pos + chaos_dir * proj
+		if closest.distance_to(p_pos) < SAFE_RADIUS:
+			continue
+		_spawn_lattice_beam(key, shell_pos, chaos_dir, SPHERE_RADIUS * 1.85)
+		return
+
+
 func _spawn_orthogonal_branch(parent_pillar: GridPillar) -> void:
+	if _room_shape == "sphere":
+		# Sprout a crazy perpendicular/diagonal sub-pillar mid-air off the parent beam
+		var along := randf_range(0.25, 0.75) * parent_pillar.pillar_length
+		var joint_pos := parent_pillar.target_pos + parent_pillar.axis * along
+		var perp := parent_pillar.axis.cross(Vector3(randfn(0.0, 1.0), randfn(0.0, 1.0), randfn(0.0, 1.0))).normalized()
+		if perp.length_squared() < 0.01:
+			return
+		var key := "SPHB_%d" % randi()
+		_spawn_lattice_beam(key, joint_pos - perp * 95.0, perp, 190.0)
+		return
+
 	var half := grid_size * 0.5
 	var max_xz := int(half / cell_size) - 1
 	var max_y := int(wall_height / cell_size) - 1
@@ -210,7 +260,8 @@ func _spawn_lattice_beam(key: String, start_pos: Vector3, beam_axis: Vector3, be
 		enemy_spit_interval,
 		pillar_branch_interval,
 		func(k: String) -> void: _occupied.erase(k),
-		_spawn_orthogonal_branch
+		_spawn_orthogonal_branch,
+		_room_shape == "wobbly_cube"
 	)
 
 
@@ -221,11 +272,50 @@ func _get_room_capacity() -> int:
 	return clampi(24 + (goal * 6), 45, 130)
 
 
+func _make_wobble_material(col: Color) -> ShaderMaterial:
+	var smat := ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled, blend_mix;
+uniform vec4 tint : source_color = vec4(0.68, 0.25, 1.0, 0.8);
+void vertex() {
+	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float phase = wp.x * 0.022 + wp.y * 0.028 + wp.z * 0.022;
+	vec3 wobble = vec3(
+		sin(TIME * 1.35 + phase) * 9.5,
+		cos(TIME * 1.10 + phase * 1.2) * 7.5,
+		sin(TIME * 1.25 + phase * 0.9 + 1.1) * 9.5
+	);
+	wp += wobble;
+	VERTEX = (inverse(MODEL_MATRIX) * vec4(wp, 1.0)).xyz;
+}
+void fragment() {
+	ALBEDO = tint.rgb;
+	ALPHA = tint.a;
+}
+"""
+	smat.shader = sh
+	smat.set_shader_parameter("tint", col)
+	return smat
+
+
+func _add_subdivided_line(imm: ImmediateMesh, a: Vector3, b: Vector3, segs: int) -> void:
+	for s in range(segs):
+		var u0 := float(s) / float(segs)
+		var u1 := float(s + 1) / float(segs)
+		imm.surface_add_vertex(a.lerp(b, u0))
+		imm.surface_add_vertex(a.lerp(b, u1))
+
+
 func _build_base_grid() -> void:
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = line_color
-	material_override = mat
+	if _room_shape == "wobbly_cube":
+		material_override = _make_wobble_material(line_color)
+	else:
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = line_color
+		material_override = mat
 
 	var imm := ImmediateMesh.new()
 	mesh = imm
@@ -233,12 +323,11 @@ func _build_base_grid() -> void:
 
 	var half := grid_size * 0.5
 	var steps := int(grid_size / cell_size)
+	var segs := 16 if _room_shape == "wobbly_cube" else 1
 	for i in range(-steps / 2, steps / 2 + 1):
 		var p := i * cell_size
-		imm.surface_add_vertex(Vector3(p, 0.0, -half))
-		imm.surface_add_vertex(Vector3(p, 0.0, half))
-		imm.surface_add_vertex(Vector3(-half, 0.0, p))
-		imm.surface_add_vertex(Vector3(half, 0.0, p))
+		_add_subdivided_line(imm, Vector3(p, 0.0, -half), Vector3(p, 0.0, half), segs)
+		_add_subdivided_line(imm, Vector3(-half, 0.0, p), Vector3(half, 0.0, p), segs)
 
 	imm.surface_end()
 
@@ -288,11 +377,15 @@ func _build_arena_colliders_and_walls() -> void:
 
 	# Grid lines on walls & ceiling
 	var wall_mesh := MeshInstance3D.new()
-	var w_mat := StandardMaterial3D.new()
-	w_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	w_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	w_mat.albedo_color = Color(wall_color.r, wall_color.g, wall_color.b, 0.75)
-	wall_mesh.material_override = w_mat
+	var line_tint := Color(wall_color.r, wall_color.g, wall_color.b, 0.78)
+	if _room_shape == "wobbly_cube":
+		wall_mesh.material_override = _make_wobble_material(line_tint)
+	else:
+		var w_mat := StandardMaterial3D.new()
+		w_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		w_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		w_mat.albedo_color = line_tint
+		wall_mesh.material_override = w_mat
 
 	var imm := ImmediateMesh.new()
 	wall_mesh.mesh = imm
@@ -300,45 +393,127 @@ func _build_arena_colliders_and_walls() -> void:
 
 	var steps := int(grid_size / cell_size)
 	var v_steps := int(wall_height / cell_size)
+	var segs := 16 if _room_shape == "wobbly_cube" else 1
 
 	for i in range(-steps / 2, steps / 2 + 1):
 		var p := i * cell_size
-		imm.surface_add_vertex(Vector3(p, 0.0, -half))
-		imm.surface_add_vertex(Vector3(p, wall_height, -half))
-		imm.surface_add_vertex(Vector3(p, 0.0, half))
-		imm.surface_add_vertex(Vector3(p, wall_height, half))
-		imm.surface_add_vertex(Vector3(-half, 0.0, p))
-		imm.surface_add_vertex(Vector3(-half, wall_height, p))
-		imm.surface_add_vertex(Vector3(half, 0.0, p))
-		imm.surface_add_vertex(Vector3(half, wall_height, p))
-		imm.surface_add_vertex(Vector3(p, wall_height, -half))
-		imm.surface_add_vertex(Vector3(p, wall_height, half))
-		imm.surface_add_vertex(Vector3(-half, wall_height, p))
-		imm.surface_add_vertex(Vector3(half, wall_height, p))
+		_add_subdivided_line(imm, Vector3(p, 0.0, -half), Vector3(p, wall_height, -half), segs)
+		_add_subdivided_line(imm, Vector3(p, 0.0, half), Vector3(p, wall_height, half), segs)
+		_add_subdivided_line(imm, Vector3(-half, 0.0, p), Vector3(-half, wall_height, p), segs)
+		_add_subdivided_line(imm, Vector3(half, 0.0, p), Vector3(half, wall_height, p), segs)
+		_add_subdivided_line(imm, Vector3(p, wall_height, -half), Vector3(p, wall_height, half), segs)
+		_add_subdivided_line(imm, Vector3(-half, wall_height, p), Vector3(half, wall_height, p), segs)
 
 	for j in range(1, v_steps + 1):
 		var y := j * cell_size
-		imm.surface_add_vertex(Vector3(-half, y, -half))
-		imm.surface_add_vertex(Vector3(half, y, -half))
-		imm.surface_add_vertex(Vector3(half, y, -half))
-		imm.surface_add_vertex(Vector3(half, y, half))
-		imm.surface_add_vertex(Vector3(half, y, half))
-		imm.surface_add_vertex(Vector3(-half, y, half))
-		imm.surface_add_vertex(Vector3(-half, y, half))
-		imm.surface_add_vertex(Vector3(-half, y, -half))
+		_add_subdivided_line(imm, Vector3(-half, y, -half), Vector3(half, y, -half), segs)
+		_add_subdivided_line(imm, Vector3(half, y, -half), Vector3(half, y, half), segs)
+		_add_subdivided_line(imm, Vector3(half, y, half), Vector3(-half, y, half), segs)
+		_add_subdivided_line(imm, Vector3(-half, y, half), Vector3(-half, y, -half), segs)
 
 	imm.surface_end()
 	bounds.add_child(wall_mesh)
+
+
+func _build_sphere_arena() -> void:
+	var old := get_node_or_null("ArenaBounds")
+	if old:
+		old.queue_free()
+
+	var bounds := Node3D.new()
+	bounds.name = "ArenaBounds"
+	add_child(bounds)
+
+	# 1. Translucent inner shell
+	var shell_mi := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = SPHERE_RADIUS
+	sphere.height = SPHERE_RADIUS * 2.0
+	sphere.radial_segments = 32
+	sphere.rings = 16
+	var shell_mat := StandardMaterial3D.new()
+	shell_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	shell_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shell_mat.cull_mode = BaseMaterial3D.CULL_FRONT
+	shell_mat.albedo_color = Color(wall_color.r, wall_color.g, wall_color.b, 0.22)
+	sphere.material = shell_mat
+	shell_mi.mesh = sphere
+	bounds.add_child(shell_mi)
+
+	# 2. 360-degree Latitude & Longitude wireframe rings (no floor, pure zero-G orientation)
+	var wire_mi := MeshInstance3D.new()
+	var w_mat := StandardMaterial3D.new()
+	w_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	w_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	w_mat.albedo_color = Color(line_color.r, line_color.g, line_color.b, 0.78)
+	wire_mi.material_override = w_mat
+
+	var imm := ImmediateMesh.new()
+	wire_mi.mesh = imm
+	imm.surface_begin(Mesh.PRIMITIVE_LINES)
+
+	var lat_steps := 12
+	var lon_steps := 24
+	for i in range(1, lat_steps):
+		var theta := PI * float(i) / float(lat_steps)
+		var y := cos(theta) * SPHERE_RADIUS
+		var r := sin(theta) * SPHERE_RADIUS
+		for j in range(lon_steps):
+			var a0 := TAU * float(j) / float(lon_steps)
+			var a1 := TAU * float(j + 1) / float(lon_steps)
+			imm.surface_add_vertex(Vector3(cos(a0) * r, y, sin(a0) * r))
+			imm.surface_add_vertex(Vector3(cos(a1) * r, y, sin(a1) * r))
+
+	for j in range(lon_steps):
+		var phi := TAU * float(j) / float(lon_steps)
+		var dir := Vector3(cos(phi), 0.0, sin(phi))
+		for i in range(lat_steps * 2):
+			var t0 := PI * float(i) / float(lat_steps * 2)
+			var t1 := PI * float(i + 1) / float(lat_steps * 2)
+			imm.surface_add_vertex(dir * (sin(t0) * SPHERE_RADIUS) + Vector3(0.0, cos(t0) * SPHERE_RADIUS, 0.0))
+			imm.surface_add_vertex(dir * (sin(t1) * SPHERE_RADIUS) + Vector3(0.0, cos(t1) * SPHERE_RADIUS, 0.0))
+
+	imm.surface_end()
+	bounds.add_child(wire_mi)
+
+
+func _enforce_sphere_bounds() -> void:
+	var max_r := SPHERE_RADIUS - 8.0
+	if is_instance_valid(_player):
+		var d := _player.global_position.length()
+		if d > max_r:
+			var n := _player.global_position / d
+			_player.global_position = n * max_r
+			if "velocity" in _player:
+				var vel: Vector3 = _player.get("velocity")
+				var outward_spd := vel.dot(n)
+				if outward_spd > 0.0:
+					_player.set("velocity", vel - n * (outward_spd * 1.35))
+
+	for grp in [&"enemy_drone", &"asteroid"]:
+		for node in get_tree().get_nodes_in_group(grp):
+			if is_instance_valid(node) and node is Node3D:
+				var n3 := node as Node3D
+				var d := n3.global_position.length()
+				if d > max_r:
+					n3.global_position = (n3.global_position / d) * max_r
+
 
 func _add_visual_quad(parent: Node, pos: Vector3, rot_rad: Vector3, quad_size: Vector2, mat: Material) -> void:
 	var mi := MeshInstance3D.new()
 	var quad := QuadMesh.new()
 	quad.size = quad_size
-	quad.material = mat
+	if _room_shape == "wobbly_cube" and mat is StandardMaterial3D:
+		quad.subdivide_width = 16
+		quad.subdivide_depth = 16
+		quad.material = _make_wobble_material((mat as StandardMaterial3D).albedo_color)
+	else:
+		quad.material = mat
 	mi.mesh = quad
 	mi.position = pos
 	mi.rotation = rot_rad
 	parent.add_child(mi)
+
 
 func _add_wall_collider(parent: Node, pos: Vector3, box_size: Vector3) -> void:
 	var col := CollisionShape3D.new()

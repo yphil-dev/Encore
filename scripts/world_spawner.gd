@@ -219,11 +219,17 @@ func spawn_squadron_by_name(target_name: String) -> void:
 
 
 func _random_air_pos(min_y: float = 8.0, max_y: float = 65.0) -> Vector3:
+	if str(GameData.get_level_data().get("room_shape", "cube")) == "sphere":
+		var dir := Vector3(_rng.randfn(), _rng.randfn(), _rng.randfn()).normalized()
+		if dir.length_squared() < 0.01:
+			dir = Vector3.FORWARD
+		return dir * _rng.randf_range(28.0, 125.0)
 	return Vector3(
 		_rng.randf_range(-area_radius, area_radius),
 		_rng.randf_range(min_y, max_y),
 		_rng.randf_range(-area_radius, area_radius)
 	)
+
 
 
 func _spawn_asteroids() -> void:
