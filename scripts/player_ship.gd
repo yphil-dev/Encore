@@ -230,6 +230,7 @@ func _physics_process(delta: float) -> void:
 		return
 
 	if _intro_timer > 0.0:
+		_mouse_look_delta = Vector2.ZERO
 		_intro_timer = maxf(0.0, _intro_timer - delta)
 		var raw_t := 1.0 - (_intro_timer / 1.65)
 		var smooth_t := 1.0 - pow(1.0 - raw_t, 3.0)
@@ -242,6 +243,7 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(exhaust):
 			exhaust.emitting = raw_t < 0.72
 		if _intro_timer <= 0.0:
+			_mouse_look_delta = Vector2.ZERO
 			if GameData.current_level == 1:
 				get_tree().create_timer(1.0).timeout.connect(func() -> void:
 					if is_instance_valid(self) and not _is_dead:
@@ -472,8 +474,9 @@ func play_level_intro() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		_mouse_look_delta += event.relative
+	if event is InputEventMouseMotion:
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and _intro_timer <= 0.0 and not get_tree().paused:
+			_mouse_look_delta += event.relative
 		return
 
 	if event is InputEventKey and event.pressed and not event.echo:
