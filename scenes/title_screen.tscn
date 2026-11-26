@@ -5,6 +5,7 @@
 [ext_resource type="FontFile" uid="uid://ciah7drky0phr" path="res://fonts/MeromSans-Italic.ttf" id="3_font_small"]
 [ext_resource type="FontFile" uid="uid://b35m5o65lgh5m" path="res://fonts/koskobold-bold.ttf" id="4_font_studio"]
 [ext_resource type="Texture2D" uid="uid://cwnjg0hkfwpvc" path="res://sprites/keyboard.svg" id="5_tex_kbd"]
+[ext_resource type="Texture2D" uid="uid://dtgqeocgksd0u" path="res://sprites/mouse.svg" id="6_3yumr"]
 [ext_resource type="Texture2D" uid="uid://dn0jwimpbplvr" path="res://sprites/ps4.svg" id="6_tex_ps4"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_normal"]
@@ -208,7 +209,6 @@ theme_override_font_sizes/font_size = 18
 text = " Studio"
 
 [node name="OptionsView" type="CenterContainer" parent="." unique_id=459198579]
-visible = false
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -347,137 +347,160 @@ theme_override_styles/hover = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/focus = SubResource("StyleBoxFlat_btn_focus")
 text = "RADIO VOICE: ON"
 
-[node name="DiagramCanvas" type="Control" parent="OptionsView/Panel/Margin/VBox" unique_id=659545284]
-custom_minimum_size = Vector2(0, 400)
+[node name="DiagramCanvas" type="HBoxContainer" parent="OptionsView/Panel/Margin/VBox" unique_id=72912516]
+custom_minimum_size = Vector2(0, 410)
 layout_mode = 2
 size_flags_vertical = 3
+theme_override_constants/separation = 24
 
-[node name="KB" type="TextureRect" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas" unique_id=710766110]
-layout_mode = 1
-anchors_preset = 4
-anchor_top = 0.5
-anchor_bottom = 0.5
-offset_left = 40.0
-offset_top = -85.0
-offset_right = 500.0
-offset_bottom = 125.0
-grow_vertical = 2
+[node name="KeyboardCol" type="VBoxContainer" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas" unique_id=1075253481]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.05
+theme_override_constants/separation = 8
+
+[node name="Header" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/KeyboardCol" unique_id=1335880311]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.25, 1, 0.78, 0.75)
+theme_override_fonts/font = ExtResource("2_font_big")
+theme_override_font_sizes/font_size = 14
+text = "KEYBOARD (CLICK TO REBIND)"
+horizontal_alignment = 1
+
+[node name="KeyGrid" type="GridContainer" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/KeyboardCol" unique_id=137323067]
+layout_mode = 2
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 5
+columns = 2
+
+[node name="KeyboardIcon" type="TextureRect" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/KeyboardCol" unique_id=797621782]
+modulate = Color(1, 1, 1, 0.35)
+custom_minimum_size = Vector2(0, 74)
+layout_mode = 2
+size_flags_vertical = 3
 mouse_filter = 2
 texture = ExtResource("5_tex_kbd")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Callouts" type="Control" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/KB" unique_id=1498700575]
-z_index = 1
-anchors_preset = 0
-offset_right = 460.0
-offset_bottom = 210.0
-mouse_filter = 2
+[node name="VSep1" type="VSeparator" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas" unique_id=592399728]
+modulate = Color(1, 1, 1, 0.18)
+layout_mode = 2
 
-[node name="Controls" type="HBoxContainer" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/KB/Callouts" unique_id=1768905296]
-layout_mode = 0
-offset_left = -20.0
-offset_top = -55.0
-offset_right = 480.0
-offset_bottom = -35.0
+[node name="MouseCol" type="VBoxContainer" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas" unique_id=1086560563]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 0.62
+theme_override_constants/separation = 12
 alignment = 1
 
-[node name="Airbrake" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/KB/Callouts/Controls" unique_id=1058621485]
-custom_minimum_size = Vector2(80, 0)
+[node name="Header" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/MouseCol" unique_id=1225932121]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.88, 0.97, 1, 0.98)
-theme_override_font_sizes/font_size = 13
-text = "AIRBRAKE"
+theme_override_colors/font_color = Color(0.25, 1, 0.78, 0.75)
+theme_override_fonts/font = ExtResource("2_font_big")
+theme_override_font_sizes/font_size = 14
+text = "MOUSE (FIXED)"
 horizontal_alignment = 1
 
-[node name="KB" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/KB/Callouts/Controls/Airbrake" unique_id=1201005461]
-position = Vector2(40, 145)
-
-[node name="Flight" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/KB/Callouts/Controls" unique_id=1499041556]
-custom_minimum_size = Vector2(95, 0)
+[node name="MouseIcon" type="TextureRect" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/MouseCol" unique_id=2017259959]
+modulate = Color(1, 1, 1, 0.85)
+custom_minimum_size = Vector2(0, 110)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.88, 0.97, 1, 0.98)
+mouse_filter = 2
+texture = ExtResource("6_3yumr")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="MouseLegend" type="GridContainer" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/MouseCol" unique_id=1621434384]
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_constants/h_separation = 14
+theme_override_constants/v_separation = 6
+columns = 2
+
+[node name="LmbKey" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/MouseCol/MouseLegend" unique_id=1621434385]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.25, 1, 0.78, 1)
+theme_override_fonts/font = ExtResource("2_font_big")
 theme_override_font_sizes/font_size = 13
-text = "FLIGHT CONTROL"
-horizontal_alignment = 1
+text = "LMB"
 
-[node name="KB" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/KB/Callouts/Controls/Flight" unique_id=2063123831]
-position = Vector2(260, 195)
-
-[node name="Thrust" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/KB/Callouts/Controls" unique_id=664446635]
-custom_minimum_size = Vector2(70, 0)
+[node name="LmbAct" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/MouseCol/MouseLegend" unique_id=1621434386]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.88, 0.97, 1, 0.98)
-theme_override_font_sizes/font_size = 13
-text = "THRUST"
-horizontal_alignment = 1
-
-[node name="KB" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/KB/Callouts/Controls/Thrust" unique_id=85448851]
-position = Vector2(-20, 210)
-
-[node name="Lock" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/KB/Callouts/Controls" unique_id=535148460]
-custom_minimum_size = Vector2(95, 0)
-layout_mode = 2
-theme_override_colors/font_color = Color(0.88, 0.97, 1, 0.98)
-theme_override_font_sizes/font_size = 13
-text = "TARGET LOCK"
-horizontal_alignment = 1
-
-[node name="KB" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/KB/Callouts/Controls/Lock" unique_id=1685019491]
-position = Vector2(-125, 175)
-
-[node name="FireMissile" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/KB/Callouts/Controls" unique_id=609865446]
-custom_minimum_size = Vector2(85, 0)
-layout_mode = 2
-theme_override_colors/font_color = Color(0.88, 0.97, 1, 0.98)
-theme_override_font_sizes/font_size = 13
-text = "FIRE MISSILE"
-horizontal_alignment = 1
-
-[node name="KB" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/KB/Callouts/Controls/FireMissile" unique_id=263877221]
-position = Vector2(-190, 195)
-
-[node name="Laser" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/KB/Callouts/Controls" unique_id=2081631633]
-custom_minimum_size = Vector2(75, 0)
-layout_mode = 2
-theme_override_colors/font_color = Color(0.88, 0.97, 1, 0.98)
+theme_override_colors/font_color = Color(0.82, 0.94, 0.96, 1)
+theme_override_fonts/font = ExtResource("3_font_small")
 theme_override_font_sizes/font_size = 13
 text = "LASER GUN"
+
+[node name="MmbKey" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/MouseCol/MouseLegend" unique_id=1621434387]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.25, 1, 0.78, 1)
+theme_override_fonts/font = ExtResource("2_font_big")
+theme_override_font_sizes/font_size = 13
+text = "MMB"
+
+[node name="MmbAct" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/MouseCol/MouseLegend" unique_id=1621434388]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.82, 0.94, 0.96, 1)
+theme_override_fonts/font = ExtResource("3_font_small")
+theme_override_font_sizes/font_size = 13
+text = "TARGET LOCK"
+
+[node name="RmbKey" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/MouseCol/MouseLegend" unique_id=1621434389]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.25, 1, 0.78, 1)
+theme_override_fonts/font = ExtResource("2_font_big")
+theme_override_font_sizes/font_size = 13
+text = "RMB"
+
+[node name="RmbAct" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/MouseCol/MouseLegend" unique_id=1621434390]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.82, 0.94, 0.96, 1)
+theme_override_fonts/font = ExtResource("3_font_small")
+theme_override_font_sizes/font_size = 13
+text = "FIRE MISSILE"
+
+[node name="VSep2" type="VSeparator" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas" unique_id=404784450]
+modulate = Color(1, 1, 1, 0.18)
+layout_mode = 2
+
+[node name="PadCol" type="VBoxContainer" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas" unique_id=1246551130]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.35
+theme_override_constants/separation = 6
+
+[node name="Header" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol" unique_id=2083818846]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.25, 1, 0.78, 0.75)
+theme_override_fonts/font = ExtResource("2_font_big")
+theme_override_font_sizes/font_size = 14
+text = "CONTROLLER (CLICK LABEL TO REBIND)"
 horizontal_alignment = 1
 
-[node name="KB" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/KB/Callouts/Controls/Laser" unique_id=1905562425]
-position = Vector2(-380, 210)
+[node name="PadHolder" type="Control" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol" unique_id=1779208340]
+layout_mode = 2
+size_flags_vertical = 3
 
-[node name="KeyTargets" type="Control" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/KB" unique_id=1823893042]
-anchors_preset = 0
-offset_right = 40.0
-offset_bottom = 40.0
-
-[node name="Pad" type="TextureRect" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas" unique_id=1490966484]
-layout_mode = 1
-anchors_preset = 6
-anchor_left = 1.0
-anchor_top = 0.5
-anchor_right = 1.0
-anchor_bottom = 0.5
-offset_left = -609.0
-offset_top = -186.00002
-offset_right = 799.0
-offset_bottom = 582.0
-grow_horizontal = 0
-grow_vertical = 2
-scale = Vector2(0.41408804, 0.41408804)
+[node name="Pad" type="TextureRect" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder" unique_id=1490966484]
+layout_mode = 0
+offset_left = 48.0
+offset_top = 48.0
+offset_right = 1456.0
+offset_bottom = 816.0
+scale = Vector2(0.32, 0.32)
 mouse_filter = 2
 texture = ExtResource("6_tex_ps4")
+flip_h = true
 
-[node name="Callouts" type="Control" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/Pad" unique_id=422666822]
+[node name="Callouts" type="Control" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad" unique_id=422666822]
 z_index = 1
 anchors_preset = 0
 offset_right = 460.0
 offset_bottom = 280.0
 mouse_filter = 2
 
-[node name="Lock" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/Pad/Callouts" unique_id=365512202]
+[node name="Lock" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/Callouts" unique_id=365512202]
 custom_minimum_size = Vector2(95, 0)
 layout_mode = 1
 anchors_preset = 8
@@ -485,10 +508,10 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -186.0
-offset_top = -135.0
-offset_right = 69.0
-offset_bottom = -89.0
+offset_left = -188.94586
+offset_top = -176.59782
+offset_right = 66.05414
+offset_bottom = -130.59782
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_colors/font_color = Color(0.88, 0.97, 1, 0.98)
@@ -497,7 +520,7 @@ theme_override_font_sizes/font_size = 38
 text = "TARGET LOCK"
 horizontal_alignment = 1
 
-[node name="Blast" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/Pad/Callouts" unique_id=69750800]
+[node name="Blast" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/Callouts" unique_id=69750800]
 custom_minimum_size = Vector2(95, 0)
 layout_mode = 1
 anchors_preset = 8
@@ -505,10 +528,10 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -362.82196
-offset_top = 379.21332
-offset_right = -107.82196
-offset_bottom = 425.21332
+offset_left = 1.303894
+offset_top = -121.22417
+offset_right = 256.3039
+offset_bottom = -75.22417
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_colors/font_color = Color(0.88, 0.97, 1, 0.98)
@@ -517,17 +540,17 @@ theme_override_font_sizes/font_size = 38
 text = "BLAST BOMB"
 horizontal_alignment = 1
 
-[node name="Laser" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/Pad/Callouts" unique_id=1472916216]
+[node name="Laser" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/Callouts" unique_id=1472916216]
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = 28.398987
-offset_top = -195.0
-offset_right = 243.39899
-offset_bottom = -149.0
+offset_left = 25.453125
+offset_top = -236.59782
+offset_right = 240.45313
+offset_bottom = -190.59782
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_colors/font_color = Color(0.88, 0.97, 1, 0.98)
@@ -536,7 +559,7 @@ theme_override_font_sizes/font_size = 38
 text = "LASER GUN"
 horizontal_alignment = 1
 
-[node name="FireMissile" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/Pad/Callouts" unique_id=91517574]
+[node name="FireMissile" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/Callouts" unique_id=91517574]
 custom_minimum_size = Vector2(85, 0)
 layout_mode = 1
 anchors_preset = 8
@@ -544,10 +567,10 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = 220.0
-offset_top = -135.0
-offset_right = 460.0
-offset_bottom = -89.0
+offset_left = 217.05414
+offset_top = -176.59782
+offset_right = 457.05414
+offset_bottom = -130.59782
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_colors/font_color = Color(0.88, 0.97, 1, 0.98)
@@ -556,7 +579,7 @@ theme_override_font_sizes/font_size = 38
 text = "FIRE MISSILE"
 horizontal_alignment = 1
 
-[node name="Airbrake" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/Pad/Callouts" unique_id=2051092147]
+[node name="Airbrake" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/Callouts" unique_id=2051092147]
 custom_minimum_size = Vector2(80, 0)
 layout_mode = 1
 anchors_preset = 8
@@ -576,7 +599,7 @@ theme_override_font_sizes/font_size = 38
 text = "AIRBRAKE"
 horizontal_alignment = 1
 
-[node name="Thrust" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/Pad/Callouts" unique_id=457932191]
+[node name="Thrust" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/Callouts" unique_id=457932191]
 custom_minimum_size = Vector2(70, 0)
 layout_mode = 1
 anchors_preset = 8
@@ -596,7 +619,7 @@ theme_override_font_sizes/font_size = 38
 text = "THRUST"
 horizontal_alignment = 1
 
-[node name="Flight" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/Pad/Callouts" unique_id=800346722]
+[node name="Flight" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/Callouts" unique_id=800346722]
 custom_minimum_size = Vector2(95, 0)
 layout_mode = 1
 anchors_preset = 8
@@ -615,8 +638,7 @@ theme_override_fonts/font = ExtResource("2_font_big")
 theme_override_font_sizes/font_size = 38
 text = "FLIGHT CONTROL"
 horizontal_alignment = 1
-
-[node name="Pause Menu" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/Pad/Callouts" unique_id=744109345]
+[node name="Pause Menu" type="Label" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/Callouts" unique_id=744109345]
 custom_minimum_size = Vector2(85, 0)
 layout_mode = 1
 anchors_preset = 8
@@ -635,48 +657,35 @@ theme_override_fonts/font = ExtResource("2_font_big")
 theme_override_font_sizes/font_size = 38
 text = "PAUSE MENU"
 horizontal_alignment = 1
-
-[node name="ButtonTargets" type="Control" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/Pad" unique_id=1672127245]
+[node name="ButtonTargets" type="Control" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad" unique_id=1672127245]
 anchors_preset = 0
 offset_right = 40.0
 offset_bottom = 40.0
-
-[node name="Cross" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/Pad/ButtonTargets" unique_id=1178983502]
+[node name="Cross" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/ButtonTargets" unique_id=1178983502]
 self_modulate = Color(0.43137255, 0.45490196, 1, 1)
 position = Vector2(309.11304, 253.56929)
-
-[node name="Circle" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/Pad/ButtonTargets" unique_id=1805968742]
+[node name="Circle" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/ButtonTargets" unique_id=1805968742]
 self_modulate = Color(1, 0, 0.05882353, 1)
 position = Vector2(207.68532, 306.6981)
-
-[node name="Square" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/Pad/ButtonTargets" unique_id=69107749]
+[node name="Square" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/ButtonTargets" unique_id=69107749]
 self_modulate = Color(1, 0.3647059, 0.59607846, 1)
 position = Vector2(391.2212, 301.8682)
-
-[node name="Triangle" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/Pad/ButtonTargets" unique_id=678463959]
+[node name="Triangle" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/ButtonTargets" unique_id=678463959]
 self_modulate = Color(3.3691526e-07, 0.8482095, 0.27074662, 1)
 position = Vector2(297.0383, 367.07172)
-
-[node name="Select" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/Pad/ButtonTargets" unique_id=1944589694]
+[node name="Select" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/ButtonTargets" unique_id=1944589694]
 position = Vector2(830.7413, 321.18777)
-
-[node name="Start" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/Pad/ButtonTargets" unique_id=717814543]
+[node name="Start" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/ButtonTargets" unique_id=717814543]
 position = Vector2(586.8318, 318.77283)
-
-[node name="L1" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/Pad/ButtonTargets" unique_id=1433665173]
+[node name="L1" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/ButtonTargets" unique_id=1433665173]
 position = Vector2(1118.1199, 540.9478)
-
-[node name="L2" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/Pad/ButtonTargets" unique_id=408700199]
+[node name="L2" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/ButtonTargets" unique_id=408700199]
 position = Vector2(1098.8003, 671.35486)
-
-[node name="R1" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/Pad/ButtonTargets" unique_id=1621687363]
+[node name="R1" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/ButtonTargets" unique_id=1621687363]
 position = Vector2(287.37854, 545.7777)
-
-[node name="R2" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/Pad/ButtonTargets" unique_id=131812725]
+[node name="R2" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/ButtonTargets" unique_id=131812725]
 position = Vector2(306.6981, 666.52496)
-
-[node name="StickL" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/Pad/ButtonTargets" unique_id=1352535692]
+[node name="StickL" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/ButtonTargets" unique_id=1352535692]
 position = Vector2(893.52985, 159.38641)
-
-[node name="StickR" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/Pad/ButtonTargets" unique_id=377563890]
-position = Vector2(507.13858, 164.21631)
+[node name="StickR" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/ButtonTargets" unique_id=377563890]
+position = Vector2(507.13858, 164.21631)                                                                                    
