@@ -73,6 +73,7 @@ var _briefing_hints_lbl: Label
 const LOGO_3D_SCENE := preload("res://scenes/logo_3d.tscn")
 
 var font_big: Font = preload("res://fonts/MeromSans-Medium.ttf")
+var font_reg: Font = preload("res://fonts/MeromSans-Regular.ttf")
 var font_small: Font = preload("res://fonts/MeromSans-Italic.ttf")
 
 func _ready() -> void:
@@ -1205,11 +1206,26 @@ func _create_volume_slider_row(title: String, initial_val: float, font_res: Font
 	pct_lbl.add_theme_color_override("font_color", Color(0.25, 1.0, 0.78))
 	row.add_child(pct_lbl)
 
-	slider.focus_entered.connect(func() -> void:
-		name_lbl.add_theme_color_override("font_color", Color(0.25, 1.0, 0.78))
+	name_lbl.add_theme_font_override("font", font_reg)
+	pct_lbl.add_theme_font_override("font", font_reg)
+
+	var row_hovered := false
+	var update_row_style := func() -> void:
+		var selected: bool = slider.has_focus() or row_hovered
+		var f: Font = font_small if selected else font_reg
+		name_lbl.add_theme_font_override("font", f)
+		pct_lbl.add_theme_font_override("font", f)
+		name_lbl.add_theme_color_override("font_color", Color(0.25, 1.0, 0.78) if selected else Color(0.75, 0.95, 1.0))
+
+	slider.focus_entered.connect(update_row_style)
+	slider.focus_exited.connect(update_row_style)
+	slider.mouse_entered.connect(func() -> void:
+		row_hovered = true
+		update_row_style.call()
 	)
-	slider.focus_exited.connect(func() -> void:
-		name_lbl.add_theme_color_override("font_color", Color(0.75, 0.95, 1.0))
+	slider.mouse_exited.connect(func() -> void:
+		row_hovered = false
+		update_row_style.call()
 	)
 
 	if is_music:
@@ -1241,15 +1257,24 @@ func _on_sfx_slider_changed(val: float) -> void:
 	SFX.play("lock_on", 2.0, 0.0)
 
 
-func _create_menu_button(label_text: String, font_res: Font) -> Button:
+func _create_menu_button(label_text: String, _font_res: Font) -> Button:
 	var btn := Button.new()
 	btn.text = label_text
 	btn.custom_minimum_size = Vector2(0, 40)
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn.add_theme_font_override("font", font_res)
+	btn.add_theme_font_override("font", font_reg)
 	btn.add_theme_color_override("font_color", Color(0.75, 0.95, 1.0))
 	btn.add_theme_color_override("font_focus_color", Color(0.25, 1.0, 0.78))
 	btn.add_theme_color_override("font_hover_color", Color(0.25, 1.0, 0.78))
+
+	var update_btn_font := func() -> void:
+		var selected := btn.has_focus() or btn.is_hovered()
+		btn.add_theme_font_override("font", font_small if selected else font_reg)
+
+	btn.focus_entered.connect(update_btn_font)
+	btn.focus_exited.connect(update_btn_font)
+	btn.mouse_entered.connect(update_btn_font)
+	btn.mouse_exited.connect(update_btn_font)
 
 	var normal_sb := StyleBoxFlat.new()
 	normal_sb.bg_color = Color(0.0, 0.0, 0.0, 0.0)

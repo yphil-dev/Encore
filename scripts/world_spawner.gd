@@ -99,7 +99,7 @@ var _exos_destroyed: int = 0
 
 func _ready() -> void:
 	var lvl: Dictionary = GameData.get_level_data()
-	_rng.seed = 1337 + GameData.current_level
+	_rng.randomize()
 	asteroid_count = int(lvl.get("exo_density", asteroid_count))
 	_exos_total = asteroid_count
 	_exos_destroyed = 0
@@ -246,25 +246,45 @@ func _spawn_asteroids() -> void:
 		start_right = Vector3.RIGHT
 	var start_up := start_right.cross(start_fwd).normalized()
 
-	var front_guaranteed := mini(5, total_to_spawn)
+	var front_guaranteed := mini(4, total_to_spawn)
+	var placed_positions: Array[Vector3] = []
+	var min_player_dist := 52.0
+	var min_exo_spacing := 16.0
 
 	for i in range(total_to_spawn):
 		var rock := Area3D.new()
 		rock.add_to_group("target")
 		rock.add_to_group("asteroid")
 
-		if i < front_guaranteed:
-			# Place directly inside the player's opening forward sightline
-			var dist_ahead := _rng.randf_range(38.0, 110.0)
-			var spread_x := _rng.randf_range(-28.0, 28.0)
-			var spread_y := _rng.randf_range(-12.0, 18.0)
-			var candidate := start_pos + start_fwd * dist_ahead + start_right * spread_x + start_up * spread_y
-			candidate.x = clampf(candidate.x, -area_radius + 10.0, area_radius - 10.0)
-			candidate.y = clampf(candidate.y, 8.0, 68.0)
-			candidate.z = clampf(candidate.z, -area_radius + 10.0, area_radius - 10.0)
-			rock.position = candidate
-		else:
-			rock.position = _random_air_pos(6.0, 70.0)
+		var chosen_pos := Vector3.ZERO
+		for attempt in range(25):
+			var candidate := Vector3.ZERO
+			if i < front_guaranteed:
+				# Well ahead in the player's opening sightline, never point-blank
+				var dist_ahead := _rng.randf_range(62.0, 122.0)
+				var spread_x := _rng.randf_range(-34.0, 34.0)
+				var spread_y := _rng.randf_range(-12.0, 22.0)
+				candidate = start_pos + start_fwd * dist_ahead + start_right * spread_x + start_up * spread_y
+				candidate.x = clampf(candidate.x, -area_radius + 12.0, area_radius - 12.0)
+				candidate.y = clampf(candidate.y, 10.0, 68.0)
+				candidate.z = clampf(candidate.z, -area_radius + 12.0, area_radius - 12.0)
+			else:
+				candidate = _random_air_pos(10.0, 70.0)
+
+			chosen_pos = candidate
+			if candidate.distance_to(start_pos) < min_player_dist:
+				continue
+
+			var too_close := false
+			for prev in placed_positions:
+				if candidate.distance_to(prev) < min_exo_spacing:
+					too_close = true
+					break
+			if not too_close:
+				break
+
+		placed_positions.append(chosen_pos)
+		rock.position = chosen_pos
 
 		var size := _rng.randf_range(2.2, 6.0)
 		var phase := _rng.randf_range(0.0, TAU)
