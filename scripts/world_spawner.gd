@@ -109,11 +109,7 @@ func _ready() -> void:
 	_bonus_duration = float(lvl.get("bonus_duration", 10.0))
 	_bonus_timer = 3.0
 
-	# Give Level 1 players breathing room before the first drone squad arrives
-	var first_squad_delay := 16.0 if GameData.current_level == 1 else 3.5
-	get_tree().create_timer(first_squad_delay, false).timeout.connect(func() -> void:
-		spawn_squadron_by_name("QUAD ONE")
-	)
+	# All enemy squadrons now launch exclusively from GridPillar glowing ports in formation
 
 
 func _process(delta: float) -> void:
@@ -237,12 +233,39 @@ func _spawn_asteroids() -> void:
 	var orb_shader := Shader.new()
 	orb_shader.code = CORE_ORB_SHADER_CODE
 
-	for i in range(asteroid_count):
+	var lvl_data: Dictionary = GameData.get_level_data()
+	var total_to_spawn: int = int(lvl_data.get("exo_density", asteroid_count))
+	_exos_total = total_to_spawn
+	_exos_destroyed = 0
+
+	var player_node := get_tree().current_scene.get_node_or_null("PlayerShip") as Node3D
+	var start_pos := player_node.global_position if is_instance_valid(player_node) else Vector3(0.0, 22.0, 0.0)
+	var start_fwd := (-player_node.global_transform.basis.z).normalized() if is_instance_valid(player_node) else Vector3.FORWARD
+	var start_right := start_fwd.cross(Vector3.UP).normalized()
+	if start_right.length_squared() < 0.01:
+		start_right = Vector3.RIGHT
+	var start_up := start_right.cross(start_fwd).normalized()
+
+	var front_guaranteed := mini(5, total_to_spawn)
+
+	for i in range(total_to_spawn):
 		var rock := Area3D.new()
 		rock.add_to_group("target")
 		rock.add_to_group("asteroid")
 
-		rock.position = _random_air_pos(6.0, 70.0)
+		if i < front_guaranteed:
+			# Place directly inside the player's opening forward sightline
+			var dist_ahead := _rng.randf_range(38.0, 110.0)
+			var spread_x := _rng.randf_range(-28.0, 28.0)
+			var spread_y := _rng.randf_range(-12.0, 18.0)
+			var candidate := start_pos + start_fwd * dist_ahead + start_right * spread_x + start_up * spread_y
+			candidate.x = clampf(candidate.x, -area_radius + 10.0, area_radius - 10.0)
+			candidate.y = clampf(candidate.y, 8.0, 68.0)
+			candidate.z = clampf(candidate.z, -area_radius + 10.0, area_radius - 10.0)
+			rock.position = candidate
+		else:
+			rock.position = _random_air_pos(6.0, 70.0)
+
 		var size := _rng.randf_range(2.2, 6.0)
 		var phase := _rng.randf_range(0.0, TAU)
 
@@ -309,21 +332,157 @@ func destroy_target(target: Area3D) -> void:
 	var pos := target.global_position
 	var is_drone := target.is_in_group("enemy_drone")
 	var is_exo := target.is_in_group("asteroid")
-	var burst_col := Color(2.6, 0.2, 0.35, 1.0) if is_drone else Color(2.2, 1.1, 0.2, 1.0)
-	var burst_size := 2.6 if is_drone else 3.2
-
-	SFX.play("explosion", -1.0, 0.15)
 
 	target.remove_from_group("target")
 	target.remove_from_group("asteroid")
 	target.queue_free()
-	_spawn_explosion_shards(pos, burst_col, burst_size)
 
 	if is_exo:
+		SFX.play("exo_shatter", -1.5, 0.12)
+		_spawn_exo_vertex_shatter(pos)
 		_exos_destroyed += 1
+		if _exos_destroyed >= _exos_total:
+			_spawn_final_exo_shockwave(pos)
 		var grid := get_tree().current_scene.get_node_or_null("GridFloor")
 		if is_instance_valid(grid) and grid.has_method("on_exo_destroyed"):
 			grid.on_exo_destroyed(_exos_destroyed, _exos_total)
+	else:
+		var burst_col := Color(2.6, 0.2, 0.35, 1.0) if is_drone else Color(2.2, 1.1, 0.2, 1.0)
+		var burst_size := 2.6 if is_drone else 3.2
+		SFX.play("explosion", -1.0, 0.15)
+		_spawn_explosion_shards(pos, burst_col, burst_size)
+
+
+func _spawn_final_exo_shockwave(pos: Vector3) -> void:
+	var ring_root := Node3D.new()
+	get_tree().current_scene.add_child(ring_root)
+	ring_root.global_position = pos
+
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = Color(3.2, 2.8, 2.0, 1.0)
+
+	# Dual perpendicular expanding rings so the shockwave reads dramatically from any flight angle
+	var ring_meshes: Array[TorusMesh] = []
+	for i in range(2):
+		var mi := MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = 1.4
+		torus.outer_radius = 2.0
+		torus.rings = 40
+		torus.ring_segments = 8
+		mi.mesh = torus
+		mi.material_override = mat
+		if i == 1:
+			mi.rotation_degrees = Vector3(68.0, 25.0, 0.0)
+		ring_root.add_child(mi)
+		ring_meshes.append(torus)
+
+	var tw := ring_root.create_tween()
+	tw.set_ignore_time_scale(true)
+	tw.tween_method(func(t: float) -> void:
+		var ease_t := 1.0 - pow(1.0 - t, 3.0)
+		var radius := lerpf(2.0, 135.0, ease_t)
+		var thickness := lerpf(0.75, 0.08, t)
+
+		for torus in ring_meshes:
+			torus.inner_radius = maxf(0.1, radius - thickness)
+			torus.outer_radius = radius + thickness
+
+		# White-Hot Gold -> Electric Cyan -> Transparent fade
+		var col_hot := Color(3.2, 2.8, 2.0, 1.0)
+		var col_cyan := Color(0.25, 1.8, 2.4, 0.85)
+		var col_end := Color(0.1, 0.8, 1.4, 0.0)
+		if t < 0.35:
+			mat.albedo_color = col_hot.lerp(col_cyan, t / 0.35)
+		else:
+			mat.albedo_color = col_cyan.lerp(col_end, (t - 0.35) / 0.65)
+	, 0.0, 1.0, 1.45)
+	tw.tween_callback(ring_root.queue_free)
+
+
+func _spawn_exo_vertex_shatter(pos: Vector3) -> void:
+	var root := Node3D.new()
+	get_tree().current_scene.add_child(root)
+	root.global_position = pos
+
+	# Shared unshaded material whose color shifts as the shattered lattice cools down
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(2.8, 2.6, 2.2, 1.0)
+
+	# Thick 3D wireframe bar + vertex joint cap
+	var bar_mesh := BoxMesh.new()
+	bar_mesh.size = Vector3(0.14, 2.8, 0.14)
+
+	var joint_mesh := BoxMesh.new()
+	joint_mesh.size = Vector3(0.38, 0.22, 0.38)
+
+	var pieces: Array[Dictionary] = []
+	for i in range(22):
+		var piece_root := Node3D.new()
+		root.add_child(piece_root)
+
+		var bar_mi := MeshInstance3D.new()
+		bar_mi.mesh = bar_mesh
+		bar_mi.material_override = mat
+		piece_root.add_child(bar_mi)
+
+		# Thick vertex cap at one end so broken cage corners pop visually
+		var cap_mi := MeshInstance3D.new()
+		cap_mi.mesh = joint_mesh
+		cap_mi.material_override = mat
+		cap_mi.position = Vector3(0.0, 1.4, 0.0)
+		piece_root.add_child(cap_mi)
+
+		# Start along the shell of the broken Exo sphere
+		var dir := Vector3(_rng.randfn(), _rng.randfn(), _rng.randfn()).normalized()
+		if dir.length_squared() < 0.01:
+			dir = Vector3.UP
+		piece_root.position = dir * _rng.randf_range(0.8, 2.6)
+		piece_root.rotation = Vector3(_rng.randf() * TAU, _rng.randf() * TAU, _rng.randf() * TAU)
+		var base_scale := _rng.randf_range(0.85, 1.55)
+		piece_root.scale = Vector3.ONE * base_scale
+
+		pieces.append({
+			"node": piece_root,
+			"vel": dir * _rng.randf_range(12.0, 32.0),
+			"spin": Vector3(_rng.randf_range(-5.5, 5.5), _rng.randf_range(-5.5, 5.5), _rng.randf_range(-5.5, 5.5)),
+			"base_scale": base_scale
+		})
+
+	var tw := root.create_tween()
+	tw.tween_method(func(t: float) -> void:
+		# Color cooling arc: White-Hot (0.0) -> Fiery Orange (0.3) -> Electric Cyan (0.7) -> Deep Void Blue (1.0)
+		var col_hot := Color(2.8, 2.5, 2.0, 1.0)
+		var col_orange := Color(2.2, 0.45, 0.08, 1.0)
+		var col_cyan := Color(0.25, 1.35, 1.8, 0.9)
+		var col_fade := Color(0.05, 0.35, 0.65, 0.0)
+
+		if t < 0.3:
+			mat.albedo_color = col_hot.lerp(col_orange, t / 0.3)
+		elif t < 0.7:
+			mat.albedo_color = col_orange.lerp(col_cyan, (t - 0.3) / 0.4)
+		else:
+			mat.albedo_color = col_cyan.lerp(col_fade, (t - 0.7) / 0.3)
+
+		var drag := lerpf(1.0, 0.18, pow(t, 0.6))
+		var shrink := lerpf(1.0, 0.05, pow(t, 1.5))
+
+		for p in pieces:
+			var n: Node3D = p["node"]
+			if is_instance_valid(n):
+				var v: Vector3 = p["vel"]
+				n.position += v * drag * 0.016
+				n.rotation += (p["spin"] as Vector3) * (0.4 + 0.6 * drag) * 0.016
+				n.scale = Vector3.ONE * (float(p["base_scale"]) * shrink)
+	, 0.0, 1.0, 1.45)
+	tw.tween_callback(root.queue_free)
+
 
 
 func _spawn_explosion_shards(pos: Vector3, col: Color, radius: float) -> void:

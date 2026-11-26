@@ -6,7 +6,7 @@ var _hp: int = 2
 
 const TELEGRAPH_TIME: float = 1.35
 const RISE_TIME: float = 1.05
-const SPIT_CHARGE_TIME: float = 1.05
+const SPIT_CHARGE_TIME: float = 1.25
 const MAX_ACTIVE_ENEMIES: int = 14
 
 const SETTLED_BLUE := Color(0.15, 0.82, 1.0, 1.0)
@@ -64,8 +64,9 @@ func setup_beam(p_key: String, p_target_pos: Vector3, p_axis: Vector3, p_length:
 	_max_hp = lvl.get("pillar_hp", 2)
 	_hp = _max_hp
 
-
-	_spit_timer = randf_range(12.0, 16.0) if GameData.current_level == 1 else randf_range(1.5, spit_interval)
+	var lvl_num: int = GameData.current_level
+	spit_interval = 14.0 if lvl_num == 1 else maxf(4.5, p_spit_interval)
+	_spit_timer = randf_range(14.0, 18.0) if lvl_num == 1 else randf_range(3.0, spit_interval)
 	_branch_timer = randf_range(branch_interval * 0.6, branch_interval * 1.3)
 
 	hidden_pos = target_pos - (axis * pillar_length)
@@ -167,22 +168,10 @@ func _update_active_state(delta: float) -> void:
 		_spit_timer -= delta
 		if _spit_timer <= 0.0:
 			_spit_timer = spit_interval
-			if get_tree().get_nodes_in_group("enemy_drone").size() < MAX_ACTIVE_ENEMIES:
+			var level_cap := 4 if GameData.current_level == 1 else mini(MAX_ACTIVE_ENEMIES, 4 + GameData.current_level * 2)
+			if get_tree().get_nodes_in_group("enemy_drone").size() < level_cap:
 				_enemies_spawned += 1
 				_spit_enemy()
-
-	var dmg := clampf(1.0 - (float(_hp) / float(_max_hp)), 0.0, 1.0)
-	var base_line := _settled_color.lerp(CRITICAL_ORANGE, pow(dmg, 0.85))
-	var base_core := Color(0.02, 0.08, 0.14).lerp(Color(0.32, 0.10, 0.02), dmg)
-
-	if _hit_flash > 0.0:
-		_hit_flash = maxf(0.0, _hit_flash - delta)
-		var ft := _hit_flash / 0.25
-		_line_mat.albedo_color = base_line.lerp(Color(3.0, 3.0, 3.0, 1.0), ft)
-		_core_mat.albedo_color = base_core.lerp(Color(0.85, 0.95, 1.0, 1.0), ft * 0.85)
-	else:
-		_line_mat.albedo_color = base_line
-		_core_mat.albedo_color = base_core
 
 
 func take_laser_hit(hit_pos: Vector3) -> void:
@@ -332,22 +321,65 @@ func _spit_enemy() -> void:
 		var world_port_pos := port.global_position if is_instance_valid(port) else (global_position + axis * local_dist)
 		var world_normal := (global_transform.basis * local_normal).normalized()
 		if is_instance_valid(port):
-			port.queue_free()
+			var close_tw := port.create_tween()
+			close_tw.tween_interval(0.45)
+			close_tw.tween_method(func(ct: float) -> void:
+				if is_instance_valid(port_mat):
+					port_mat.albedo_color = Color(3.2, 3.2, 3.2).lerp(_settled_color, ct)
+			, 0.0, 1.0, 0.25)
+			close_tw.tween_callback(port.queue_free)
 		if _dying:
 			return
 
 		SFX.play("pillar_spit", 2.0, 0.1)
-		var enemy: Area3D = enemy_scene.instantiate()
-		get_parent().add_child(enemy)
-		var spawn_pos := world_port_pos + world_normal * 2.5
-		enemy.global_position = spawn_pos
-		# SFX.announce_enemy_deployed(enemy.enemy_name)
-		if enemy.has_method("set_spit_velocity"):
-			if not is_instance_valid(player):
-				player = get_tree().current_scene.get_node_or_null("PlayerShip")
-			var target_p := player.global_position if is_instance_valid(player) else (spawn_pos + world_normal * 20.0)
-			var dir := (world_normal * 0.45 + (target_p - spawn_pos).normalized() * 0.85).normalized()
-			enemy.set_spit_velocity(dir * 42.0)
+		if not is_instance_valid(player):
+			player = get_tree().current_scene.get_node_or_null("PlayerShip")
+
+		# Pick a valid squadron type for the current level
+		var enemy_script: GDScript = load("res://scripts/enemy.gd")
+		var lvl_idx := clampi(GameData.current_level - 1, 0, 99)
+		var valid_entries: Array[Dictionary] = []
+		for item in enemy_script.ENEMY_CATALOG:
+			var sq_arr: Array = item.get("level_squad_nums", [])
+			var sq_num := int(sq_arr[mini(lvl_idx, sq_arr.size() - 1)]) if not sq_arr.is_empty() else 1
+			if sq_num > 0:
+				valid_entries.append(item)
+
+		var chosen_entry: Dictionary = valid_entries.pick_random() if not valid_entries.is_empty() else enemy_script.ENEMY_CATALOG[0]
+		var catalog_idx: int = enemy_script.ENEMY_CATALOG.find(chosen_entry)
+		var squad_count: int = enemy_script.get_squad_count(chosen_entry)
+
+		# Build a crisp V-formation basis aligned with the glowing port normal
+		var port_right := world_normal.cross(Vector3.UP).normalized()
+		if port_right.length_squared() < 0.01:
+			port_right = Vector3.RIGHT
+		var port_up := port_right.cross(world_normal).normalized()
+
+		for i in range(squad_count):
+			if _dying or not is_instance_valid(self):
+				break
+			var enemy: Area3D = enemy_scene.instantiate()
+			enemy.set("debug_catalog_index", catalog_idx)
+			get_parent().add_child(enemy)
+
+			# V-formation lateral & vertical offsets inside the glowing port aperture
+			var side_dir := -1.0 if (i % 2 == 1) else 1.0
+			var rank := float((i + 1) / 2)
+			var lateral_off := port_right * (side_dir * rank * 5.2) if i > 0 else Vector3.ZERO
+			var vert_off := port_up * ((rank * 2.2) - 1.0) if i > 0 else Vector3.ZERO
+			var trail_off := -world_normal * (rank * 3.5)
+
+			var spawn_pos := world_port_pos + world_normal * 2.8 + lateral_off + vert_off + trail_off
+			enemy.global_position = spawn_pos
+
+			if enemy.has_method("set_spit_velocity"):
+				var target_p := player.global_position if is_instance_valid(player) else (spawn_pos + world_normal * 25.0)
+				var launch_dir := (world_normal * 0.72 + (target_p - spawn_pos).normalized() * 0.35).normalized()
+				enemy.set_spit_velocity(launch_dir * 44.0)
+
+			# Tiny 0.12s stagger so wingmen stream out of the glowing port in formation
+			if i < squad_count - 1:
+				await get_tree().create_timer(0.12, false).timeout
 	)
 
 

@@ -86,6 +86,7 @@ func _ready() -> void:
 	_sounds["hull_hit"] = _gen_hull_hit()
 	_sounds["pillar_growl"] = _gen_pillar_growl()
 	_sounds["pillar_shatter"] = _gen_pillar_shatter()
+	_sounds["exo_shatter"] = _gen_exo_shatter()
 	_sounds["pillar_spit"] = _gen_pillar_spit()
 	_sounds["enemy_laser"] = _gen_enemy_laser()
 	_sounds["radio_squelch"] = _gen_radio_squelch()
@@ -685,6 +686,40 @@ func _gen_pillar_shatter() -> AudioStreamWAV:
 		data[i] = int(clampf(mix, -1.0, 1.0) * 127.0)
 
 	return _make_wav(data)
+
+func _gen_exo_shatter() -> AudioStreamWAV:
+	# Crisp high-tech energy lattice snap + cascading harmonic vertex chimes (0.55s)
+	var count := int(SAMPLE_RATE * 0.55)
+	var data := PackedByteArray()
+	data.resize(count)
+	var p1 := 0.0
+	var p2 := 0.0
+	var p3 := 0.0
+	var prev_noise := 0.0
+
+	for i in range(count):
+		var t := float(i) / count
+		# Tight initial plasma discharge snap (first 40ms)
+		var noise := randf_range(-1.0, 1.0)
+		var hp := noise - prev_noise
+		prev_noise = noise
+		var snap := hp * exp(-t * 38.0) * 0.7
+
+		# Descending harmonic vertex pings (1850 Hz -> 920 Hz arpeggiated steps)
+		var step := int(t * 18.0)
+		var f1 := 1960.0 - fmod(float(step * 317), 980.0)
+		var f2 := 2640.0 - fmod(float(step * 491), 1240.0)
+		var f3 := lerpf(320.0, 95.0, pow(t, 0.4)) # Clean sub-thump
+		p1 += f1 / SAMPLE_RATE
+		p2 += f2 / SAMPLE_RATE
+		p3 += f3 / SAMPLE_RATE
+
+		var chime := (sin(p1 * TAU) * 0.45 + sin(p2 * TAU) * 0.35) * pow(1.0 - t, 1.6)
+		var sub := sin(p3 * TAU) * exp(-t * 14.0) * 0.45
+		data[i] = int(clampf(snap + chime + sub, -1.0, 1.0) * 127.0)
+
+	return _make_wav(data)
+
 
 func _gen_pillar_spit() -> AudioStreamWAV:
 	# Pressurized pneumatic "ptoo!" spit burst + upward pop (0.18s)

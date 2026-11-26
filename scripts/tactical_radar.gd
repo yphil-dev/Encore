@@ -33,31 +33,28 @@ func _draw() -> void:
 	var ship_pos := _player.global_position
 	var inv_basis := _player.global_transform.basis.inverse()
 
-	# 2. Plot active pillars as subtle cyan/orange squares on the scanner (toggled off by default)
-	if show_pillars:
-		for p in get_tree().get_nodes_in_group("pillar"):
-			if not is_instance_valid(p) or not (p is Node3D):
-				continue
-			var p_node := p as Node3D
-			if not p_node.visible:
-				continue
-			var beam_mid := p_node.global_position + (p_node.global_transform.basis.y * 96.0)
-			var local_p := inv_basis * (beam_mid - ship_pos)
-			var blip := _project_to_radar(center, local_p)
-			draw_rect(Rect2(blip.pos - Vector2(3, 3), Vector2(6, 6)), Color(0.2, 0.85, 1.0, 0.55), false, 1.5)
+	# 2b. Plot Exo cores (warm amber-orange dots with vertical elevation stalks)
+	var exo_nodes := get_tree().get_nodes_in_group("asteroid")
+	var valid_exos: Array[Node3D] = []
+	for a in exo_nodes:
+		if is_instance_valid(a) and (a is Node3D) and not a.is_queued_for_deletion():
+			valid_exos.append(a as Node3D)
 
-	# 2. Plot active pillars as subtle cyan/orange squares on the scanner
-	for p in get_tree().get_nodes_in_group("pillar"):
-		if not is_instance_valid(p) or not (p is Node3D):
-			continue
-		var p_node := p as Node3D
-		if not p_node.visible:
-			continue
-		# Use center point of the pillar beam
-		var beam_mid := p_node.global_position + (p_node.global_transform.basis.y * 96.0)
-		var local_p := inv_basis * (beam_mid - ship_pos)
-		var blip := _project_to_radar(center, local_p)
-		draw_rect(Rect2(blip.pos - Vector2(3, 3), Vector2(6, 6)), Color(0.2, 0.85, 1.0, 0.55), false, 1.5)
+	var exo_col := Color(1.0, 0.58, 0.14, 1.0)
+	var show_exo_arrows := valid_exos.size() <= 3
+	for exo_node in valid_exos:
+		var local_exo := inv_basis * (exo_node.global_position - ship_pos)
+		var blip := _project_to_radar(center, local_exo)
+
+		if absf(blip.stalk_dy) > 1.5:
+			draw_line(blip.base, blip.pos, Color(exo_col.r, exo_col.g, exo_col.b, 0.45), 1.2)
+			draw_circle(blip.base, 1.5, Color(exo_col.r, exo_col.g, exo_col.b, 0.3))
+
+		draw_circle(blip.pos, 2.5, Color(exo_col.r, exo_col.g, exo_col.b, 0.92))
+
+		# When down to the final 3 Exos, show subtle off-screen edge chevrons so none get lost
+		if show_exo_arrows:
+			_draw_edge_arrow(vp_size, exo_node.global_position, exo_col, false)
 
 	# 3. Plot enemies on 3D vertical-stalk scanner AND draw off-screen edge arrows using each enemy's real color
 	for e in get_tree().get_nodes_in_group("enemies"):

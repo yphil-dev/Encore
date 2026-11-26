@@ -274,14 +274,14 @@ func _build_hud() -> void:
 	add_child(_pause_panel)
 
 	var p_bg := PanelContainer.new()
-	p_bg.custom_minimum_size = Vector2(460, 0)
+	p_bg.custom_minimum_size = Vector2(540, 0)
 
 	var p_style := StyleBoxFlat.new()
-	p_style.bg_color = Color(0.02, 0.06, 0.11, 0.94)
+	p_style.bg_color = Color(0.01, 0.02, 0.04, 0.96)
 	p_style.border_color = Color(0.2, 0.95, 1.0, 0.65)
 	p_style.set_border_width_all(2)
-	p_style.content_margin_top = 18
-	p_style.content_margin_bottom = 0
+	p_style.content_margin_top = 12
+	p_style.content_margin_bottom = 12
 	p_style.content_margin_left = 0
 	p_style.content_margin_right = 0
 	p_bg.add_theme_stylebox_override("panel", p_style)
@@ -289,8 +289,14 @@ func _build_hud() -> void:
 
 	var p_vbox := VBoxContainer.new()
 	p_vbox.alignment = BoxContainer.ALIGNMENT_BEGIN
-	p_vbox.add_theme_constant_override("separation", 14)
+	p_vbox.add_theme_constant_override("separation", 12)
 	p_bg.add_child(p_vbox)
+
+	var pause_logo := LOGO_3D_SCENE.instantiate()
+	pause_logo.custom_minimum_size = Vector2(500, 340)
+	pause_logo.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	pause_logo.process_mode = Node.PROCESS_MODE_ALWAYS
+	p_vbox.add_child(pause_logo)
 
 	var p_title := Label.new()
 	p_title.text = "SYSTEM PAUSED"
@@ -322,9 +328,19 @@ func _build_hud() -> void:
 	p_restart_btn.pressed.connect(_on_game_over_restart_pressed)
 	p_vbox.add_child(p_restart_btn)
 
-	var p_menu_btn := _create_menu_button("RETURN TO MAIN MENU", font_small)
+	var p_menu_btn := _create_menu_button("BACK TO MENU", font_small)
 	p_menu_btn.pressed.connect(_return_to_main_menu)
 	p_vbox.add_child(p_menu_btn)
+
+	var logo_anim := pause_logo.get_node_or_null("SubViewport/encore_logo")
+	if is_instance_valid(logo_anim) and logo_anim.has_method("set_excited"):
+		for child in p_vbox.get_children():
+			if child is Button:
+				var btn := child as Button
+				btn.mouse_entered.connect(func() -> void: logo_anim.set_excited(true))
+				btn.focus_entered.connect(func() -> void: logo_anim.set_excited(true))
+				btn.mouse_exited.connect(func() -> void: logo_anim.set_excited(false))
+				btn.focus_exited.connect(func() -> void: logo_anim.set_excited(false))
 
 	_bind_vertical_focus_loop([
 		resume_btn,
@@ -365,7 +381,7 @@ func _build_hud() -> void:
 	_game_over_restart_btn.pressed.connect(_on_game_over_restart_pressed)
 	go_vbox.add_child(_game_over_restart_btn)
 
-	_game_over_menu_btn = _create_menu_button("RETURN TO MAIN MENU", font_small)
+	_game_over_menu_btn = _create_menu_button("BACK TO MENU", font_small)
 	_game_over_menu_btn.pressed.connect(_on_game_over_main_menu_pressed)
 	go_vbox.add_child(_game_over_menu_btn)
 
@@ -417,7 +433,7 @@ func _build_hud() -> void:
 	b_box.add_child(_briefing_title_lbl)
 
 	_briefing_hints_lbl = Label.new()
-	_briefing_hints_lbl.text = _build_briefing_hints_text(int(lvl_data.get("goal", 6)))
+	_briefing_hints_lbl.text = _build_briefing_hints_text(int(lvl_data.get("exo_density", 20)))
 	_briefing_hints_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_briefing_hints_lbl.add_theme_font_override("font", font_small)
 	_briefing_hints_lbl.add_theme_font_size_override("font_size", 17)
@@ -601,7 +617,7 @@ func update_lattice_density(active_count: int, max_count: int, destroyed_count: 
 	if not is_instance_valid(_lattice_label):
 		return
 
-	_lattice_label.text = "SECTOR 0%d  |  PILLARS: %d / %d  |  ROOM: %d%%" % [
+	_lattice_label.text = "SECTOR 0%d  |  EXOS: %d / %d  |  ROOM: %d%%" % [
 		GameData.current_level, destroyed_count, goal_count, pct
 	]
 
@@ -1381,7 +1397,7 @@ func _on_splash_play_pressed() -> void:
 		_splash_panel.visible = false
 	if is_instance_valid(_briefing_hints_lbl):
 		var lvl_data: Dictionary = GameData.get_level_data()
-		_briefing_hints_lbl.text = _build_briefing_hints_text(int(lvl_data.get("goal", 6)))
+		_briefing_hints_lbl.text = _build_briefing_hints_text(int(lvl_data.get("exo_density", 20)))
 	if is_instance_valid(_briefing_panel):
 		_briefing_panel.visible = true
 	SFX.stop_all_sfx()
@@ -1395,7 +1411,7 @@ func _build_briefing_hints_text(goal_count: int) -> String:
 	var lock_txt := _get_binding_text(&"target_lock")
 	var blast_txt := _get_binding_text(&"nova_blast")
 	return (
-		"SHATTER %d PILLARS TO CLEAR THE SECTOR\n\n" % goal_count
+		"DESTROY ALL %d EXO CORES TO CLEAR THE SECTOR\n\n" % goal_count
 		+ "[%s] THRUST   |   [%s] BRAKE\n" % [thrust_txt, brake_txt]
 		+ "[%s] LASERS   |   [%s] MISSILES   |   [%s] LOCK   |   [%s] BLAST" % [laser_txt, missile_txt, lock_txt, blast_txt]
 	)
