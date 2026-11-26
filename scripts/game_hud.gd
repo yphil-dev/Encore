@@ -16,6 +16,13 @@ var _laser_card: PanelContainer
 var _game_over_panel: CenterContainer
 var _game_over_restart_btn: Button
 var _game_over_menu_btn: Button
+
+var _victory_panel: CenterContainer
+var _victory_score_lbl: Label
+var _victory_best_lbl: Label
+var _victory_replay_btn: Button
+var _victory_menu_btn: Button
+
 var _pause_invert_btn: Button
 var _pause_voice_btn: Button
 
@@ -398,6 +405,87 @@ func _build_hud() -> void:
 
 	_bind_vertical_focus_loop([_game_over_restart_btn, _game_over_menu_btn])
 
+	# CENTER: Game Complete / Victory Overlay (shown after clearing final Sector 06)
+	_victory_panel = CenterContainer.new()
+	_victory_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_victory_panel.visible = false
+	_victory_panel.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_victory_panel)
+
+	var v_bg := PanelContainer.new()
+	v_bg.custom_minimum_size = Vector2(580, 0)
+
+	var v_style := StyleBoxFlat.new()
+	v_style.bg_color = Color(0.01, 0.02, 0.04, 0.96)
+	v_style.border_color = Color(1.0, 0.82, 0.2, 0.85)
+	v_style.set_border_width_all(2)
+	v_style.content_margin_top = 14
+	v_style.content_margin_bottom = 18
+	v_style.content_margin_left = 24
+	v_style.content_margin_right = 24
+	v_bg.add_theme_stylebox_override("panel", v_style)
+	_victory_panel.add_child(v_bg)
+
+	var v_vbox := VBoxContainer.new()
+	v_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	v_vbox.add_theme_constant_override("separation", 12)
+	v_bg.add_child(v_vbox)
+
+	var victory_logo := LOGO_3D_SCENE.instantiate()
+	victory_logo.custom_minimum_size = Vector2(480, 320)
+	victory_logo.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	victory_logo.process_mode = Node.PROCESS_MODE_ALWAYS
+	v_vbox.add_child(victory_logo)
+
+	var v_title := Label.new()
+	v_title.text = "OMEGA SINGULARITY LIBERATED"
+	v_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v_title.add_theme_font_override("font", font_big)
+	v_title.add_theme_font_size_override("font_size", 24)
+	v_title.add_theme_color_override("font_color", Color(1.0, 0.85, 0.25))
+	v_vbox.add_child(v_title)
+
+	var v_sub := Label.new()
+	v_sub.text = "ALL 6 SECTORS CLEARED — GRID RESTORED"
+	v_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v_sub.add_theme_font_override("font", font_reg)
+	v_sub.add_theme_font_size_override("font_size", 15)
+	v_sub.add_theme_color_override("font_color", Color(0.25, 1.0, 0.78))
+	v_vbox.add_child(v_sub)
+
+	_victory_score_lbl = Label.new()
+	_victory_score_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_victory_score_lbl.add_theme_font_override("font", font_big)
+	_victory_score_lbl.add_theme_font_size_override("font_size", 20)
+	_victory_score_lbl.add_theme_color_override("font_color", Color(0.85, 0.96, 1.0))
+	v_vbox.add_child(_victory_score_lbl)
+
+	_victory_best_lbl = Label.new()
+	_victory_best_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_victory_best_lbl.add_theme_font_override("font", font_reg)
+	_victory_best_lbl.add_theme_font_size_override("font_size", 15)
+	_victory_best_lbl.add_theme_color_override("font_color", Color(1.0, 0.78, 0.2))
+	v_vbox.add_child(_victory_best_lbl)
+
+	_victory_replay_btn = _create_menu_button("NEW RUN (SECTOR 01)", font_small)
+	_victory_replay_btn.pressed.connect(_on_victory_new_run_pressed)
+	v_vbox.add_child(_victory_replay_btn)
+
+	_victory_menu_btn = _create_menu_button("BACK TO MENU", font_small)
+	_victory_menu_btn.pressed.connect(_return_to_main_menu)
+	v_vbox.add_child(_victory_menu_btn)
+
+	var v_logo_anim := victory_logo.get_node_or_null("SubViewport/encore_logo")
+	if is_instance_valid(v_logo_anim) and v_logo_anim.has_method("set_excited"):
+		for btn in [_victory_replay_btn, _victory_menu_btn]:
+			btn.mouse_entered.connect(func() -> void: v_logo_anim.set_excited(true))
+			btn.focus_entered.connect(func() -> void: v_logo_anim.set_excited(true))
+			btn.mouse_exited.connect(func() -> void: v_logo_anim.set_excited(false))
+			btn.focus_exited.connect(func() -> void: v_logo_anim.set_excited(false))
+
+	_bind_vertical_focus_loop([_victory_replay_btn, _victory_menu_btn])
+
+
 	# SPLASH SCREEN OVERLAY (Electric Vector Wireframe Title & Credits)
 	_splash_panel = preload("res://scenes/title_screen.tscn").instantiate()
 	_splash_panel.visible = GameData.show_splash
@@ -677,6 +765,32 @@ func update_lattice_density(active_count: int, max_count: int, destroyed_count: 
 
 func show_level_clear(completed_level: int, next_level_name: String) -> void:
 	_ensure_built()
+	SFX.stop_all_sfx()
+	get_tree().paused = true
+
+	if completed_level >= GameData.LEVELS.size() and is_instance_valid(_victory_panel):
+		var is_new_best: bool = int(GameData.score) >= int(GameData.high_score) and int(GameData.score) > 0
+
+		if GameData.score > GameData.high_score:
+			GameData.high_score = GameData.score
+		if GameData.has_method("save_prefs"):
+			GameData.save_prefs()
+
+		if is_instance_valid(_victory_score_lbl):
+			_victory_score_lbl.text = "FINAL SCORE: %06d" % GameData.score
+		if is_instance_valid(_victory_best_lbl):
+			_victory_best_lbl.text = "NEW HIGH SCORE!  BEST: %06d" % GameData.high_score if is_new_best else "HIGH SCORE: %06d" % GameData.high_score
+
+		_victory_panel.modulate.a = 0.0
+		_victory_panel.visible = true
+		var v_tw := create_tween()
+		v_tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		v_tw.tween_property(_victory_panel, "modulate:a", 1.0, 0.35)
+
+		if is_instance_valid(_victory_replay_btn):
+			_victory_replay_btn.grab_focus()
+		return
+
 	if not is_instance_valid(_level_clear_panel):
 		return
 	var title := _level_clear_panel.find_child("Title", true, false) as Label
@@ -688,12 +802,21 @@ func show_level_clear(completed_level: int, next_level_name: String) -> void:
 		hint.text = "NEXT: %s\n\nPRESS [%s] TO LAUNCH" % [next_level_name, accept_txt]
 	_level_clear_panel.modulate.a = 0.0
 	_level_clear_panel.visible = true
-	SFX.stop_all_sfx()
-	get_tree().paused = true
 
 	var tw := create_tween()
 	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	tw.tween_property(_level_clear_panel, "modulate:a", 1.0, 0.35)
+
+
+func _on_victory_new_run_pressed() -> void:
+	get_tree().paused = false
+	GameData.show_splash = false
+	if GameData.has_method("reset_run"):
+		GameData.reset_run()
+	else:
+		GameData.current_level = 1
+		GameData.score = 0
+	get_tree().reload_current_scene()
 
 
 func _wrap_weapon_card(inner: Control, accent_col: Color) -> PanelContainer:
@@ -1492,7 +1615,6 @@ func _on_splash_play_pressed() -> void:
 			if is_instance_valid(logo_anim) and logo_anim.has_method("reveal_pillar"):
 				logo_anim.reveal_pillar()
 	)
-	SFX.stop_all_sfx()
 
 
 func _build_briefing_hints_text(goal_count: int) -> String:

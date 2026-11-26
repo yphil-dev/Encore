@@ -88,6 +88,7 @@ func _ready() -> void:
 	_sounds["pillar_shatter"] = _gen_pillar_shatter()
 	_sounds["exo_shatter"] = _gen_exo_shatter()
 	_sounds["pillar_spit"] = _gen_pillar_spit()
+	_sounds["electric_buzz"] = _gen_electric_buzz()
 	_sounds["enemy_laser"] = _gen_enemy_laser()
 	_sounds["radio_squelch"] = _gen_radio_squelch()
 	_sounds["ship_intro"] = _gen_ship_intro()
@@ -717,6 +718,44 @@ func _gen_exo_shatter() -> AudioStreamWAV:
 		var chime := (sin(p1 * TAU) * 0.45 + sin(p2 * TAU) * 0.35) * pow(1.0 - t, 1.6)
 		var sub := sin(p3 * TAU) * exp(-t * 14.0) * 0.45
 		data[i] = int(clampf(snap + chime + sub, -1.0, 1.0) * 127.0)
+
+	return _make_wav(data)
+
+
+func _gen_electric_buzz() -> AudioStreamWAV:
+	# High-frequency plasma sizzle & erratic arc crackles with zero sub-bass (~1.0s)
+	var count := int(SAMPLE_RATE * 1.0)
+	var data := PackedByteArray()
+	data.resize(count)
+	var phase_hi := 0.0
+	var phase_mod := 0.0
+	var snap_env := 0.0
+	var prev_raw := 0.0
+
+	for i in range(count):
+		var t := float(i) / float(count)
+		# Quick ignition, sustained erratic sputtering body, clean tail
+		var env := minf(t * 35.0, 1.0) * pow(1.0 - t, 0.55)
+		# Occasional micro-dropouts so the 1s arc sputters organically
+		var sputter := 0.25 if sin(t * 47.0 + sin(t * 19.0) * 3.0) < -0.65 else 1.0
+
+		# High-pitched 420Hz/1260Hz thin corona buzz (no 60Hz/180Hz bass)
+		phase_hi += 420.0 / SAMPLE_RATE
+		phase_mod += 1260.0 / SAMPLE_RATE
+		var thin_buzz := ((1.0 if fmod(phase_hi, 1.0) < 0.18 else -0.18) * 0.18) + (sin(phase_mod * TAU) * 0.12)
+
+		# Crisp high-voltage spark pops
+		if randf() < 0.022:
+			snap_env = randf_range(0.5, 1.0)
+		snap_env *= 0.88
+		var crackle := randf_range(-1.0, 1.0) * snap_env * 0.9
+
+		# Simple 1-pole high-pass filter to completely remove low-end rumble
+		var raw := (thin_buzz + crackle) * env * sputter
+		var hp := raw - prev_raw * 0.92
+		prev_raw = raw
+
+		data[i] = int(clampf(hp * 1.35, -1.0, 1.0) * 127.0)
 
 	return _make_wav(data)
 

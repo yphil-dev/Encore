@@ -578,15 +578,20 @@ func _update_reticle(delta: float, firing: bool) -> void:
 		if not e_name.is_empty():
 			SFX.announce_enemy_locked(e_name)
 
-	var is_red := (_aim_candidate != null) or (_locked_target != null)
-	var target_col := Color(0.2, 2.0, 1.6, 1.0)
-	if is_red:
-		target_col = Color(2.8, 0.12, 0.15, 1.0)
+	var has_target := (_aim_candidate != null) or (_locked_target != null)
+	var can_fire_laser := ("laser" in GameData.unlocked_weapons) and (not _laser_overheated)
+	var is_empty := _laser_overheated or (not can_fire_laser and not _has_any_missiles())
+
+	var target_col := Color(0.18, 1.35, 2.8, 1.0) # Electric blue normally
+	if is_empty:
+		target_col = Color(2.8, 0.12, 0.15, 1.0) # Alert red when laser overheated or no weapons available
+	elif has_target:
+		target_col = Color(0.18, 2.6, 0.45, 1.0) # Emerald green on target
 	elif firing:
-		target_col = Color(1.6, 2.4, 2.5, 1.0)
+		target_col = Color(0.45, 1.9, 3.0, 1.0) # Bright cyan-blue flash while firing
 
 	_reticle_mat.albedo_color = _reticle_mat.albedo_color.lerp(target_col, 18.0 * delta)
-	var target_scale := 6.5 if is_red else 5.5
+	var target_scale := 6.5 if has_target else 5.5
 	_reticle_root.scale = _reticle_root.scale.lerp(Vector3.ONE * target_scale, 14.0 * delta)
 
 
@@ -1221,6 +1226,15 @@ func has_homing_missiles() -> bool:
 	for child in get_children():
 		if child.has_method("reload_missiles"):
 			return int(child.get("homing_missiles")) > 0
+	return false
+
+
+func _has_any_missiles() -> bool:
+	for child in get_children():
+		if child.has_method("reload_missiles"):
+			var h_cnt := int(child.get("homing_missiles")) if child.get("homing_missiles") != null else 0
+			var r_cnt := int(child.get("missiles")) if child.get("missiles") != null else (int(child.get("regular_missiles")) if child.get("regular_missiles") != null else 0)
+			return (h_cnt + r_cnt) > 0
 	return false
 
 

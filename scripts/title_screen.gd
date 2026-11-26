@@ -66,6 +66,10 @@ var _rebinding_action: StringName = &""
 var _rebinding_is_pad: bool = false
 var _rebinding_original_text: String = ""
 
+var _arc_burst_timer: float = 4.2
+var _arc_active_timer: float = 0.0
+var _arc_flicker_timer: float = 0.0
+
 @onready var _callout_roots: Array[Control] = [
 	$OptionsView/Panel/Margin/VBox/DiagramCanvas/KB/Callouts,
 	$OptionsView/Panel/Margin/VBox/DiagramCanvas/Pad/Callouts
@@ -162,6 +166,11 @@ func _ready() -> void:
 
 	# Connect signals
 	_play_btn.pressed.connect(func() -> void:
+		_arc_active_timer = 0.35
+		_arc_flicker_timer = 0.0
+		if is_instance_valid(_title_lbl):
+			_title_lbl.queue_redraw()
+		SFX.play("electric_buzz", -11.0, 0.10)
 		GameData.show_splash = false
 		play_pressed.emit()
 	)
@@ -183,9 +192,34 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
-	if is_instance_valid(_title_lbl) and _title_lbl.is_visible_in_tree():
-		_title_lbl.queue_redraw()
 	if Engine.is_editor_hint():
+		if is_instance_valid(_title_lbl) and _title_lbl.is_visible_in_tree():
+			_title_lbl.queue_redraw()
+		_sync_callout_markers()
+		if is_instance_valid(_diagram_canvas):
+			_diagram_canvas.queue_redraw()
+		for root in _callout_roots:
+			if is_instance_valid(root):
+				root.queue_redraw()
+		return
+
+	if is_instance_valid(_title_lbl) and _title_lbl.is_visible_in_tree():
+		if _arc_active_timer > 0.0:
+			_arc_active_timer -= delta
+			_arc_flicker_timer -= delta
+			if _arc_flicker_timer <= 0.0:
+				_arc_flicker_timer = randf_range(0.02, 0.06)
+				_title_lbl.queue_redraw()
+			if _arc_active_timer <= 0.0:
+				_arc_burst_timer = randf_range(2.2, 5.2)
+				_title_lbl.queue_redraw()
+		else:
+			_arc_burst_timer -= delta
+			if _arc_burst_timer <= 0.0:
+				_arc_active_timer = randf_range(0.90, 1.15)
+				_arc_flicker_timer = 0.0
+				SFX.play("electric_buzz", -14.0, 0.14)
+				_title_lbl.queue_redraw()
 		_sync_callout_markers()
 		if is_instance_valid(_diagram_canvas):
 			_diagram_canvas.queue_redraw()
@@ -237,6 +271,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _show_main_view() -> void:
 	_cancel_rebind()
+	_arc_burst_timer = 4.2
+	_arc_active_timer = 0.0
 	_main_view.visible = true
 	_options_view.visible = false
 	var hud := get_parent()
@@ -254,6 +290,8 @@ func _show_options_view() -> void:
 		hud.set_shared_logo_visible(false)
 	if not Engine.is_editor_hint() and is_instance_valid(_back_btn):
 		_back_btn.grab_focus()
+	await get_tree().process_frame
+	_sync_callout_markers()
 
 
 func _ensure_flight_action() -> void:
@@ -379,7 +417,10 @@ func _sync_callout_markers() -> void:
 				var m := Marker2D.new()
 				# Both target_markers[i].position and lbl_origin_in_diagram are in Pad/KB local space!
 				m.position = (targets_node.position + target_markers[i].position) - lbl_origin_in_diagram
-				if i < existing_colors.size():
+				var target_col := target_markers[i].self_modulate
+				if not target_col.is_equal_approx(Color.WHITE):
+					m.self_modulate = target_col
+				elif i < existing_colors.size():
 					m.self_modulate = existing_colors[i]
 				lbl.add_child(m)
 
@@ -600,6 +641,9 @@ func _draw_arrow_callout(font: Font, label_anchor: Vector2, target_pt: Vector2, 
 
 
 func _on_title_arcs_draw() -> void:
+	if not Engine.is_editor_hint():
+		if _arc_active_timer <= 0.0 or randf() < 0.24:
+			return
 	var w := _title_lbl.size.x
 	var h := _title_lbl.size.y
 	var cx := w * 0.5

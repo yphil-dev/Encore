@@ -646,11 +646,11 @@ self_modulate = Color(0.43137255, 0.45490196, 1, 1)
 position = Vector2(309.11304, 253.56929)
 
 [node name="Circle" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/Pad/ButtonTargets" unique_id=1805968742]
-self_modulate = Color(0.999993, 0.3160177, 0.32192284, 1)
+self_modulate = Color(1, 0, 0.05882353, 1)
 position = Vector2(207.68532, 306.6981)
 
 [node name="Square" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/Pad/ButtonTargets" unique_id=69107749]
-self_modulate = Color(1, 0.49341512, 0.5019532, 1)
+self_modulate = Color(1, 0.3647059, 0.59607846, 1)
 position = Vector2(391.2212, 301.8682)
 
 [node name="Triangle" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/Pad/ButtonTargets" unique_id=678463959]
