@@ -28,9 +28,13 @@ var branch_interval: float = 7.5
 var on_freed: Callable
 var on_branch_request: Callable
 
+const WOBBLE_SEGMENTS: int = 8
+
 var _warn: MeshInstance3D
-var _line_mat: StandardMaterial3D
-var _core_mat: StandardMaterial3D
+var _line_mat: Material
+var _core_mat: Material
+var _wobble_colliders: Array[CollisionShape3D] = []
+var _wobble_base_ys: Array[float] = []
 var _age: float = 0.0
 var _hit_flash: float = 0.0
 
@@ -90,29 +94,110 @@ func setup_beam(p_key: String, p_target_pos: Vector3, p_axis: Vector3, p_length:
 	_build_visuals_and_collider()
 	_spawn_warning()
 
-func _build_visuals_and_collider() -> void:
-	var col := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(cell_size * 1.35, pillar_length, cell_size * 1.35)
-	col.shape = box
-	col.position = Vector3(0.0, pillar_length * 0.5, 0.0)
-	add_child(col)
 
-	_core_mat = StandardMaterial3D.new()
-	_core_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_core_mat.albedo_color = Color(0.02, 0.08, 0.14, 1.0)
+func _make_pillar_wobble_mat(col: Color) -> ShaderMaterial:
+	var smat := ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode unshaded;
+uniform vec4 tint : source_color = vec4(0.68, 0.25, 1.0, 1.0);
+void vertex() {
+	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float phase = wp.x * 0.022 + wp.y * 0.028 + wp.z * 0.022;
+	vec3 wobble = vec3(
+		sin(TIME * 1.35 + phase) * 9.5,
+		cos(TIME * 1.10 + phase * 1.2) * 7.5,
+		sin(TIME * 1.25 + phase * 0.9 + 1.1) * 9.5
+	);
+	wp += wobble;
+	VERTEX = (inverse(MODEL_MATRIX) * vec4(wp, 1.0)).xyz;
+}
+void fragment() {
+	ALBEDO = tint.rgb;
+}
+"""
+	smat.shader = sh
+	smat.set_shader_parameter("tint", col)
+	return smat
+
+
+func _set_mat_color(mat: Material, col: Color) -> void:
+	if mat is StandardMaterial3D:
+		(mat as StandardMaterial3D).albedo_color = col
+	elif mat is ShaderMaterial:
+		(mat as ShaderMaterial).set_shader_parameter("tint", col)
+
+
+func _get_mat_color(mat: Material) -> Color:
+	if mat is StandardMaterial3D:
+		return (mat as StandardMaterial3D).albedo_color
+	elif mat is ShaderMaterial:
+		var v = (mat as ShaderMaterial).get_shader_parameter("tint")
+		if v is Color:
+			return v
+	return _settled_color
+
+
+func _compute_wobble_offset(wp: Vector3, t_sec: float) -> Vector3:
+	var phase := wp.x * 0.022 + wp.y * 0.028 + wp.z * 0.022
+	return Vector3(
+		sin(t_sec * 1.35 + phase) * 9.5,
+		cos(t_sec * 1.10 + phase * 1.2) * 7.5,
+		sin(t_sec * 1.25 + phase * 0.9 + 1.1) * 9.5
+	)
+
+
+func _build_visuals_and_collider() -> void:
+	_wobble_colliders.clear()
+	_wobble_base_ys.clear()
+
+	if wobble_enabled:
+		var seg_len := pillar_length / float(WOBBLE_SEGMENTS)
+		for s in range(WOBBLE_SEGMENTS):
+			var col := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = Vector3(cell_size * 1.25, seg_len * 1.08, cell_size * 1.25)
+			col.shape = box
+			var base_y := (float(s) + 0.5) * seg_len
+			col.position = Vector3(0.0, base_y, 0.0)
+			add_child(col)
+			_wobble_colliders.append(col)
+			_wobble_base_ys.append(base_y)
+	else:
+		var col := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(cell_size * 1.35, pillar_length, cell_size * 1.35)
+		col.shape = box
+		col.position = Vector3(0.0, pillar_length * 0.5, 0.0)
+		add_child(col)
+
+	var init_core_col := Color(0.02, 0.08, 0.14, 1.0)
+	var init_line_col := Color(0.2, 0.95, 1.0, 1.0)
+
+	if wobble_enabled:
+		_core_mat = _make_pillar_wobble_mat(init_core_col)
+		_line_mat = _make_pillar_wobble_mat(init_line_col)
+	else:
+		var cm := StandardMaterial3D.new()
+		cm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		cm.albedo_color = init_core_col
+		_core_mat = cm
+
+		var lm := StandardMaterial3D.new()
+		lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		lm.albedo_color = init_line_col
+		_line_mat = lm
 
 	var core := MeshInstance3D.new()
 	var core_box := BoxMesh.new()
 	core_box.size = Vector3(cell_size * 0.985, pillar_length, cell_size * 0.985)
+	if wobble_enabled:
+		core_box.subdivide_height = 24
 	core.mesh = core_box
 	core.material_override = _core_mat
 	core.position = Vector3(0.0, pillar_length * 0.5, 0.0)
 	add_child(core)
-
-	_line_mat = StandardMaterial3D.new()
-	_line_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_line_mat.albedo_color = Color(0.2, 0.95, 1.0, 1.0)
 
 	var wire := MeshInstance3D.new()
 	wire.mesh = _build_wireframe()
@@ -162,22 +247,21 @@ func _process(delta: float) -> void:
 		position = hidden_pos.lerp(target_pos, 1.0 - pow(1.0 - t, 4.0))
 
 		if t < 0.80:
-			_line_mat.albedo_color = Color.from_hsv(fmod(_age * 3.5, 1.0), 0.85, 1.0)
+			_set_mat_color(_line_mat, Color.from_hsv(fmod(_age * 3.5, 1.0), 0.85, 1.0))
 		else:
-			_line_mat.albedo_color = _line_mat.albedo_color.lerp(_settled_color, (t - 0.80) / 0.20)
+			_set_mat_color(_line_mat, _get_mat_color(_line_mat).lerp(_settled_color, (t - 0.80) / 0.20))
 		return
 
+	position = target_pos
 	if wobble_enabled:
 		var t_sec := Time.get_ticks_msec() * 0.001
-		var phase := (target_pos.x * 0.022) + (target_pos.y * 0.028) + (target_pos.z * 0.022)
-		var wobble_off := Vector3(
-			sin(t_sec * 1.35 + phase) * 9.5,
-			cos(t_sec * 1.10 + phase * 1.2) * 7.5,
-			sin(t_sec * 1.25 + phase * 0.9 + 1.1) * 9.5
-		)
-		position = target_pos + wobble_off
-	else:
-		position = target_pos
+		var inv_xform := global_transform.affine_inverse()
+		for s in range(_wobble_colliders.size()):
+			var col := _wobble_colliders[s]
+			if not is_instance_valid(col):
+				continue
+			var wp := global_transform * Vector3(0.0, _wobble_base_ys[s], 0.0)
+			col.position = inv_xform * (wp + _compute_wobble_offset(wp, t_sec))
 	_update_active_state(delta)
 
 func _update_active_state(delta: float) -> void:
@@ -197,8 +281,8 @@ func take_laser_hit(hit_pos: Vector3) -> void:
 
 	_hp -= 1
 	_hit_flash = 0.25
-	_line_mat.albedo_color = Color(3.0, 3.0, 3.0, 1.0)
-	_core_mat.albedo_color = Color(0.85, 0.95, 1.0, 1.0)
+	_set_mat_color(_line_mat, Color(3.0, 3.0, 3.0, 1.0))
+	_set_mat_color(_core_mat, Color(0.85, 0.95, 1.0, 1.0))
 	_spawn_hit_pulse_band(hit_pos)
 	SFX.play("hull_hit", -1.0, 0.12)
 
@@ -240,12 +324,27 @@ func _spawn_hit_pulse_band(hit_pos: Vector3) -> void:
 func check_segment_hit(seg_a: Vector3, seg_b: Vector3) -> Variant:
 	if _dying or not _launched:
 		return null
-	# Transform the laser segment into the pillar's exact local space!
 	var inv := global_transform.affine_inverse()
 	var local_a := inv * seg_a
 	var local_b := inv * seg_b
-	# Generous hitbox matching the visual wireframe + 4m forgiveness margin
 	var half_w := (cell_size * 0.5) + 4.0
+
+	if wobble_enabled:
+		var seg_len := pillar_length / float(WOBBLE_SEGMENTS)
+		for s in range(_wobble_colliders.size()):
+			var col := _wobble_colliders[s]
+			if not is_instance_valid(col):
+				continue
+			var c_pos := col.position
+			var seg_aabb := AABB(
+				c_pos - Vector3(half_w, seg_len * 0.55, half_w),
+				Vector3(half_w * 2.0, seg_len * 1.1, half_w * 2.0)
+			)
+			var hit = seg_aabb.intersects_segment(local_a, local_b)
+			if hit != null:
+				return global_transform * (hit as Vector3)
+		return null
+
 	var aabb := AABB(Vector3(-half_w, -2.0, -half_w), Vector3(half_w * 2.0, pillar_length + 4.0, half_w * 2.0))
 	var local_hit = aabb.intersects_segment(local_a, local_b)
 	if local_hit != null:
@@ -275,12 +374,12 @@ func _shatter_pillar(hit_pos: Vector3) -> void:
 	var tw := create_tween()
 	tw.tween_interval(0.10)
 	tw.tween_method(func(t: float) -> void:
-		_line_mat.albedo_color = _line_mat.albedo_color.lerp(Color(2.4, 0.75, 0.1), t)
-		_core_mat.albedo_color = _core_mat.albedo_color.lerp(Color(0.65, 0.2, 0.02), t)
+		_set_mat_color(_line_mat, _get_mat_color(_line_mat).lerp(Color(2.4, 0.75, 0.1), t))
+		_set_mat_color(_core_mat, _get_mat_color(_core_mat).lerp(Color(0.65, 0.2, 0.02), t))
 	, 0.0, 1.0, 0.22)
 	tw.tween_method(func(t: float) -> void:
-		_line_mat.albedo_color = Color(2.4, 0.75, 0.1).lerp(Color(3.2, 3.2, 3.2), t)
-		_core_mat.albedo_color = Color(0.65, 0.2, 0.02).lerp(Color(2.8, 2.8, 2.8), t)
+		_set_mat_color(_line_mat, Color(2.4, 0.75, 0.1).lerp(Color(3.2, 3.2, 3.2), t))
+		_set_mat_color(_core_mat, Color(0.65, 0.2, 0.02).lerp(Color(2.8, 2.8, 2.8), t))
 	, 0.0, 1.0, 0.14)
 	tw.tween_callback(func() -> void:
 		SFX.play("pillar_shatter", 4.0, 0.06)
@@ -451,14 +550,14 @@ func _build_wireframe() -> ImmediateMesh:
 	var c2 := Vector3(hw, 0.0, hw)
 	var c3 := Vector3(-hw, 0.0, hw)
 
-	imm.surface_add_vertex(c0)
-	imm.surface_add_vertex(Vector3(c0.x, pillar_length, c0.z))
-	imm.surface_add_vertex(c1)
-	imm.surface_add_vertex(Vector3(c1.x, pillar_length, c1.z))
-	imm.surface_add_vertex(c2)
-	imm.surface_add_vertex(Vector3(c2.x, pillar_length, c2.z))
-	imm.surface_add_vertex(c3)
-	imm.surface_add_vertex(Vector3(c3.x, pillar_length, c3.z))
+	var v_segs := 24 if wobble_enabled else 1
+	for corner in [c0, c1, c2, c3]:
+		var top_pt := Vector3(corner.x, pillar_length, corner.z)
+		for s in range(v_segs):
+			var u0 := float(s) / float(v_segs)
+			var u1 := float(s + 1) / float(v_segs)
+			imm.surface_add_vertex(corner.lerp(top_pt, u0))
+			imm.surface_add_vertex(corner.lerp(top_pt, u1))
 
 	for r in range(1, int(pillar_length / cell_size) + 1):
 		var y := Vector3(0.0, r * cell_size, 0.0)
