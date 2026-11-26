@@ -1042,7 +1042,8 @@ func _set_exos_visible(vis: bool) -> void:
 	for node in scene.find_children("*", "Node3D", true, false):
 		var scr: Script = node.get_script()
 		var scr_path := scr.resource_path.to_lower() if scr != null else ""
-		if "exo" in node.name.to_lower() or "exo" in scr_path:
+		var n := node.name.to_lower()
+		if "exo" in n or "core" in n or "exo" in scr_path:
 			node.visible = vis
 
 func _return_to_main_menu() -> void:

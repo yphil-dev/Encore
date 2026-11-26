@@ -6,14 +6,14 @@ extends MultiMeshInstance3D
 @export var star_size: float = 0.65
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_stars()
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	# Keep the star sphere centered on the active camera so stars feel infinitely far away
 	if not Engine.is_editor_hint():
-		var cam := get_viewport().get_camera_3d()
-		if cam:
-			global_position = cam.global_position
+		rotate_y(delta * 0.005)
+		rotate_x(delta * 0.002)
 
 func _build_stars() -> void:
 	var mm := MultiMesh.new()
