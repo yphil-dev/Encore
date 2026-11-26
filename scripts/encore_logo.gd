@@ -48,10 +48,7 @@ func _apply_ship_only() -> void:
 		pillar.visible = false
 	if is_instance_valid(hull):
 		hull.visible = true
-		hull.scale = _hull_base_scale * 0.05
-		var tw := create_tween()
-		tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-		tw.tween_property(hull, "scale", _hull_base_scale, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		hull.scale = _hull_base_scale
 
 
 func reveal_pillar() -> void:

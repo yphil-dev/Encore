@@ -95,6 +95,11 @@ func _ready() -> void:
 	_ensure_built()
 
 
+func _process(_delta: float) -> void:
+	if is_instance_valid(_splash_panel) and _splash_panel.visible:
+		_set_exos_visible(false)
+
+
 func _restart_level() -> void:
 	SFX.stop_all_sfx()
 	get_tree().paused = false
@@ -546,14 +551,14 @@ func _build_hud() -> void:
 	b_prompt.add_theme_color_override("font_color", Color(0.25, 1.0, 0.78))
 	b_box.add_child(b_prompt)
 
-	# Persistent shared 3D Logo layer (ship-only on Title Screen -> stays fixed -> cage forms on Briefing)
+	# Persistent shared 3D Logo layer (hidden on Title Screen; ship fades in on Play, then cage forms on Briefing)
 	_shared_logo_holder = CenterContainer.new()
 	_shared_logo_holder.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_shared_logo_holder.offset_top = -76.0
 	_shared_logo_holder.offset_bottom = -76.0
 	_shared_logo_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_shared_logo_holder.process_mode = Node.PROCESS_MODE_ALWAYS
-	_shared_logo_holder.visible = GameData.show_splash
+	_shared_logo_holder.visible = false
 	add_child(_shared_logo_holder)
 
 	_shared_logo = LOGO_3D_SCENE.instantiate()
@@ -564,9 +569,7 @@ func _build_hud() -> void:
 
 	if GameData.show_splash:
 		get_tree().paused = true
-		var shared_logo_anim := _shared_logo.get_node_or_null("SubViewport/encore_logo")
-		if is_instance_valid(shared_logo_anim) and shared_logo_anim.has_method("show_ship_only"):
-			shared_logo_anim.show_ship_only()
+		call_deferred("_set_exos_visible", false)
 
 	# LEVEL CLEAR OVERLAY
 	_level_clear_panel = CenterContainer.new()
@@ -1032,16 +1035,24 @@ func _on_game_over_restart_pressed() -> void:
 func _on_game_over_main_menu_pressed() -> void:
 	_return_to_main_menu()
 
+func _set_exos_visible(vis: bool) -> void:
+	var scene := get_tree().current_scene
+	if not is_instance_valid(scene):
+		return
+	for node in scene.find_children("*", "Node3D", true, false):
+		var scr: Script = node.get_script()
+		var scr_path := scr.resource_path.to_lower() if scr != null else ""
+		if "exo" in node.name.to_lower() or "exo" in scr_path:
+			node.visible = vis
 
 func _return_to_main_menu() -> void:
+	SFX.stop_all_sfx()
 	GameData.reset_run()
 	GameData.current_level = 1
 	GameData.show_splash = true
-	Engine.time_scale = 1.0
-	SFX.stop_all_sfx()
 	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().reload_current_scene()
-
 
 
 func update_invert_y(inverted: bool) -> void:
@@ -1584,6 +1595,7 @@ func set_shared_logo_visible(vis: bool) -> void:
 
 func _on_splash_play_pressed() -> void:
 	GameData.show_splash = false
+	_set_exos_visible(true)
 	if is_instance_valid(_radar):
 		_radar.visible = true
 	if is_instance_valid(_top_left_bar):
@@ -1602,9 +1614,14 @@ func _on_splash_play_pressed() -> void:
 		var lvl_data: Dictionary = GameData.get_level_data()
 		_briefing_hints_lbl.text = _build_briefing_hints_text(int(lvl_data.get("exo_density", 20)))
 
-	# Keep _shared_logo locked in place while Title fades out, Briefing fades in behind it, then Pillar snaps on
+	# Show ship-only logo on Play, transition into Briefing, then snap on the Pillar cage
 	if is_instance_valid(_shared_logo_holder):
+		_shared_logo_holder.modulate.a = 1.0
 		_shared_logo_holder.visible = true
+		if is_instance_valid(_shared_logo):
+			var logo_anim := _shared_logo.get_node_or_null("SubViewport/encore_logo")
+			if is_instance_valid(logo_anim) and logo_anim.has_method("show_ship_only"):
+				logo_anim.show_ship_only()
 
 	if is_instance_valid(_briefing_panel):
 		_briefing_panel.modulate.a = 0.0

@@ -121,10 +121,10 @@ func _ready() -> void:
 	if is_instance_valid(_title_lbl):
 		_title_lbl.text = "ENCORE AGAIN"
 		_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_title_lbl.add_theme_font_size_override("font_size", 112)
+		# _title_lbl.add_theme_font_size_override("font_size", 112)
 		_title_lbl.offset_left = -560.0
 		_title_lbl.offset_right = 560.0
-		_title_lbl.offset_top = 42.0
+		_title_lbl.offset_top = 0.0
 		_title_lbl.offset_bottom = 178.0
 
 	var menu_box := get_node_or_null("MainView/MenuBox") as Control
@@ -290,7 +290,7 @@ func _show_main_view() -> void:
 	_options_view.visible = false
 	var hud := get_parent()
 	if is_instance_valid(hud) and hud.has_method("set_shared_logo_visible"):
-		hud.set_shared_logo_visible(GameData.show_splash)
+		hud.set_shared_logo_visible(false)
 	if not Engine.is_editor_hint() and is_instance_valid(_play_btn):
 		_play_btn.grab_focus()
 
