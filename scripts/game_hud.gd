@@ -1043,8 +1043,9 @@ func _set_exos_visible(vis: bool) -> void:
 		var scr: Script = node.get_script()
 		var scr_path := scr.resource_path.to_lower() if scr != null else ""
 		var n := node.name.to_lower()
-		if "exo" in n or "core" in n or "exo" in scr_path:
+		if "exo" in n or "core" in n or "exo" in scr_path or (node is OmniLight3D and "room" not in n and "arena" not in n):
 			node.visible = vis
+
 
 func _return_to_main_menu() -> void:
 	SFX.stop_all_sfx()

@@ -20,7 +20,6 @@ signal play_pressed
 @onready var _voice_btn: Button = $OptionsView/Panel/Margin/VBox/TogglesRow/VoiceMuteBtn
 
 @onready var _diagram_canvas: Control = $OptionsView/Panel/Margin/VBox/DiagramCanvas
-@onready var _key_grid: GridContainer = $OptionsView/Panel/Margin/VBox/DiagramCanvas/KeyboardCol/KeyGrid
 @onready var _pad_rect: TextureRect = $OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad
 
 const FONT_TOGGLE_ON: Font = preload("res://fonts/MeromSans-Italic.ttf")
@@ -39,16 +38,14 @@ const LABEL_TO_ACTION := {
 	"Pause Menu": &"pause_menu",
 }
 
-const KEYBOARD_ROWS := [
-	{"title": "THRUST", "action": &"thrust"},
-	{"title": "AIRBRAKE", "action": &"airbrake"},
-	{"title": "LASER GUN", "action": &"fire_laser"},
-	{"title": "TARGET LOCK", "action": &"target_lock"},
-	{"title": "FIRE MISSILE", "action": &"fire_missile"},
-	{"title": "BLAST BOMB", "action": &"nova_blast"},
-	{"title": "FLIGHT CONTROL", "action": &"flight_control"},
-	{"title": "PAUSE MENU", "action": &"pause_menu"},
-]
+const KBD_LABEL_TO_MARKERS := {
+	"Flight": ["W", "A", "S", "D", "Up", "Down", "Left", "Right"],
+	"Laser": ["LCtrl", "RCtrl"],
+	"Lock": ["LShift", "RShift"],
+	"FireMissile": ["Space"],
+	"Blast": ["B"],
+	"Pause": ["Esc"],
+}
 
 const JOY_BUTTON_TO_NODE := {
 	JOY_BUTTON_A: "Cross",
@@ -74,7 +71,6 @@ const JOY_AXIS_TO_NODE := {
 
 var _rebinding_label: Label = null
 var _rebinding_action: StringName = &""
-var _rebinding_is_pad: bool = false
 var _rebinding_original_text: String = ""
 
 var _arc_burst_timer: float = 4.2
@@ -82,7 +78,8 @@ var _arc_active_timer: float = 0.0
 var _arc_flicker_timer: float = 0.0
 
 @onready var _callout_roots: Array[Control] = [
-	$OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/Callouts
+	$OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/Callouts,
+	$OptionsView/Panel/Margin/VBox/DiagramCanvas/KeyboardCol/KeyboardIcon/Callouts,
 ]
 
 @export_range(0.5, 10.0, 0.5) var callout_line_width: float = 2.0:
@@ -110,9 +107,8 @@ func _ready() -> void:
 			if is_instance_valid(controls_box) and not controls_box.sort_children.is_connected(root.queue_redraw):
 				controls_box.sort_children.connect(root.queue_redraw)
 
-	_build_keyboard_grid()
-
 	if Engine.is_editor_hint():
+		_sync_callout_markers()
 		return
 
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -155,8 +151,8 @@ func _ready() -> void:
 	_bind_slider_selection_font(_music_slider, _music_val_lbl)
 	_bind_slider_selection_font(_sfx_slider, _sfx_val_lbl)
 
-	_load_custom_bindings()
-	_refresh_keyboard_grid()
+	_apply_fixed_keyboard_bindings()
+	_load_custom_pad_bindings()
 	_setup_rebindable_labels()
 	_show_main_view()
 	await get_tree().process_frame
@@ -251,20 +247,15 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 
-	if _rebinding_is_pad:
-		if event is InputEventJoypadButton and event.pressed:
-			_apply_new_binding(event)
-			get_viewport().set_input_as_handled()
-		elif event is InputEventJoypadMotion and absf(event.axis_value) > 0.6:
-			var clean_motion := InputEventJoypadMotion.new()
-			clean_motion.axis = event.axis
-			clean_motion.axis_value = signf(event.axis_value)
-			_apply_new_binding(clean_motion)
-			get_viewport().set_input_as_handled()
-	else:
-		if event is InputEventKey and event.pressed and not event.echo:
-			_apply_new_binding(event)
-			get_viewport().set_input_as_handled()
+	if event is InputEventJoypadButton and event.pressed:
+		_apply_new_binding(event)
+		get_viewport().set_input_as_handled()
+	elif event is InputEventJoypadMotion and absf(event.axis_value) > 0.6:
+		var clean_motion := InputEventJoypadMotion.new()
+		clean_motion.axis = event.axis
+		clean_motion.axis_value = signf(event.axis_value)
+		_apply_new_binding(clean_motion)
+		get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -307,110 +298,34 @@ func _show_options_view() -> void:
 	_sync_callout_markers()
 
 
-var _key_badges: Dictionary = {}
-
-
-func _build_keyboard_grid() -> void:
-	if not is_instance_valid(_key_grid):
-		return
-	for child in _key_grid.get_children():
-		_key_grid.remove_child(child)
-		child.free()
-	_key_badges.clear()
-
-	var pill_style := StyleBoxFlat.new()
-	pill_style.bg_color = Color(0.04, 0.12, 0.17, 0.8)
-	pill_style.border_color = Color(0.25, 1.0, 0.78, 0.45)
-	pill_style.set_border_width_all(1)
-	pill_style.set_corner_radius_all(3)
-	pill_style.content_margin_left = 8
-	pill_style.content_margin_right = 8
-	pill_style.content_margin_top = 2
-	pill_style.content_margin_bottom = 2
-
-	for row in KEYBOARD_ROWS:
-		var title_text: String = row.title
-		var action_name: StringName = row.action
-
-		var name_lbl := Label.new()
-		name_lbl.text = title_text
-		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		name_lbl.add_theme_font_override("font", FONT_TOGGLE_OFF)
-		name_lbl.add_theme_font_size_override("font_size", 13)
-		name_lbl.add_theme_color_override("font_color", Color(0.82, 0.94, 0.96))
-		_key_grid.add_child(name_lbl)
-
-		var badge := Label.new()
-		badge.custom_minimum_size = Vector2(104, 0)
-		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		badge.add_theme_font_override("font", FONT_TOGGLE_ON)
-		badge.add_theme_font_size_override("font_size", 13)
-		badge.add_theme_color_override("font_color", Color(0.25, 1.0, 0.78))
-		badge.add_theme_stylebox_override("normal", pill_style)
-		badge.mouse_filter = Control.MOUSE_FILTER_STOP
-		badge.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		badge.gui_input.connect(_on_callout_label_gui_input.bind(badge, action_name, false))
-		badge.mouse_entered.connect(func() -> void:
-			if _rebinding_label != badge:
-				badge.modulate = Color(1.25, 1.25, 1.25)
-		)
-		badge.mouse_exited.connect(func() -> void:
-			if _rebinding_label != badge:
-				badge.modulate = Color.WHITE
-		)
-		_key_grid.add_child(badge)
-		_key_badges[action_name] = badge
-
-	_refresh_keyboard_grid()
-
-
-func _refresh_keyboard_grid() -> void:
-	for action_name: StringName in _key_badges:
-		var badge: Label = _key_badges[action_name]
-		if not is_instance_valid(badge) or not InputMap.has_action(action_name):
-			continue
-		var keys: Array[String] = []
-		for ev in InputMap.action_get_events(action_name):
+func _apply_fixed_keyboard_bindings() -> void:
+	var fixed_keys := {
+		&"thrust": [KEY_W, KEY_UP],
+		&"airbrake": [KEY_S, KEY_DOWN],
+		&"fire_laser": [KEY_CTRL],
+		&"target_lock": [KEY_SHIFT],
+		&"fire_missile": [KEY_SPACE],
+		&"nova_blast": [KEY_B],
+		&"pause_menu": [KEY_ESCAPE],
+	}
+	for action: StringName in fixed_keys:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+		for ev in InputMap.action_get_events(action):
 			if ev is InputEventKey:
-				var code: Key = ev.physical_keycode if ev.physical_keycode != KEY_NONE else ev.keycode
-				if ev.physical_keycode != KEY_NONE:
-					code = DisplayServer.keyboard_get_keycode_from_physical(ev.physical_keycode)
-				var s := OS.get_keycode_string(code).to_upper()
-				if s != "" and not keys.has(s):
-					keys.append(s)
-		if action_name == &"flight_control":
-			if "Z" in keys or "Q" in keys:
-				badge.text = "ZQSD"
-			elif "W" in keys or "A" in keys:
-				badge.text = "WASD"
-			else:
-				badge.text = "ARROW KEYS"
-		else:
-			badge.text = " / ".join(keys) if not keys.is_empty() else "---"
-
-
-func _ensure_flight_action() -> void:
-	if not InputMap.has_action(&"flight_control"):
-		InputMap.add_action(&"flight_control")
-		var stick_ev := InputEventJoypadMotion.new()
-		stick_ev.axis = JOY_AXIS_LEFT_X
-		stick_ev.axis_value = 1.0
-		InputMap.action_add_event(&"flight_control", stick_ev)
-		for k: Key in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
+				InputMap.action_erase_event(action, ev)
+		for k: Key in fixed_keys[action]:
 			var kev := InputEventKey.new()
 			kev.physical_keycode = k
-			InputMap.action_add_event(&"flight_control", kev)
+			InputMap.action_add_event(action, kev)
 
 
 func _setup_rebindable_labels() -> void:
-	_ensure_flight_action()
 	for root in _callout_roots:
-		if not is_instance_valid(root):
+		if not is_instance_valid(root) or root.get_parent().name != "Pad":
 			continue
-		var is_pad := root.get_parent().name == "Pad"
 		var controls_box := root.get_node_or_null("Controls")
 		var label_parent: Node = controls_box if is_instance_valid(controls_box) else root
-
 		for lbl in label_parent.get_children():
 			if not (lbl is Label):
 				continue
@@ -421,7 +336,7 @@ func _setup_rebindable_labels() -> void:
 			lbl.add_theme_font_override("font", FONT_TOGGLE_OFF)
 			lbl.mouse_filter = Control.MOUSE_FILTER_STOP
 			lbl.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-			lbl.gui_input.connect(_on_callout_label_gui_input.bind(lbl, action_name, is_pad))
+			lbl.gui_input.connect(_on_callout_label_gui_input.bind(lbl, action_name))
 			lbl.mouse_entered.connect(func() -> void:
 				if _rebinding_label != lbl:
 					lbl.modulate = Color(0.25, 1.0, 0.78)
@@ -434,7 +349,7 @@ func _setup_rebindable_labels() -> void:
 			)
 
 
-func _on_callout_label_gui_input(event: InputEvent, lbl: Label, action: StringName, is_pad: bool) -> void:
+func _on_callout_label_gui_input(event: InputEvent, lbl: Label, action: StringName) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var focused := get_viewport().gui_get_focus_owner()
 		if focused:
@@ -442,54 +357,26 @@ func _on_callout_label_gui_input(event: InputEvent, lbl: Label, action: StringNa
 		_cancel_rebind()
 		_rebinding_label = lbl
 		_rebinding_action = action
-		_rebinding_is_pad = is_pad
 		_rebinding_original_text = lbl.text
-		if action == &"flight_control" and not is_pad:
-			lbl.text = "[ WASD / ARROWS ]"
-		else:
-			lbl.text = "[ PRESS BUTTON ]" if is_pad else "[ PRESS KEY ]"
+		lbl.text = "[ PRESS BUTTON ]"
 		lbl.modulate = Color(1.0, 0.85, 0.2)
 		SFX.play("lock_on", 2.0, 0.0)
 		get_viewport().set_input_as_handled()
 
 
 func _apply_new_binding(new_event: InputEvent) -> void:
-	if _rebinding_action == &"flight_control" and not _rebinding_is_pad and new_event is InputEventKey:
-		var phys: Key = new_event.physical_keycode
-		var logical: Key = new_event.keycode
-		var is_wasd := (phys in [KEY_W, KEY_A, KEY_S, KEY_D]) or (logical in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_Z, KEY_Q])
-		var is_arrows := (phys in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]) or (logical in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT])
-		if not is_wasd and not is_arrows:
-			return # Ignore any key other than WASD/ZQSD or Arrow keys
+	for existing in InputMap.action_get_events(_rebinding_action):
+		if (existing is InputEventJoypadButton) or (existing is InputEventJoypadMotion):
+			InputMap.action_erase_event(_rebinding_action, existing)
 
-		for existing in InputMap.action_get_events(&"flight_control"):
-			if existing is InputEventKey:
-				InputMap.action_erase_event(&"flight_control", existing)
+	InputMap.action_add_event(_rebinding_action, new_event)
+	_save_custom_pad_bindings()
 
-		var target_keys: Array = [KEY_W, KEY_A, KEY_S, KEY_D] if is_wasd else [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]
-		for k: Key in target_keys:
-			var kev := InputEventKey.new()
-			kev.physical_keycode = k
-			InputMap.action_add_event(&"flight_control", kev)
-	else:
-		for existing in InputMap.action_get_events(_rebinding_action):
-			var existing_is_pad := (existing is InputEventJoypadButton) or (existing is InputEventJoypadMotion)
-			if existing_is_pad == _rebinding_is_pad:
-				InputMap.action_erase_event(_rebinding_action, existing)
-
-		InputMap.action_add_event(_rebinding_action, new_event)
-
-	_save_custom_bindings()
-
-	var was_pad := _rebinding_is_pad
 	_rebinding_label.text = _rebinding_original_text
 	_rebinding_label.modulate = Color.WHITE
-	if was_pad:
-		_rebinding_label.add_theme_font_override("font", FONT_TOGGLE_OFF)
+	_rebinding_label.add_theme_font_override("font", FONT_TOGGLE_OFF)
 	_rebinding_label = null
 	SFX.play("lock_on", 2.5, 0.0)
-
-	_refresh_keyboard_grid()
 	_sync_callout_markers()
 
 
@@ -506,54 +393,38 @@ func _sync_callout_markers() -> void:
 		if not is_instance_valid(root) or not root.is_visible_in_tree():
 			continue
 		var diagram_node := root.get_parent() as Control
-		var is_pad := diagram_node.name == "Pad"
-		var targets_node := diagram_node.get_node_or_null("ButtonTargets") if is_pad else null
-		if is_pad and not is_instance_valid(targets_node):
+		if diagram_node.name != "Pad":
+			root.queue_redraw()
+			continue
+		var targets_node := diagram_node.get_node_or_null("ButtonTargets")
+		if not is_instance_valid(targets_node):
 			continue
 
-		var controls_box := root.get_node_or_null("Controls")
+		var controls_box := root.get_node_or_null("Controls") as Control
 		var label_parent: Node = controls_box if is_instance_valid(controls_box) else root
+		var box_offset: Vector2 = controls_box.position if is_instance_valid(controls_box) else Vector2.ZERO
 
 		for lbl in label_parent.get_children():
 			if not (lbl is Label):
 				continue
+
 			var action_name: StringName = LABEL_TO_ACTION.get(lbl.name, StringName(lbl.name.to_snake_case()))
 			if not InputMap.has_action(action_name):
 				continue
-
-			var target_points: Array[Vector2] = []
-			var target_colors: Array[Color] = []
-
-			if is_pad:
-				for tm in _get_action_target_markers(action_name, targets_node):
-					target_points.append(targets_node.position + tm.position)
-					target_colors.append(tm.self_modulate)
-			else:
-				for pt in _get_action_kbd_positions(action_name):
-					target_points.append(pt)
-					target_colors.append(Color.WHITE)
-
-			if target_points.is_empty():
+			var target_markers := _get_action_target_markers(action_name, targets_node)
+			if target_markers.is_empty():
 				continue
 
-			var existing_colors: Array[Color] = []
 			for child in lbl.get_children():
 				if child is Marker2D:
-					existing_colors.append(child.self_modulate)
 					lbl.remove_child(child)
 					child.free()
 
-			var parent_offset: Vector2 = (lbl.get_parent() as Control).position if lbl.get_parent() != root else Vector2.ZERO
-			var lbl_origin_in_diagram: Vector2 = root.position + parent_offset + lbl.position
-
-			for i in range(target_points.size()):
+			var lbl_origin_in_diagram: Vector2 = root.position + box_offset + lbl.position
+			for tm in target_markers:
 				var m := Marker2D.new()
-				m.position = target_points[i] - lbl_origin_in_diagram
-				var col := target_colors[i]
-				if not col.is_equal_approx(Color.WHITE):
-					m.self_modulate = col
-				elif i < existing_colors.size():
-					m.self_modulate = existing_colors[i]
+				m.position = (targets_node.position + tm.position) - lbl_origin_in_diagram
+				m.self_modulate = tm.self_modulate
 				lbl.add_child(m)
 
 		root.queue_redraw()
@@ -574,107 +445,31 @@ func _get_action_target_markers(action: StringName, targets_node: Node) -> Array
 	return found
 
 
-func _get_action_kbd_positions(action: StringName) -> Array[Vector2]:
-	var pts: Array[Vector2] = []
-	for ev in InputMap.action_get_events(action):
-		if ev is InputEventKey:
-			var code: Key = ev.keycode if ev.keycode != KEY_NONE else ev.physical_keycode
-			var pt := _get_kbd_key_pos(code)
-			if pt != Vector2.ZERO:
-				var duplicate := false
-				for existing in pts:
-					if existing.distance_to(pt) < 4.0:
-						duplicate = true
-						break
-				if not duplicate:
-					pts.append(pt)
-	return pts
-
-
-# Procedural QWERTY coordinate lookup in KB TextureRect space (460 x 210) — zero Marker2D nodes needed
-func _get_kbd_key_pos(code: Key) -> Vector2:
-	var u := 19.0
-	var x0 := 16.0
-
-	# Row 0: Esc & F1-F12
-	if code == KEY_ESCAPE:
-		return Vector2(x0 + 0.5 * u, 44.0)
-	if code >= KEY_F1 and code <= KEY_F12:
-		var fi := int(code - KEY_F1)
-		var group_gap := (0.5 if fi >= 4 else 0.0) + (0.5 if fi >= 8 else 0.0)
-		return Vector2(x0 + (2.0 + float(fi) + group_gap) * u, 44.0)
-
-	# Row 1: ` 1 2 3 4 5 6 7 8 9 0 - = Backspace
-	if code == KEY_BACKSPACE:
-		return Vector2(x0 + 14.0 * u, 68.0)
-	var row1 := "`1234567890-="
-	var ch := char(int(code)).to_upper() if (code >= 32 and code <= 126) else ""
-	if ch != "" and row1.find(ch) != -1:
-		return Vector2(x0 + (0.5 + float(row1.find(ch))) * u, 68.0)
-
-	# Row 2: Tab Q W E R T Y U I O P [ ] \
-	if code == KEY_TAB:
-		return Vector2(x0 + 0.75 * u, 90.0)
-	var row2 := "QWERTYUIOP[]\\"
-	if ch != "" and row2.find(ch) != -1:
-		return Vector2(x0 + (2.0 + float(row2.find(ch))) * u, 90.0)
-
-	# Row 3: Caps A S D F G H J K L ; ' Enter
-	if code == KEY_CAPSLOCK:
-		return Vector2(x0 + 0.9 * u, 112.0)
-	if code == KEY_ENTER or code == KEY_KP_ENTER:
-		return Vector2(x0 + 13.8 * u, 112.0)
-	var row3 := "ASDFGHJKL;'"
-	if ch != "" and row3.find(ch) != -1:
-		return Vector2(x0 + (2.25 + float(row3.find(ch))) * u, 112.0)
-
-	# Row 4: Shift Z X C V B N M , . / RShift + Up Arrow
-	if code == KEY_SHIFT:
-		return Vector2(x0 + 1.1 * u, 134.0)
-	if code == KEY_UP:
-		return Vector2(340.0, 134.0)
-	var row4 := "ZXCVBNM,./"
-	if ch != "" and row4.find(ch) != -1:
-		return Vector2(x0 + (2.75 + float(row4.find(ch))) * u, 134.0)
-
-	# Row 5: Ctrl Alt Space + Left / Down / Right Arrows
-	match code:
-		KEY_CTRL:
-			return Vector2(x0 + 0.75 * u, 155.0)
-		KEY_ALT:
-			return Vector2(x0 + 3.1 * u, 155.0)
-		KEY_SPACE:
-			return Vector2(x0 + 7.2 * u, 155.0)
-		KEY_LEFT:
-			return Vector2(321.0, 155.0)
-		KEY_DOWN:
-			return Vector2(340.0, 155.0)
-		KEY_RIGHT:
-			return Vector2(359.0, 155.0)
-
-	return Vector2.ZERO
-
-
-func _save_custom_bindings() -> void:
+func _save_custom_pad_bindings() -> void:
 	var cfg := ConfigFile.new()
 	for action in InputMap.get_actions():
 		if str(action).begins_with("ui_"):
 			continue
-		cfg.set_value("bindings", str(action), InputMap.action_get_events(action))
+		var pad_events: Array[InputEvent] = []
+		for ev in InputMap.action_get_events(action):
+			if (ev is InputEventJoypadButton) or (ev is InputEventJoypadMotion):
+				pad_events.append(ev)
+		cfg.set_value("pad_bindings", str(action), pad_events)
 	cfg.save(CONTROLS_SAVE_PATH)
 
 
-func _load_custom_bindings() -> void:
-	_ensure_flight_action()
+func _load_custom_pad_bindings() -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(CONTROLS_SAVE_PATH) != OK:
+	if cfg.load(CONTROLS_SAVE_PATH) != OK or not cfg.has_section("pad_bindings"):
 		return
-	for action_str: String in cfg.get_section_keys("bindings"):
+	for action_str: String in cfg.get_section_keys("pad_bindings"):
 		var action := StringName(action_str)
 		if not InputMap.has_action(action):
 			continue
-		InputMap.action_erase_events(action)
-		for ev: InputEvent in cfg.get_value("bindings", action_str, []):
+		for existing in InputMap.action_get_events(action):
+			if (existing is InputEventJoypadButton) or (existing is InputEventJoypadMotion):
+				InputMap.action_erase_event(action, existing)
+		for ev: InputEvent in cfg.get_value("pad_bindings", action_str, []):
 			InputMap.action_add_event(action, ev)
 
 
@@ -798,24 +593,32 @@ func _on_callouts_draw(root: Control) -> void:
 			if line_col.is_equal_approx(Color.WHITE):
 				line_col = Color(0.2, 0.95, 1.0, 0.9)
 
-			var text_below := lbl_rect.get_center().y > target_pt.y
-			var anchor_y := lbl_rect.position.y - 4.0 if text_below else lbl_rect.end.y + 4.0
-			var anchor_x := lbl_rect.get_center().x
-			if markers.size() > 1:
-				anchor_x += (float(i) - float(markers.size() - 1) * 0.5) * 14.0
+			var is_side_list := controls_box is VBoxContainer
+			var pts := PackedVector2Array()
 
-			var label_anchor := Vector2(anchor_x, anchor_y)
-			var mid_y := lerpf(label_anchor.y, target_pt.y, 0.5)
-			var corner_1 := Vector2(label_anchor.x, mid_y)
-			var corner_2 := Vector2(target_pt.x, mid_y)
+			if is_side_list:
+				var exit_right: bool = (lbl as Label).horizontal_alignment != HORIZONTAL_ALIGNMENT_RIGHT
+				var dir_sign := 1.0 if exit_right else -1.0
+				var anchor_x := (lbl_rect.end.x + 6.0 * scale_comp) if exit_right else (lbl_rect.position.x - 6.0 * scale_comp)
+				var anchor_y := lbl_rect.get_center().y + (float(i) - float(markers.size() - 1) * 0.5) * 3.0 * scale_comp
+				var label_anchor := Vector2(anchor_x, anchor_y)
 
-			var pts := PackedVector2Array([label_anchor])
-			if absf(corner_1.y - label_anchor.y) > 0.5:
-				pts.append(corner_1)
-			if absf(corner_2.x - corner_1.x) > 0.5:
-				pts.append(corner_2)
-			if (target_pt - corner_2).length_squared() > 0.5:
-				pts.append(target_pt)
+				# Stagger horizontal elbow by row index so parallel vertical drops never overlap
+				var row_idx := lbl.get_index()
+				var step_out := (14.0 + float(row_idx) * 10.0) * scale_comp
+				var elbow_x := anchor_x + dir_sign * step_out
+				var c1 := Vector2(elbow_x, anchor_y)
+				var c2 := Vector2(elbow_x, target_pt.y)
+				pts = PackedVector2Array([label_anchor, c1, c2, target_pt])
+			else:
+				var text_below := lbl_rect.get_center().y > target_pt.y
+				var anchor_y := lbl_rect.position.y - 4.0 if text_below else lbl_rect.end.y + 4.0
+				var anchor_x := lbl_rect.get_center().x
+				if markers.size() > 1:
+					anchor_x += (float(i) - float(markers.size() - 1) * 0.5) * 14.0
+				var label_anchor := Vector2(anchor_x, anchor_y)
+				var mid_y := lerpf(label_anchor.y, target_pt.y, 0.5)
+				pts = PackedVector2Array([label_anchor, Vector2(label_anchor.x, mid_y), Vector2(target_pt.x, mid_y), target_pt])
 
 			if pts.size() >= 2:
 				root.draw_polyline(pts, line_col, line_width, true)
