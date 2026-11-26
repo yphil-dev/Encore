@@ -44,27 +44,27 @@ _subresources={
 "materials": {
 "Barrel": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/wing_one/Barrel.tres",
+"use_external/fallback_path": "res://materials/wing/Barrel.tres",
 "use_external/path": "uid://bsyw43bihxfbn"
 },
 "Body": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/wing_one/Body.tres",
+"use_external/fallback_path": "res://materials/wing/Body.tres",
 "use_external/path": "uid://damwikc31wfhs"
 },
 "Eye": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/wing_one/Eye.tres",
+"use_external/fallback_path": "res://materials/wing/Eye.tres",
 "use_external/path": "uid://dlcqokdqwtff3"
 },
 "Muzzle": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/wing_one/Muzzle.tres",
+"use_external/fallback_path": "res://materials/wing/Muzzle.tres",
 "use_external/path": "uid://cvk65d7o37tnh"
 },
 "TopBack": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/wing_one/TopBack.tres",
+"use_external/fallback_path": "res://materials/wing/TopBack.tres",
 "use_external/path": "uid://gerjs1nhqehj"
 }
 }

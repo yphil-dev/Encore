@@ -44,37 +44,37 @@ _subresources={
 "materials": {
 "Barrel": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/tank_one/Barrel.tres",
+"use_external/fallback_path": "res://materials/tank/Barrel.tres",
 "use_external/path": "uid://cbwy6p38u8pl4"
 },
 "Exhaust": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/tank_one/Exhaust.tres",
+"use_external/fallback_path": "res://materials/tank/Exhaust.tres",
 "use_external/path": "uid://b6vicjwrin82b"
 },
 "Eye.002": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/tank_one/Eye.002.tres",
+"use_external/fallback_path": "res://materials/tank/Eye.002.tres",
 "use_external/path": "uid://gyaa1w1bmvcq"
 },
 "Hull": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/tank_one/Hull.tres",
+"use_external/fallback_path": "res://materials/tank/Hull.tres",
 "use_external/path": "uid://drwx065eanhgf"
 },
 "Muzzle": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/tank_one/Muzzle.tres",
+"use_external/fallback_path": "res://materials/tank/Muzzle.tres",
 "use_external/path": "uid://vcrysq12njdi"
 },
 "Rim": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/tank_one/Rim.tres",
+"use_external/fallback_path": "res://materials/tank/Rim.tres",
 "use_external/path": "uid://bksripb76dmbk"
 },
 "Wings": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/tank_one/Wings.tres",
+"use_external/fallback_path": "res://materials/tank/Wings.tres",
 "use_external/path": "uid://ckbm8qdsp1udi"
 }
 }

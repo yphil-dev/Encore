@@ -44,32 +44,32 @@ _subresources={
 "materials": {
 "Barrel": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/eye_one/Barrel.tres",
+"use_external/fallback_path": "res://materials/eye/Barrel.tres",
 "use_external/path": "uid://bebyahnebnke7"
 },
 "Eye": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/eye_one/Eye.tres",
+"use_external/fallback_path": "res://materials/eye/Eye.tres",
 "use_external/path": "uid://bgwsyfu32jvgh"
 },
 "Iris": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/eye_one/Iris.tres",
+"use_external/fallback_path": "res://materials/eye/Iris.tres",
 "use_external/path": "uid://bjayf7d2gqeyt"
 },
 "Muzzle": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/eye_one/Muzzle.tres",
+"use_external/fallback_path": "res://materials/eye/Muzzle.tres",
 "use_external/path": "uid://bl8cglfoiylcm"
 },
 "Pupil": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/eye_one/Pupil.tres",
+"use_external/fallback_path": "res://materials/eye/Pupil.tres",
 "use_external/path": "uid://jj1ukih1dmp0"
 },
 "Sphere": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/eye_one/Sphere.tres",
+"use_external/fallback_path": "res://materials/eye/Sphere.tres",
 "use_external/path": "uid://cxowbc8wjq2ta"
 }
 }

@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://drdno0sv42d67"
-path="res://.godot/imported/quad_one.wav-7214bc663f4f8748dccea3d49357d9fd.sample"
+uid="uid://v4ypkbemttcc"
+path="res://.godot/imported/wing.wav-83b444fa697407b98d9e36f88f9ba5b5.sample"
 
 [deps]
 
-source_file="res://audio/enemies/quad_one.wav"
-dest_files=["res://.godot/imported/quad_one.wav-7214bc663f4f8748dccea3d49357d9fd.sample"]
+source_file="res://audio/enemies/wing.wav"
+dest_files=["res://.godot/imported/wing.wav-83b444fa697407b98d9e36f88f9ba5b5.sample"]
 
 [params]
 

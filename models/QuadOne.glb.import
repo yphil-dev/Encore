@@ -44,47 +44,47 @@ _subresources={
 "materials": {
 "Arm": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/quad_one/Arm.tres",
+"use_external/fallback_path": "res://materials/quad/Arm.tres",
 "use_external/path": "uid://ds07s6a38pe6c"
 },
 "Barrel": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/quad_one/Barrel.tres",
+"use_external/fallback_path": "res://materials/quad/Barrel.tres",
 "use_external/path": "uid://fj5rwnkxty2k"
 },
 "Belly": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/quad_one/Belly.tres",
+"use_external/fallback_path": "res://materials/quad/Belly.tres",
 "use_external/path": "uid://cw343wj3m5oqw"
 },
 "Body": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/quad_one/Body.tres",
+"use_external/fallback_path": "res://materials/quad/Body.tres",
 "use_external/path": "uid://qmkqqj85ttte"
 },
 "Face": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/quad_one/Face.tres",
+"use_external/fallback_path": "res://materials/quad/Face.tres",
 "use_external/path": "uid://cewdnl5354foa"
 },
 "Motor": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/quad_one/Motor.tres",
+"use_external/fallback_path": "res://materials/quad/Motor.tres",
 "use_external/path": "uid://cut2t4x1u34js"
 },
 "Mouth": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/quad_one/Mouth.tres",
+"use_external/fallback_path": "res://materials/quad/Mouth.tres",
 "use_external/path": "uid://4ix771j5undi"
 },
 "Muzzle": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/quad_one/Muzzle.tres",
+"use_external/fallback_path": "res://materials/quad/Muzzle.tres",
 "use_external/path": "uid://dxahp6uvbmfdp"
 },
 "Ring": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/quad_one/Ring.tres",
+"use_external/fallback_path": "res://materials/quad/Ring.tres",
 "use_external/path": "uid://vhnx27jxw4q5"
 }
 }

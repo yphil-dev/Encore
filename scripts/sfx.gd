@@ -148,10 +148,9 @@ func _ready() -> void:
 		_sounds["blast_boom"] = blast_boom
 
 	if ResourceLoader.exists("res://audio/enemies/deployed.wav"):
-		print("yep")
 		_sounds["deployed_suffix"] = load("res://audio/enemies/deployed.wav")
 
-	for enemy_name in ["quad_one", "eye_one", "wing_one", "tank_one"]:
+	for enemy_name in ["quad", "eye", "wing", "tank"]:
 		var enemy_path := "res://audio/enemies/%s.wav" % enemy_name
 		if ResourceLoader.exists(enemy_path):
 			_sounds["voice_" + enemy_name] = load(enemy_path)

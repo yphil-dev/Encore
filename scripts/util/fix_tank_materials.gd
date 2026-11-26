@@ -12,13 +12,13 @@ func _run() -> void:
 		"Muzzle":  Color("#ffaa00"), # Warm muzzle tip (flashes red on shot)
 	}
 
-	DirAccess.make_dir_recursive_absolute("res://materials/tank_one")
+	DirAccess.make_dir_recursive_absolute("res://materials/tank")
 
 	for mat_name in palette.keys():
-		var path := "res://materials/tank_one/%s.tres" % mat_name
+		var path := "res://materials/tank/%s.tres" % mat_name
 		var mat: StandardMaterial3D = load(path) if ResourceLoader.exists(path) else StandardMaterial3D.new()
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.albedo_color = palette[mat_name]
 		ResourceSaver.save(mat, path)
 
-	print("Saved all Tank One materials to res://materials/tank_one/!")
+	print("Saved all Tank One materials to res://materials/tank/!")

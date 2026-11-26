@@ -14,10 +14,10 @@ func _run() -> void:
 		"Muzzle": Color("#ffaa00"), # Overheated amber-gold muzzle tip
 	}
 
-	DirAccess.make_dir_recursive_absolute("res://materials/quad_one")
+	DirAccess.make_dir_recursive_absolute("res://materials/quad")
 
 	for mat_name in palette.keys():
-		var path := "res://materials/quad_one/%s.tres" % mat_name
+		var path := "res://materials/quad/%s.tres" % mat_name
 		var mat: StandardMaterial3D = load(path) if ResourceLoader.exists(path) else StandardMaterial3D.new()
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.albedo_color = palette[mat_name]
