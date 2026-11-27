@@ -718,7 +718,7 @@ func _handle_weapons(delta: float) -> void:
 		if hit_target != null:
 			_spawn_big_impact_flare(hit_pos, Color(0.3, 2.8, 3.0, 1.0))
 			if hit_target.has_method("register_hit"):
-				hit_target.register_hit(global_position, 1)
+				hit_target.register_hit(global_position, GameData.PLAYER_LASER_DAMAGE)
 			else:
 				if spawner and spawner.has_method("destroy_target"):
 					spawner.destroy_target(hit_target)
@@ -1365,7 +1365,7 @@ func trigger_nova_blast() -> void:
 	if _is_dead:
 		return
 
-	# Clear active target lock since all targets are being vaporized
+	# Clear active target lock before applying the global blast.
 	if "_locked_target" in self:
 		_locked_target = null
 
@@ -1382,16 +1382,21 @@ func trigger_nova_blast() -> void:
 		_hud.trigger_flash(Color(1.0, 0.25, 0.45, 0.65))
 
 	var total_blast_points := 0
+	var blast_damage := maxi(GameData.PLAYER_BOMB_DAMAGE, 0)
 	var enemies := get_tree().get_nodes_in_group("enemy_drone").duplicate()
 	for enemy in enemies:
 		if not is_instance_valid(enemy):
+			continue
+		var current_hp := maxi(int(enemy.get("hp")), 1)
+		if blast_damage < current_hp:
+			enemy.set("hp", current_hp - blast_damage)
 			continue
 		var pts := int(enemy.get("score_value"))
 		total_blast_points += pts if pts > 0 else 100
 		if enemy.has_method("_die"):
 			enemy._die(true)
 		elif enemy.has_method("take_damage"):
-			enemy.take_damage(9999)
+			enemy.take_damage(blast_damage)
 		else:
 			enemy.queue_free()
 

@@ -184,7 +184,7 @@ func _update_missiles(delta: float) -> void:
 		var hit := _check_hit(old_pos, new_pos)
 		if hit != null:
 			if hit.has_method("register_hit"):
-				hit.register_hit(old_pos, 2)
+				hit.register_hit(old_pos, GameData.PLAYER_MISSILE_DAMAGE)
 			elif spawner and spawner.has_method("destroy_target"):
 				spawner.destroy_target(hit)
 			node.queue_free()

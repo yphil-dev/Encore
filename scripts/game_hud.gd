@@ -96,7 +96,7 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	if is_instance_valid(_splash_panel) and _splash_panel.visible:
+	if GameData.show_splash and is_instance_valid(_splash_panel) and _splash_panel.visible:
 		_set_exos_visible(false)
 
 
@@ -580,10 +580,12 @@ func _build_hud() -> void:
 	_briefing_hints_lbl.add_theme_font_override("font", font_small)
 	_briefing_hints_lbl.add_theme_font_size_override("font_size", 17)
 	_briefing_hints_lbl.add_theme_color_override("font_color", Color(0.75, 0.91, 0.98))
+	_briefing_hints_lbl.add_theme_color_override("font_outline_color", Color(0.01, 0.05, 0.08, 0.95))
+	_briefing_hints_lbl.add_theme_constant_override("outline_size", 3)
 	b_box.add_child(_briefing_hints_lbl)
 
 	var b_prompt := Label.new()
-	b_prompt.text = "CLICK MOUSE OR PRESS [X / RETURN] TO ENTER LEVEL %d" % GameData.current_level
+	b_prompt.text = "ENTER %s" % str(lvl_data.get("name"))
 	b_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b_prompt.add_theme_font_override("font", font_big)
 	b_prompt.add_theme_font_size_override("font_size", 22)
@@ -1681,8 +1683,6 @@ func _build_briefing_hints_text(goal_count: int) -> String:
 	var blast_txt := _get_binding_text(&"nova_blast")
 	return (
 		"DESTROY ALL %d EXO CORES TO CLEAR THE SECTOR\n\n" % goal_count
-		+ "[%s] THRUST   |   [%s] BRAKE   |   [MOUSE] AIM\n" % [thrust_txt, brake_txt]
-		+ "[LMB / %s] LASERS   |   [RMB / %s] MISSILES   |   [MMB / %s] LOCK   |   [%s] BLAST" % [laser_txt, missile_txt, lock_txt, blast_txt]
 	)
 
 

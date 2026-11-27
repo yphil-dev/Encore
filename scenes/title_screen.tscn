@@ -4,6 +4,7 @@
 [ext_resource type="FontFile" uid="uid://cqs4saroqorfc" path="res://fonts/MeromSans-Medium.ttf" id="2_font_big"]
 [ext_resource type="FontFile" uid="uid://ciah7drky0phr" path="res://fonts/MeromSans-Italic.ttf" id="3_font_small"]
 [ext_resource type="FontFile" uid="uid://b35m5o65lgh5m" path="res://fonts/koskobold-bold.ttf" id="4_font_studio"]
+[ext_resource type="FontFile" uid="uid://ssvdqjca5xca" path="res://fonts/Industrial-Regular.ttf" id="5_font_title"]
 [ext_resource type="Texture2D" uid="uid://cwnjg0hkfwpvc" path="res://sprites/keyboard.svg" id="5_tex_kbd"]
 [ext_resource type="Texture2D" uid="uid://dtgqeocgksd0u" path="res://sprites/mouse.svg" id="6_3yumr"]
 [ext_resource type="Texture2D" uid="uid://dn0jwimpbplvr" path="res://sprites/ps4.svg" id="6_tex_ps4"]
@@ -71,17 +72,17 @@ layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -420.0
-offset_top = 190.0
-offset_right = 420.0
-offset_bottom = 290.0
+offset_left = -855.0
+offset_top = 220.0
+offset_right = 855.0
+offset_bottom = 596.0004
 grow_horizontal = 2
 theme_override_colors/font_color = Color(0.85, 1, 0.95, 1)
 theme_override_colors/font_outline_color = Color(0.1, 0.95, 1, 0.85)
 theme_override_constants/outline_size = 6
-theme_override_fonts/font = ExtResource("2_font_big")
-theme_override_font_sizes/font_size = 248
-text = "ENCORE AGAIN"
+theme_override_fonts/font = ExtResource("5_font_title")
+theme_override_font_sizes/font_size = 352
+text = "ENCOREAGAIN"
 horizontal_alignment = 1
 vertical_alignment = 1
 
@@ -209,6 +210,7 @@ theme_override_font_sizes/font_size = 18
 text = " Studio"
 
 [node name="OptionsView" type="CenterContainer" parent="." unique_id=459198579]
+visible = false
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0

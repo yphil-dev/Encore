@@ -20,6 +20,11 @@ var saved_hull: int = -1  # -1 = use ship's max_hull on fresh run
 var voice_muted: bool = false
 var auto_stabilize: bool = true
 
+# Player weapon damage balance
+const PLAYER_LASER_DAMAGE: int = 1
+const PLAYER_MISSILE_DAMAGE: int = 2
+const PLAYER_BOMB_DAMAGE: int = 9999
+
 const MAX_BLAST_CHARGES := 4
 var blast_charges: int = 0
 

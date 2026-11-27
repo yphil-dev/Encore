@@ -29,6 +29,9 @@ signal play_pressed
 
 const FONT_TOGGLE_ON: Font = preload("res://fonts/MeromSans-Italic.ttf")
 const FONT_TOGGLE_OFF: Font = preload("res://fonts/MeromSans-Regular.ttf")
+const TITLE_TEXTS := ["ENCOREAGAIN", "AGAINENCORE"]
+
+static var _has_shown_title: bool = false
 
 var _rebinding_btn: Button = null
 var _rebinding_action: StringName = &""
@@ -39,6 +42,7 @@ var _center_hovered: bool = false
 var _arc_burst_timer: float = 4.2
 var _arc_active_timer: float = 0.0
 var _arc_flicker_timer: float = 0.0
+var _title_flicker: float = 0.0
 
 @export_range(0.5, 10.0, 0.5) var callout_line_width: float = 2.0:
 	set(value):
@@ -70,8 +74,8 @@ func _ready() -> void:
 		# _title_lbl.add_theme_font_size_override("font_size", 112)
 		_title_lbl.offset_left = -560.0
 		_title_lbl.offset_right = 560.0
-		_title_lbl.offset_top = 0.0
-		_title_lbl.offset_bottom = 178.0
+		_title_lbl.offset_top = 26.0
+		_title_lbl.offset_bottom = 26.0
 
 	var menu_box := get_node_or_null("MainView/MenuBox") as Control
 	if is_instance_valid(menu_box):
@@ -147,22 +151,27 @@ func _process(delta: float) -> void:
 		return
 
 	if is_instance_valid(_title_lbl) and _title_lbl.is_visible_in_tree():
+		var idle_power := 0.5 + 0.5 * sin(_t * 0.72 + sin(_t * 0.19) * 0.8)
 		if _arc_active_timer > 0.0:
 			_arc_active_timer -= delta
 			_arc_flicker_timer -= delta
 			if _arc_flicker_timer <= 0.0:
-				_arc_flicker_timer = randf_range(0.02, 0.06)
+				_arc_flicker_timer = randf_range(0.04, 0.13)
+				_title_flicker = randf_range(0.38, 1.0)
 				_title_lbl.queue_redraw()
 			if _arc_active_timer <= 0.0:
-				_arc_burst_timer = randf_range(2.2, 5.2)
+				_arc_burst_timer = randf_range(2.8, 7.5)
 				_title_lbl.queue_redraw()
 		else:
+			_title_flicker = move_toward(_title_flicker, 0.0, delta * 1.8)
 			_arc_burst_timer -= delta
 			if _arc_burst_timer <= 0.0:
-				_arc_active_timer = randf_range(0.90, 1.15)
+				_arc_active_timer = randf_range(1.2, 2.35)
 				_arc_flicker_timer = 0.0
+				_title_flicker = randf_range(0.72, 1.0)
 				SFX.play("electric_buzz", -14.0, 0.14)
 				_title_lbl.queue_redraw()
+		_update_title_electric_style(idle_power)
 
 	if is_instance_valid(_diagram_canvas) and _diagram_canvas.is_visible_in_tree():
 		_diagram_canvas.queue_redraw()
@@ -215,9 +224,11 @@ func _unhandled_input(event: InputEvent) -> void:
 func _show_main_view() -> void:
 	if GameData.show_splash:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		_update_title_for_display()
 	_cancel_rebind()
-	_arc_burst_timer = 4.2
+	_arc_burst_timer = randf_range(2.0, 5.6)
 	_arc_active_timer = 0.0
+	_title_flicker = 0.0
 	_main_view.visible = true
 	_options_view.visible = false
 	var hud := get_parent()
@@ -225,6 +236,16 @@ func _show_main_view() -> void:
 		hud.set_shared_logo_visible(false)
 	if not Engine.is_editor_hint() and is_instance_valid(_play_btn):
 		_play_btn.grab_focus()
+
+
+func _update_title_for_display() -> void:
+	if not is_instance_valid(_title_lbl):
+		return
+	if not _has_shown_title:
+		_title_lbl.text = TITLE_TEXTS[0]
+		_has_shown_title = true
+		return
+	_title_lbl.text = TITLE_TEXTS.pick_random()
 
 
 func _show_options_view() -> void:
@@ -399,48 +420,75 @@ func _marker_color(m: Marker2D) -> Color:
 	return m.self_modulate
 
 
+func _update_title_electric_style(idle_power: float) -> void:
+	var power := clampf(0.10 + idle_power * 0.12 + _title_flicker * 0.72, 0.0, 1.0)
+	var fill := Color(0.56, 0.68, 0.70, 1.0).lerp(Color(0.92, 1.0, 0.98, 1.0), power)
+	var outline := Color(0.03, 0.24, 0.29, 0.72).lerp(Color(0.12, 0.82, 0.92, 0.96), power)
+	var glow := Color(0.02, 0.34, 0.40, 0.06).lerp(Color(0.08, 0.82, 0.94, 0.30), power)
+	_title_lbl.add_theme_color_override("font_color", fill)
+	_title_lbl.add_theme_color_override("font_outline_color", outline)
+	_title_lbl.add_theme_color_override("font_shadow_color", glow)
+	_title_lbl.add_theme_constant_override("shadow_offset_x", 0)
+	_title_lbl.add_theme_constant_override("shadow_offset_y", 0)
+	_title_lbl.add_theme_constant_override("shadow_outline_size", 8 + int(roundf(power * 12.0)))
+
+
 func _on_title_arcs_draw() -> void:
-	if not Engine.is_editor_hint():
-		if _arc_active_timer <= 0.0 or randf() < 0.24:
-			return
+	if not Engine.is_editor_hint() and (_arc_active_timer <= 0.0 or _title_flicker < 0.28):
+		return
 	var w := _title_lbl.size.x
 	var h := _title_lbl.size.y
 	var cx := w * 0.5
-	var top_y := h * 0.18
-	var bot_y := h * 0.82
+	var top_y := h * 0.16
+	var bot_y := h * 0.84
+	var arc_power := 0.7 if Engine.is_editor_hint() else _title_flicker
 
-	# Deterministic stepped random seed (~24 fps crackle) so bolts snap sharply like real electricity
+	# Stepped deterministic seed keeps each electrical shape stable for a few frames.
 	var rng := RandomNumberGenerator.new()
-	rng.seed = int(floor(_t * 24.0)) * 7919 + 1337
+	rng.seed = int(floor(_t * 18.0)) * 7919 + 1337
 
-	var half_span := 420.0
+	var half_span := minf(w * 0.47, 530.0)
 	var anchors: Array[Vector2] = [
-		Vector2(cx - half_span, top_y),
-		Vector2(cx - half_span * 0.55, top_y - 6.0),
-		Vector2(cx - half_span * 0.08, top_y),
-		Vector2(cx + half_span * 0.48, top_y - 5.0),
-		Vector2(cx + half_span, top_y + 3.0),
-		Vector2(cx - half_span * 0.85, bot_y),
-		Vector2(cx - half_span * 0.18, bot_y + 4.0),
-		Vector2(cx + half_span * 0.62, bot_y),
+		Vector2(cx - half_span, top_y + 4.0),
+		Vector2(cx - half_span * 0.62, top_y - 8.0),
+		Vector2(cx - half_span * 0.18, top_y + 2.0),
+		Vector2(cx + half_span * 0.28, top_y - 6.0),
+		Vector2(cx + half_span * 0.72, top_y),
+		Vector2(cx + half_span, top_y + 5.0),
+		Vector2(cx - half_span * 0.88, bot_y - 2.0),
+		Vector2(cx - half_span * 0.35, bot_y + 7.0),
+		Vector2(cx + half_span * 0.18, bot_y),
+		Vector2(cx + half_span * 0.82, bot_y + 4.0),
 	]
 
-	for b in range(3):
-		if rng.randf() < 0.25:
+	for b in range(rng.randi_range(2, 5)):
+		if rng.randf() < 0.18:
 			continue
 		var i0 := rng.randi_range(0, anchors.size() - 1)
-		var i1 := (i0 + rng.randi_range(1, 3)) % anchors.size()
-		var p0 := anchors[i0]
-		var p1 := anchors[i1]
-		var alpha := rng.randf_range(0.55, 1.0)
-		_draw_jagged_bolt(_title_lbl, p0, p1, rng, 18.0, alpha, true)
+		var i1 := (i0 + rng.randi_range(3, anchors.size() - 3)) % anchors.size()
+		for attempt in range(5):
+			var candidate := rng.randi_range(0, anchors.size() - 1)
+			if anchors[i0].distance_to(anchors[candidate]) >= half_span * 0.65:
+				i1 = candidate
+				break
+		var alpha := arc_power * rng.randf_range(0.42, 0.82)
+		_draw_jagged_bolt(
+			_title_lbl,
+			anchors[i0],
+			anchors[i1],
+			rng,
+			rng.randf_range(14.0, 28.0),
+			alpha,
+			true
+		)
 
 
 func _draw_jagged_bolt(canvas: Control, p0: Vector2, p1: Vector2, rng: RandomNumberGenerator, jag: float, alpha: float, allow_branch: bool) -> void:
-	var segs := 8
 	var delta := p1 - p0
+	var segs := clampi(int(delta.length() / 58.0), 8, 16)
 	var perp := Vector2(-delta.y, delta.x).normalized()
 	var pts := PackedVector2Array([p0])
+	var branched := false
 
 	for s in range(1, segs):
 		var u := float(s) / float(segs)
@@ -449,17 +497,19 @@ func _draw_jagged_bolt(canvas: Control, p0: Vector2, p1: Vector2, rng: RandomNum
 		var pt := p0.lerp(p1, u) + perp * offset
 		pts.append(pt)
 
-		# Occasional sharp sub-branch fork
-		if allow_branch and s == 3 and rng.randf() < 0.55:
-			var fork_end := pt + (delta.normalized() * rng.randf_range(18.0, 38.0)) + perp * rng.randf_range(-24.0, 24.0)
-			_draw_jagged_bolt(canvas, pt, fork_end, rng, jag * 0.55, alpha * 0.7, false)
+		if allow_branch and not branched and s > 2 and s < segs - 2 and rng.randf() < 0.14:
+			branched = true
+			var fork_end := pt + delta.normalized() * rng.randf_range(24.0, 58.0) + perp * rng.randf_range(-42.0, 42.0)
+			_draw_jagged_bolt(canvas, pt, fork_end, rng, jag * 0.48, alpha * 0.52, false)
 
 	pts.append(p1)
 
-	var col_glow := Color(0.15, 0.95, 1.0, 0.32 * alpha)
-	var col_core := Color(0.85, 1.0, 0.98, 0.92 * alpha)
-	canvas.draw_polyline(pts, col_glow, 4.0, true)
-	canvas.draw_polyline(pts, col_core, 1.3, true)
+	var col_haze := Color(0.03, 0.48, 0.58, 0.08 * alpha)
+	var col_glow := Color(0.10, 0.78, 0.88, 0.26 * alpha)
+	var col_core := Color(0.82, 0.98, 0.96, 0.86 * alpha)
+	canvas.draw_polyline(pts, col_haze, 8.0, true)
+	canvas.draw_polyline(pts, col_glow, 3.8, true)
+	canvas.draw_polyline(pts, col_core, 1.15, true)
 
 
 func _setup_center_action_buttons() -> void:
