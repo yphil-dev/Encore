@@ -292,9 +292,14 @@ func _physics_process(delta: float) -> void:
 	var kbd_flight := _get_kbd_flight_input()
 
 	var raw_pitch := pad_axes.y
-	var target_pitch := (-raw_pitch if invert_y else raw_pitch) * pitch_speed
+	var use_invert := GameData.invert_pitch if "invert_pitch" in GameData else invert_y
+	var target_pitch := (-raw_pitch if use_invert else raw_pitch) * pitch_speed
 	var target_yaw := pad_axes.x * yaw_speed
-	var target_roll := kbd_flight.x * roll_speed
+
+	# Support both legacy kbd_flight.x and your new rebindable bank_left / bank_right actions
+	var action_bank := Input.get_action_strength("bank_left") - Input.get_action_strength("bank_right")
+	var net_bank := clampf(action_bank if not is_zero_approx(action_bank) else kbd_flight.x, -1.0, 1.0)
+	var target_roll := net_bank * roll_speed
 
 	if Input.is_key_pressed(KEY_E):
 		target_roll -= roll_speed
@@ -311,23 +316,22 @@ func _physics_process(delta: float) -> void:
 
 	# Always-on Mouse Look (pitch & yaw directly from relative mouse motion)
 	if _mouse_look_delta.length_squared() > 0.0:
-		var m_pitch := (-_mouse_look_delta.y if invert_y else _mouse_look_delta.y) * mouse_sensitivity
+		var m_pitch := (-_mouse_look_delta.y if use_invert else _mouse_look_delta.y) * mouse_sensitivity
 		var m_yaw := -_mouse_look_delta.x * mouse_sensitivity
 		rotate_object_local(Vector3.RIGHT, m_pitch)
 		rotate_object_local(Vector3.UP, m_yaw)
 		_mouse_look_delta = Vector2.ZERO
 
-	# Slowly auto-stabilize roll back upright (canopy +Y aligned to world UP, facing -Z)
-	# if absf(target_roll) < 0.05:
-	# 	var fwd := -global_transform.basis.z
-	# 	var world_up := Vector3.UP
-	# 	var target_up := (world_up - fwd * fwd.dot(world_up))
-	# 	if target_up.length_squared() > 0.001:
-	# 		target_up = target_up.normalized()
-	# 		var current_up := global_transform.basis.y
-	# 		var roll_error := current_up.signed_angle_to(target_up, fwd)
-	# 		rotate_object_local(Vector3.FORWARD, roll_error * 1.15 * delta)
-
+	# Auto-stabilize roll back upright when enabled in Options and not actively banking
+	if GameData.auto_stabilize and absf(target_roll) < 0.05:
+		var fwd := -global_transform.basis.z
+		var world_up := Vector3.UP
+		var target_up := (world_up - fwd * fwd.dot(world_up))
+		if target_up.length_squared() > 0.001:
+			target_up = target_up.normalized()
+			var current_up := global_transform.basis.y
+			var roll_error := current_up.signed_angle_to(target_up, fwd)
+			rotate_object_local(Vector3.FORWARD, roll_error * 2.2 * delta)
 
 	var forward_dir := -transform.basis.z
 

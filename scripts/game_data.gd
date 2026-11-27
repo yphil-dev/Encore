@@ -18,6 +18,7 @@ var homing_missiles: int = 0
 var saved_lives: int = -1 # -1 = use ship's max_lives on fresh run
 var saved_hull: int = -1  # -1 = use ship's max_hull on fresh run
 var voice_muted: bool = false
+var auto_stabilize: bool = true
 
 const MAX_BLAST_CHARGES := 4
 var blast_charges: int = 0

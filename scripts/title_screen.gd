@@ -16,8 +16,10 @@ signal play_pressed
 @onready var _music_val_lbl: Label = $OptionsView/Panel/Margin/VBox/AudioGrid/MusicVal
 @onready var _sfx_slider: HSlider = $OptionsView/Panel/Margin/VBox/AudioGrid/SfxSlider
 @onready var _sfx_val_lbl: Label = $OptionsView/Panel/Margin/VBox/AudioGrid/SfxVal
+
 @onready var _invert_btn: Button = $OptionsView/Panel/Margin/VBox/TogglesRow/InvertPitchBtn
 @onready var _voice_btn: Button = $OptionsView/Panel/Margin/VBox/TogglesRow/VoiceMuteBtn
+@onready var _stabilize_btn: Button = $OptionsView/Panel/Margin/VBox/TogglesRow/AutoStabilizeBtn
 
 @onready var _diagram_canvas: Control = $OptionsView/Panel/Margin/VBox/DiagramCanvas
 @onready var _center_actions: VBoxContainer = $OptionsView/Panel/Margin/VBox/DiagramCanvas/MouseCol/CenterActions
@@ -86,7 +88,7 @@ func _ready() -> void:
 		credits_row.offset_top = -54.0
 		credits_row.offset_bottom = -18.0
 
-	for btn in [_play_btn, _options_btn, _back_btn, _invert_btn, _voice_btn]:
+	for btn in [_play_btn, _options_btn, _back_btn, _invert_btn, _stabilize_btn, _voice_btn]:
 		if is_instance_valid(btn):
 			btn.add_theme_font_override("font", FONT_TOGGLE_OFF)
 			var update_btn_font := func() -> void:
@@ -136,7 +138,9 @@ func _ready() -> void:
 
 	_music_slider.value_changed.connect(_on_music_changed)
 	_sfx_slider.value_changed.connect(_on_sfx_changed)
+
 	_invert_btn.pressed.connect(_on_invert_pressed)
+	_stabilize_btn.pressed.connect(_on_stabilize_pressed)
 	_voice_btn.pressed.connect(_on_voice_pressed)
 
 	$MainView/CreditsRow/YPhilBtn.pressed.connect(func() -> void:
@@ -646,7 +650,6 @@ func _ensure_default_bindings() -> void:
 				InputMap.action_add_event(action, kev)
 
 
-
 func _save_custom_bindings() -> void:
 	var cfg := ConfigFile.new()
 	for action in InputMap.get_actions():
@@ -661,6 +664,12 @@ func _save_custom_bindings() -> void:
 				pad_events.append(ev)
 		cfg.set_value("kb_bindings", str(action), kb_events)
 		cfg.set_value("pad_bindings", str(action), pad_events)
+
+	cfg.set_value("options", "music_volume", GameData.music_volume)
+	cfg.set_value("options", "sfx_volume", GameData.sfx_volume)
+	cfg.set_value("options", "invert_pitch", GameData.invert_pitch)
+	cfg.set_value("options", "auto_stabilize", GameData.auto_stabilize)
+	cfg.set_value("options", "voice_muted", GameData.voice_muted)
 	cfg.save(CONTROLS_SAVE_PATH)
 
 
@@ -676,46 +685,55 @@ func _load_custom_bindings() -> void:
 			for existing in InputMap.action_get_events(action):
 				if existing is InputEventKey:
 					InputMap.action_erase_event(action, existing)
-			for ev: InputEvent in cfg.get_value("kb_bindings", action_str, []):
-				InputMap.action_add_event(action, ev)
-	if cfg.has_section("pad_bindings"):
-		for action_str: String in cfg.get_section_keys("pad_bindings"):
-			var action := StringName(action_str)
-			if not InputMap.has_action(action):
-				continue
-			for existing in InputMap.action_get_events(action):
-				if (existing is InputEventJoypadButton) or (existing is InputEventJoypadMotion):
-					InputMap.action_erase_event(action, existing)
 			for ev: InputEvent in cfg.get_value("pad_bindings", action_str, []):
 				InputMap.action_add_event(action, ev)
+
+	if cfg.has_section("options"):
+		GameData.music_volume = clampf(float(cfg.get_value("options", "music_volume", GameData.music_volume)), 0.0, 1.0)
+		GameData.sfx_volume = clampf(float(cfg.get_value("options", "sfx_volume", GameData.sfx_volume)), 0.0, 1.0)
+		GameData.invert_pitch = bool(cfg.get_value("options", "invert_pitch", GameData.invert_pitch))
+		GameData.auto_stabilize = bool(cfg.get_value("options", "auto_stabilize", GameData.auto_stabilize))
+		GameData.voice_muted = bool(cfg.get_value("options", "voice_muted", GameData.voice_muted))
 
 
 func _on_music_changed(val: float) -> void:
 	GameData.music_volume = val
 	_music_val_lbl.text = "%d%%" % int(roundf(val * 100.0))
+	_save_custom_bindings()
 
 
 func _on_sfx_changed(val: float) -> void:
 	GameData.sfx_volume = val
 	_sfx_val_lbl.text = "%d%%" % int(roundf(val * 100.0))
+	_save_custom_bindings()
 
 
 func _on_invert_pressed() -> void:
 	GameData.invert_pitch = not GameData.invert_pitch
 	_refresh_toggle_labels()
+	_save_custom_bindings()
+	SFX.play("lock_on", 0.0, 0.0)
+
+
+func _on_stabilize_pressed() -> void:
+	GameData.auto_stabilize = not GameData.auto_stabilize
+	_refresh_toggle_labels()
+	_save_custom_bindings()
 	SFX.play("lock_on", 0.0, 0.0)
 
 
 func _on_voice_pressed() -> void:
 	GameData.voice_muted = not GameData.voice_muted
 	_refresh_toggle_labels()
+	_save_custom_bindings()
 	SFX.play("lock_on", 0.0, 0.0)
-
 
 func _refresh_toggle_labels() -> void:
 	_invert_btn.text = "INVERT PITCH: %s" % ("ON" if GameData.invert_pitch else "OFF")
+	_stabilize_btn.text = "AUTO-STABILIZE: %s" % ("ON" if GameData.auto_stabilize else "OFF")
 	_voice_btn.text = "RADIO VOICE: %s" % ("MUTED" if GameData.voice_muted else "ON")
 	_apply_toggle_style(_invert_btn, GameData.invert_pitch)
+	_apply_toggle_style(_stabilize_btn, GameData.auto_stabilize)
 	_apply_toggle_style(_voice_btn, not GameData.voice_muted)
 
 
