@@ -25,6 +25,7 @@ const TILE_SIZE := 26.0
 const PILLAR_WIDTH := 15.0
 const PILLAR_HEIGHT := 76.0    # Tall skyscrapers (~35x ship height!) to weave between
 const PILLAR_COUNT := 6
+const ROOM_BREACH_SCRIPT := preload("res://scripts/room_breach.gd")
 
 var _lattice_collapsed: bool = false
 
@@ -47,6 +48,11 @@ var _branch_rhythm_timer: float = 0.0
 var _first_pillar_spawned: bool = false
 
 var _level_completing: bool = false
+var _pillar_spawning_enabled: bool = true
+var _room_breach: Area3D = null
+var _breach_surface: String = ""
+var _breach_open: bool = false
+var _surface_colliders: Dictionary = {}
 
 func _ready() -> void:
 	position = Vector3.ZERO
@@ -98,26 +104,27 @@ func _process(delta: float) -> void:
 	var effective_delta := delta * time_scale
 	var level_rhythm: float = maxf(lvl.get("branch_interval", 7.5), 1.0)
 
-	# 1. If the player cleared all pillars, seed a fresh vertical root pillar
-	if _occupied.is_empty():
-		_timer += effective_delta
-		if _timer >= 2.0:
-			_timer = 0.0
-			_try_spawn_vertical_pillar()
-	else:
-		_timer = 0.0
-
-	# 2. Steady per-level rhythm: pick 1 existing pillar to sprout 1 orthogonal branch
-	_branch_rhythm_timer += effective_delta
-	if _branch_rhythm_timer >= level_rhythm:
-		_branch_rhythm_timer = 0.0
-		var active_pillars := get_tree().get_nodes_in_group("pillar")
-		if not active_pillars.is_empty():
-			var parent_p := active_pillars.pick_random() as GridPillar
-			if is_instance_valid(parent_p):
-				_spawn_orthogonal_branch(parent_p)
+	if _pillar_spawning_enabled:
+		# 1. If the player cleared all pillars, seed a fresh vertical root pillar
+		if _occupied.is_empty():
+			_timer += effective_delta
+			if _timer >= 2.0:
+				_timer = 0.0
+				_try_spawn_vertical_pillar()
 		else:
-			_try_spawn_vertical_pillar()
+			_timer = 0.0
+
+		# 2. Steady per-level rhythm: pick 1 existing pillar to sprout 1 orthogonal branch
+		_branch_rhythm_timer += effective_delta
+		if _branch_rhythm_timer >= level_rhythm:
+			_branch_rhythm_timer = 0.0
+			var active_pillars := get_tree().get_nodes_in_group("pillar")
+			if not active_pillars.is_empty():
+				var parent_p := active_pillars.pick_random() as GridPillar
+				if is_instance_valid(parent_p):
+					_spawn_orthogonal_branch(parent_p)
+			else:
+				_try_spawn_vertical_pillar()
 
 	var room_cap := _get_room_capacity()
 	var active_count := _occupied.size()
@@ -347,19 +354,20 @@ func _build_arena_colliders_and_walls() -> void:
 	var bounds := StaticBody3D.new()
 	bounds.name = "ArenaBounds"
 	add_child(bounds)
+	_surface_colliders.clear()
 
 	var half := grid_size * 0.5
 	var thickness := 16.0
 
 	# Floor & ceiling solid colliders
-	_add_wall_collider(bounds, Vector3(0.0, -thickness * 0.5, 0.0), Vector3(grid_size + thickness * 2.0, thickness, grid_size + thickness * 2.0))
-	_add_wall_collider(bounds, Vector3(0.0, wall_height + thickness * 0.5, 0.0), Vector3(grid_size + thickness * 2.0, thickness, grid_size + thickness * 2.0))
+	_surface_colliders["floor"] = _add_wall_collider(bounds, "floor", Vector3(0.0, -thickness * 0.5, 0.0), Vector3(grid_size + thickness * 2.0, thickness, grid_size + thickness * 2.0))
+	_surface_colliders["ceiling"] = _add_wall_collider(bounds, "ceiling", Vector3(0.0, wall_height + thickness * 0.5, 0.0), Vector3(grid_size + thickness * 2.0, thickness, grid_size + thickness * 2.0))
 
 	# 4 perimeter wall colliders
-	_add_wall_collider(bounds, Vector3(0.0, wall_height * 0.5, -half - thickness * 0.5), Vector3(grid_size + thickness * 2.0, wall_height, thickness))
-	_add_wall_collider(bounds, Vector3(0.0, wall_height * 0.5, half + thickness * 0.5), Vector3(grid_size + thickness * 2.0, wall_height, thickness))
-	_add_wall_collider(bounds, Vector3(-half - thickness * 0.5, wall_height * 0.5, 0.0), Vector3(thickness, wall_height, grid_size))
-	_add_wall_collider(bounds, Vector3(half + thickness * 0.5, wall_height * 0.5, 0.0), Vector3(thickness, wall_height, grid_size))
+	_surface_colliders["north"] = _add_wall_collider(bounds, "north", Vector3(0.0, wall_height * 0.5, -half - thickness * 0.5), Vector3(grid_size + thickness * 2.0, wall_height, thickness))
+	_surface_colliders["south"] = _add_wall_collider(bounds, "south", Vector3(0.0, wall_height * 0.5, half + thickness * 0.5), Vector3(grid_size + thickness * 2.0, wall_height, thickness))
+	_surface_colliders["west"] = _add_wall_collider(bounds, "west", Vector3(-half - thickness * 0.5, wall_height * 0.5, 0.0), Vector3(thickness, wall_height, grid_size))
+	_surface_colliders["east"] = _add_wall_collider(bounds, "east", Vector3(half + thickness * 0.5, wall_height * 0.5, 0.0), Vector3(thickness, wall_height, grid_size))
 
 	# Semi-transparent wall panels (alpha = 0.35)
 	var wall_panel_mat := StandardMaterial3D.new()
@@ -488,7 +496,12 @@ func _enforce_sphere_bounds() -> void:
 	var max_r := SPHERE_RADIUS - 8.0
 	if is_instance_valid(_player):
 		var d := _player.global_position.length()
-		if d > max_r:
+		var can_exit := (
+			_breach_open
+			and is_instance_valid(_room_breach)
+			and bool(_room_breach.call("allows_passage", _player.global_position))
+		)
+		if d > max_r and not can_exit:
 			var n := _player.global_position / d
 			_player.global_position = n * max_r
 			if "velocity" in _player:
@@ -522,13 +535,15 @@ func _add_visual_quad(parent: Node, pos: Vector3, rot_rad: Vector3, quad_size: V
 	parent.add_child(mi)
 
 
-func _add_wall_collider(parent: Node, pos: Vector3, box_size: Vector3) -> void:
+func _add_wall_collider(parent: Node, collider_name: String, pos: Vector3, box_size: Vector3) -> CollisionShape3D:
 	var col := CollisionShape3D.new()
+	col.name = collider_name
 	var box := BoxShape3D.new()
 	box.size = box_size
 	col.shape = box
 	col.position = pos
 	parent.add_child(col)
+	return col
 
 func _try_spawn_pillar() -> void:
 	var p_pos := _player.global_position if is_instance_valid(_player) else Vector3.ZERO
@@ -563,25 +578,217 @@ func damage_pillar_body(body_node: Node, hit_pos: Vector3) -> void:
 func on_pillar_destroyed() -> void:
 	_pillars_destroyed += 1
 
+
+func allows_breach_passage(world_position: Vector3) -> bool:
+	return (
+		_breach_open
+		and is_instance_valid(_room_breach)
+		and bool(_room_breach.call("allows_passage", world_position))
+	)
+
+
 func on_exo_destroyed(destroyed_count: int, total_count: int) -> void:
-	if destroyed_count >= total_count and not _level_completing:
-		_level_completing = true
-		var next_idx := GameData.current_level % GameData.LEVELS.size()
-		var next_name: String = GameData.LEVELS.get(next_idx).get("name", "NEXT SECTOR")
+	if destroyed_count >= total_count and not is_instance_valid(_room_breach):
+		_pillar_spawning_enabled = false
+		_activate_room_breach()
 
-		# Brief cinematic slow-motion beat so the final Exo burst finishes smoothly
-		Engine.time_scale = 0.45
-		await get_tree().create_timer(1.5, true, false, true).timeout
-		Engine.time_scale = 1.0
 
-		if not is_instance_valid(self):
+func _activate_room_breach() -> void:
+	var cells := maxi(GameData.ROOM_BREACH_GRID_CELLS, 1)
+	if cells % 2 == 0:
+		cells += 1
+	var max_wall_cells := maxi(int(wall_height / cell_size) - 1, 1)
+	cells = mini(cells, max_wall_cells if max_wall_cells % 2 == 1 else max_wall_cells - 1)
+	var placement := _choose_breach_placement(cells)
+	if placement.is_empty():
+		return
+
+	_breach_surface = str(placement.get("surface", ""))
+	var portal_color: Color = GameData.get_level_data().get("pillar_color", line_color)
+	if GameData.current_level < GameData.LEVELS.size():
+		var next_level: Dictionary = GameData.LEVELS.get(GameData.current_level)
+		portal_color = next_level.get("pillar_color", portal_color)
+
+	_room_breach = ROOM_BREACH_SCRIPT.new() as Area3D
+	add_child(_room_breach)
+	_room_breach.call(
+		"setup",
+		placement.get("center", Vector3.ZERO),
+		placement.get("normal", Vector3.FORWARD),
+		placement.get("up", Vector3.UP),
+		cells,
+		cell_size,
+		int(GameData.get_level_data().get("breach_hp", 8)),
+		portal_color
+	)
+	_room_breach.connect("breach_opened", Callable(self, "_on_room_breach_opened"))
+	_room_breach.connect("breach_entered", Callable(self, "_on_room_breach_entered"))
+
+	SFX.play("room_compromised", 1.5, 0.0)
+	var hud := get_tree().current_scene.get_node_or_null("GameHUD")
+	if is_instance_valid(hud) and hud.has_method("show_banner"):
+		hud.show_banner("ROOM COMPROMISED — BREACH NODE EXPOSED", Color(0.20, 1.0, 0.48), true)
+
+
+func _choose_breach_placement(cells: int) -> Dictionary:
+	if _room_shape == "sphere":
+		var normal := Vector3(randfn(0.0, 1.0), randfn(0.0, 1.0), randfn(0.0, 1.0)).normalized()
+		if normal.length_squared() < 0.01:
+			normal = Vector3.FORWARD
+		var up_hint := Vector3.UP if absf(normal.dot(Vector3.UP)) < 0.92 else Vector3.FORWARD
+		return {
+			"surface": "sphere",
+			"center": normal * (SPHERE_RADIUS - 0.25),
+			"normal": normal,
+			"up": up_hint,
+		}
+
+	var surfaces: Array[String] = ["north", "south", "west", "east"]
+	if GameData.current_level >= 2:
+		surfaces.append("floor")
+		surfaces.append("ceiling")
+	var surface: String = surfaces.pick_random()
+	var margin := floori(float(cells) * 0.5)
+	var horizontal_steps := int(grid_size / cell_size)
+	var horizontal_half := floori(float(horizontal_steps) * 0.5)
+	var u_idx := randi_range(-horizontal_half + margin, horizontal_half - margin - 1)
+	var u := (float(u_idx) + 0.5) * cell_size
+	var half := grid_size * 0.5
+
+	if surface in ["north", "south", "west", "east"]:
+		var vertical_steps := int(wall_height / cell_size)
+		var row := randi_range(margin, vertical_steps - margin - 1)
+		var y := (float(row) + 0.5) * cell_size
+		match surface:
+			"north": return {"surface": surface, "center": Vector3(u, y, -half + 0.25), "normal": Vector3.FORWARD, "up": Vector3.UP}
+			"south": return {"surface": surface, "center": Vector3(u, y, half - 0.25), "normal": Vector3.BACK, "up": Vector3.UP}
+			"west": return {"surface": surface, "center": Vector3(-half + 0.25, y, u), "normal": Vector3.LEFT, "up": Vector3.UP}
+			"east": return {"surface": surface, "center": Vector3(half - 0.25, y, u), "normal": Vector3.RIGHT, "up": Vector3.UP}
+
+	var v_idx := randi_range(-horizontal_half + margin, horizontal_half - margin - 1)
+	var v := (float(v_idx) + 0.5) * cell_size
+	if surface == "floor":
+		return {"surface": surface, "center": Vector3(u, 0.25, v), "normal": Vector3.DOWN, "up": Vector3.FORWARD}
+	return {"surface": surface, "center": Vector3(u, wall_height - 0.25, v), "normal": Vector3.UP, "up": Vector3.FORWARD}
+
+
+func _on_room_breach_opened() -> void:
+	_breach_open = true
+	if _room_shape != "sphere":
+		_open_cube_breach_collision()
+	var hud := get_tree().current_scene.get_node_or_null("GameHUD")
+	if is_instance_valid(hud) and hud.has_method("show_banner"):
+		hud.show_banner("BREACH OPEN — ENTER EXIT", Color(0.28, 1.0, 0.58), true)
+
+
+func _open_cube_breach_collision() -> void:
+	if not is_instance_valid(_room_breach):
+		return
+	var old_collider := _surface_colliders.get(_breach_surface) as CollisionShape3D
+	if is_instance_valid(old_collider):
+		old_collider.queue_free()
+
+	var bounds := get_node_or_null("ArenaBounds") as StaticBody3D
+	if not is_instance_valid(bounds):
+		return
+	var width := float(_room_breach.call("get_width"))
+	var center := _room_breach.global_position
+	var thickness := 16.0
+	var u := center.x
+	var v := center.y
+	var min_u := -(grid_size + thickness * 2.0) * 0.5
+	var max_u := -min_u
+	var min_v := 0.0
+	var max_v := wall_height
+
+	if _breach_surface in ["west", "east"]:
+		u = center.z
+		min_u = -grid_size * 0.5
+		max_u = grid_size * 0.5
+	elif _breach_surface in ["floor", "ceiling"]:
+		u = center.x
+		v = center.z
+		min_v = min_u
+		max_v = max_u
+
+	_add_breach_frame_colliders(bounds, _breach_surface, u, v, width, min_u, max_u, min_v, max_v, thickness)
+
+
+func _add_breach_frame_colliders(
+	bounds: StaticBody3D,
+	surface: String,
+	u: float,
+	v: float,
+	width: float,
+	min_u: float,
+	max_u: float,
+	min_v: float,
+	max_v: float,
+	thickness: float
+) -> void:
+	var half_width := width * 0.5
+	var u0 := clampf(u - half_width, min_u, max_u)
+	var u1 := clampf(u + half_width, min_u, max_u)
+	var v0 := clampf(v - half_width, min_v, max_v)
+	var v1 := clampf(v + half_width, min_v, max_v)
+
+	if u0 > min_u:
+		_add_breach_frame_piece(bounds, surface, (min_u + u0) * 0.5, (min_v + max_v) * 0.5, u0 - min_u, max_v - min_v, thickness)
+	if u1 < max_u:
+		_add_breach_frame_piece(bounds, surface, (u1 + max_u) * 0.5, (min_v + max_v) * 0.5, max_u - u1, max_v - min_v, thickness)
+	if v0 > min_v:
+		_add_breach_frame_piece(bounds, surface, (u0 + u1) * 0.5, (min_v + v0) * 0.5, u1 - u0, v0 - min_v, thickness)
+	if v1 < max_v:
+		_add_breach_frame_piece(bounds, surface, (u0 + u1) * 0.5, (v1 + max_v) * 0.5, u1 - u0, max_v - v1, thickness)
+
+
+func _add_breach_frame_piece(bounds: StaticBody3D, surface: String, u: float, v: float, size_u: float, size_v: float, thickness: float) -> void:
+	if size_u <= 0.01 or size_v <= 0.01:
+		return
+	var half := grid_size * 0.5
+	var pos := Vector3.ZERO
+	var size := Vector3.ONE
+	match surface:
+		"north":
+			pos = Vector3(u, v, -half - thickness * 0.5)
+			size = Vector3(size_u, size_v, thickness)
+		"south":
+			pos = Vector3(u, v, half + thickness * 0.5)
+			size = Vector3(size_u, size_v, thickness)
+		"west":
+			pos = Vector3(-half - thickness * 0.5, v, u)
+			size = Vector3(thickness, size_v, size_u)
+		"east":
+			pos = Vector3(half + thickness * 0.5, v, u)
+			size = Vector3(thickness, size_v, size_u)
+		"floor":
+			pos = Vector3(u, -thickness * 0.5, v)
+			size = Vector3(size_u, thickness, size_v)
+		"ceiling":
+			pos = Vector3(u, wall_height + thickness * 0.5, v)
+			size = Vector3(size_u, thickness, size_v)
+		_:
 			return
+	_add_wall_collider(bounds, "breach_frame_%s_%d" % [surface, bounds.get_child_count()], pos, size)
 
-		SFX.stop_all_sfx()
-		SFX.play("ring", 2.0, 0.0)
-		var hud := get_tree().current_scene.get_node_or_null("GameHUD")
+
+func _on_room_breach_entered() -> void:
+	if _level_completing:
+		return
+	_level_completing = true
+	var hud := get_tree().current_scene.get_node_or_null("GameHUD")
+	if GameData.current_level >= GameData.LEVELS.size():
 		if is_instance_valid(hud) and hud.has_method("show_level_clear"):
-			hud.show_level_clear(GameData.current_level, next_name)
+			hud.show_level_clear(GameData.current_level, "")
+		return
+
+	var next_data: Dictionary = GameData.LEVELS.get(GameData.current_level)
+	var next_name := str(next_data.get("name", "NEXT SECTOR"))
+	if is_instance_valid(hud) and hud.has_method("transition_to_next_level"):
+		hud.transition_to_next_level(next_name)
+	else:
+		GameData.current_level += 1
+		get_tree().reload_current_scene()
 
 
 func _trigger_structural_collapse() -> void:

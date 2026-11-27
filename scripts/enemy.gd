@@ -7,18 +7,11 @@ const PROFILES := {
 }
 
 const ENEMY_CATALOG := [
-	{ "name": "quad",  "health": 4, "wireframe": false, "attack_mode": "orbit_shot",  "scene": preload("res://scenes/enemies/quad.tscn"),  "color": Color("#38b000"), "type": "smart",  "is_ship": true, "scale": 1.6, "shot_speed": 62.0, "shot_frequency": 0.45, "level_speeds": [20.0, 24.0, 28.0, 32.0, 36.0, 40.0], "level_squad_nums": [2, 2, 4, 4, 5, 5] },
+	{ "name": "quad",  "health": 4, "wireframe": false, "attack_mode": "orbit_shot",  "scene": preload("res://scenes/enemies/quad.tscn"),  "color": Color("#38b000"), "type": "smart",  "is_ship": true, "scale": 1.6, "shot_speed": 62.0, "shot_frequency": 0.85, "level_speeds": [20.0, 24.0, 28.0, 32.0, 36.0, 40.0], "level_squad_nums": [2, 2, 3, 4, 5, 5] },
 	{ "name": "eye",   "health": 3, "wireframe": false, "attack_mode": "flank_burst", "scene": preload("res://scenes/enemies/eye.tscn"),   "color": Color("#00bbf9"), "type": "smart",  "is_ship": true, "scale": 2.2, "shot_speed": 68.0, "shot_frequency": 0.40, "level_speeds": [24.0, 28.0, 32.0, 36.0, 40.0, 44.0], "level_squad_nums": [0, 0, 2, 3, 4, 5] },
-	{ "name": "wing",  "health": 3, "wireframe": false, "attack_mode": "flank_burst", "scene": preload("res://scenes/enemies/wing.tscn"),  "color": Color("#ff2a55"), "type": "genius", "is_ship": true, "scale": 2.4, "shot_speed": 74.0, "shot_frequency": 0.38, "level_speeds": [28.0, 32.0, 36.0, 40.0, 44.0, 48.0], "level_squad_nums": [0, 0, 2, 3, 4, 4] },
-	{ "name": "tank",  "health": 10, "wireframe": false, "attack_mode": "tank_heavy", "scene": preload("res://scenes/enemies/tank.tscn"), "color": Color("#ff5500"), "type": "genius", "is_ship": false, "is_tank": true, "scale": 4.4, "shot_speed": 68.0, "shot_frequency": 0.42, "has_missile_cannon": true, "missile_rate": 0.22, "missile_speed": 58.0, "missile_damage": 2, "missile_homing": true, "level_speeds": [12.0, 14.0, 16.0, 18.0, 20.0, 22.0], "level_squad_nums": [0, 0, 0, 1, 2, 2] }
+	{ "name": "wing",  "health": 3, "wireframe": false, "attack_mode": "flank_burst", "scene": preload("res://scenes/enemies/wing.tscn"),  "color": Color("#ff2a55"), "type": "genius", "is_ship": true, "scale": 2.4, "shot_speed": 74.0, "shot_frequency": 0.38, "level_speeds": [28.0, 32.0, 36.0, 40.0, 44.0, 48.0], "level_squad_nums": [0, 1, 2, 3, 4, 4] },
+	{ "name": "tank",  "health": 10, "wireframe": false, "attack_mode": "tank_heavy", "scene": preload("res://scenes/enemies/tank.tscn"), "color": Color("#ff5500"), "type": "genius", "is_ship": false, "is_tank": true, "scale": 4.4, "shot_speed": 68.0, "shot_frequency": 0.42, "has_missile_cannon": true, "missile_rate": 0.22, "missile_speed": 58.0, "missile_damage": 2, "missile_homing": true, "level_speeds": [12.0, 14.0, 16.0, 18.0, 20.0, 22.0], "level_squad_nums": [0, 0, 0, 1, 2, 3] }
 ]
-
-const MULTI_MAT_FOLDERS := {
-	"quad": "quad",
-	"eye": "eye",
-	"wing": "wing",
-	"tank": "tank",
-}
 
 var _shot_speed: float = 65.0
 var _shot_frequency: float = 0.45
@@ -473,17 +466,16 @@ func _attach_distance_glow() -> void:
 
 
 func _apply_material_recursive(node: Node, mat: Material, wireframe: bool = false) -> void:
-	var key := enemy_name.to_lower()
-	if MULTI_MAT_FOLDERS.has(key):
-		if node.name == "Muzzle" and not (node is MeshInstance3D):
-			for child in node.get_children():
-				if child is Marker3D:
-					if child.name == "Center":
-						_center_muzzle = child as Marker3D
-					else:
-						_muzzle_points.append(child as Marker3D)
-		elif node is MeshInstance3D:
-			_apply_custom_tres_materials(node as MeshInstance3D, MULTI_MAT_FOLDERS[key])
+	var material_folder := enemy_name.to_lower()
+	if node.name == "Muzzle" and not (node is MeshInstance3D):
+		for child in node.get_children():
+			if child is Marker3D:
+				if child.name == "Center":
+					_center_muzzle = child as Marker3D
+				else:
+					_muzzle_points.append(child as Marker3D)
+	elif node is MeshInstance3D:
+		_apply_custom_tres_materials(node as MeshInstance3D, material_folder)
 
 func _apply_custom_tres_materials(mi: MeshInstance3D, folder: String) -> void:
 	mi.material_override = null

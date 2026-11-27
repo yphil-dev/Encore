@@ -1,12 +1,12 @@
 extends Node
 
 const LEVELS := [
-	{ "num": 1, "name": "SECTOR 01 // EMERALD GRID",      "pillar_color": Color(0.15, 1.0, 0.42), "pillar_hp": 4, "branch_interval": 16.0, "dumb": 1.0, "smart": 0.0, "genius": 0.0, "goal": 6,  "exo_density": 6, "bonus_interval": 10.0, "bonus_duration": 10.0 },
-	{ "num": 2, "name": "SECTOR 02 // COBALT MATRIX",     "pillar_color": Color(0.15, 0.82, 1.0), "pillar_hp": 4, "branch_interval": 13.0, "dumb": 0.7, "smart": 0.3, "genius": 0.0, "goal": 8,  "exo_density": 12, "bonus_interval": 11.0, "bonus_duration": 9.5 },
-	{ "num": 3, "name": "SECTOR 03 // SOLAR LATTICE",     "pillar_color": Color(1.0, 0.88, 0.15), "pillar_hp": 5, "branch_interval": 10.5, "dumb": 0.4, "smart": 0.6, "genius": 0.0, "goal": 10, "exo_density": 16, "bonus_interval": 12.0, "bonus_duration": 9.0 },
-	{ "num": 4, "name": "SECTOR 04 // AMBER CORE",        "pillar_color": Color(1.0, 0.48, 0.10), "pillar_hp": 5, "branch_interval": 8.5,  "dumb": 0.2, "smart": 0.6, "genius": 0.2, "goal": 12, "exo_density": 22, "bonus_interval": 13.0, "bonus_duration": 8.5 },
-	{ "num": 5, "name": "SECTOR 05 // CRIMSON SPHERE",    "room_shape": "sphere",      "pillar_color": Color(1.0, 0.18, 0.65), "pillar_hp": 6, "branch_interval": 7.0,  "dumb": 0.0, "smart": 0.4, "genius": 0.6, "goal": 14, "exo_density": 26, "bonus_interval": 14.0, "bonus_duration": 8.0 },
-	{ "num": 6, "name": "SECTOR 06 // OMEGA SINGULARITY", "room_shape": "wobbly_cube", "pillar_color": Color(0.68, 0.25, 1.0), "pillar_hp": 6, "branch_interval": 5.5,  "dumb": 0.0, "smart": 0.0, "genius": 1.0, "goal": 16, "exo_density": 30, "bonus_interval": 15.0, "bonus_duration": 7.5 },
+	{ "num": 1, "name": "SECTOR 01 // EMERALD GRID",      "pillar_color": Color(0.15, 1.0, 0.42), "pillar_hp": 4, "branch_interval": 16.0, "dumb": 1.0, "smart": 0.0, "genius": 0.0, "goal": 6,  "exo_density": 6,  "breach_hp": 8,  "bonus_interval": 10.0, "bonus_duration": 10.0 },
+	{ "num": 2, "name": "SECTOR 02 // COBALT MATRIX",     "pillar_color": Color(0.15, 0.82, 1.0), "pillar_hp": 4, "branch_interval": 13.0, "dumb": 0.7, "smart": 0.3, "genius": 0.0, "goal": 8,  "exo_density": 12, "breach_hp": 12, "bonus_interval": 11.0, "bonus_duration": 9.5 },
+	{ "num": 3, "name": "SECTOR 03 // SOLAR LATTICE",     "pillar_color": Color(1.0, 0.88, 0.15), "pillar_hp": 5, "branch_interval": 10.5, "dumb": 0.4, "smart": 0.6, "genius": 0.0, "goal": 10, "exo_density": 16, "breach_hp": 16, "bonus_interval": 12.0, "bonus_duration": 9.0 },
+	{ "num": 4, "name": "SECTOR 04 // AMBER CORE",        "pillar_color": Color(1.0, 0.48, 0.10), "pillar_hp": 5, "branch_interval": 8.5,  "dumb": 0.2, "smart": 0.6, "genius": 0.2, "goal": 12, "exo_density": 22, "breach_hp": 20, "bonus_interval": 13.0, "bonus_duration": 8.5 },
+	{ "num": 5, "name": "SECTOR 05 // CRIMSON SPHERE",    "room_shape": "sphere",      "pillar_color": Color(1.0, 0.18, 0.65), "pillar_hp": 6, "branch_interval": 7.0,  "dumb": 0.0, "smart": 0.4, "genius": 0.6, "goal": 14, "exo_density": 26, "breach_hp": 24, "bonus_interval": 14.0, "bonus_duration": 8.0 },
+	{ "num": 6, "name": "SECTOR 06 // OMEGA SINGULARITY", "room_shape": "wobbly_cube", "pillar_color": Color(0.68, 0.25, 1.0), "pillar_hp": 6, "branch_interval": 5.5,  "dumb": 0.0, "smart": 0.0, "genius": 1.0, "goal": 16, "exo_density": 30, "breach_hp": 30, "bonus_interval": 15.0, "bonus_duration": 7.5 },
 ]
 
 const DEBUG_MODE: bool = true
@@ -24,6 +24,9 @@ var auto_stabilize: bool = true
 const PLAYER_LASER_DAMAGE: int = 1
 const PLAYER_MISSILE_DAMAGE: int = 2
 const PLAYER_BOMB_DAMAGE: int = 9999
+
+# Room breach balance. Supported effective sizes are odd values from 1 to 7 cells.
+const ROOM_BREACH_GRID_CELLS: int = 3
 
 const MAX_BLAST_CHARGES := 4
 var blast_charges: int = 0
@@ -52,6 +55,7 @@ func reset_run() -> void:
 	saved_lives = -1
 	saved_hull = -1
 	blast_charges = 0
+	room_transition_fade_in = false
 
 
 func _ensure_default_kb_bindings() -> void:
@@ -200,6 +204,7 @@ var high_score: int = 0
 
 var current_level: int = 1
 var show_splash: bool = true
+var room_transition_fade_in: bool = false
 
 
 func get_level_data() -> Dictionary:

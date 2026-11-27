@@ -39,22 +39,23 @@ func _physics_process(delta: float) -> void:
 
 	if pressed and not _fire_was_pressed:
 		var locked_target: Area3D = _ship.get_locked_target() if is_instance_valid(_ship) else null
-		if is_instance_valid(locked_target):
-			if homing_missiles > 0:
-				homing_missiles -= 1
-				GameData.homing_missiles = homing_missiles
-				_sync_hud(false)
-				_launch(locked_target, true)
-			else:
-				SFX.play("dry_fire", -2.0, 0.0)
+		if is_instance_valid(locked_target) and homing_missiles > 0:
+			homing_missiles -= 1
+			GameData.homing_missiles = homing_missiles
+			_sync_hud(false)
+			_launch(locked_target, true)
+		elif regular_missiles > 0:
+			regular_missiles -= 1
+			GameData.regular_missiles = regular_missiles
+			_sync_hud(false)
+			_launch(null, false)
+		elif homing_missiles > 0:
+			homing_missiles -= 1
+			GameData.homing_missiles = homing_missiles
+			_sync_hud(false)
+			_launch(null, true)
 		else:
-			if regular_missiles > 0:
-				regular_missiles -= 1
-				GameData.regular_missiles = regular_missiles
-				_sync_hud(false)
-				_launch(null, false)
-			else:
-				SFX.play("dry_fire", -2.0, 0.0)
+			SFX.play("dry_fire", -2.0, 0.0)
 
 	_fire_was_pressed = pressed
 	_update_missiles(delta)
@@ -270,6 +271,8 @@ func _check_hit(a: Vector3, b: Vector3) -> Area3D:
 			continue
 		var area := t as Area3D
 		var r := 10.5 if area.is_in_group("enemy_drone") else 4.8
+		if area.has_method("get_hit_radius"):
+			r = float(area.call("get_hit_radius"))
 		if Geometry3D.get_closest_point_to_segment(area.global_position, a, b).distance_to(area.global_position) <= r:
 			return area
 	return null

@@ -144,6 +144,9 @@ func _ready() -> void:
 	if ResourceLoader.exists("res://audio/enemies/deployed.wav"):
 		_sounds["deployed_suffix"] = load("res://audio/enemies/deployed.wav")
 
+	if ResourceLoader.exists("res://audio/enemies/room_compromised.wav"):
+		_sounds["room_compromised"] = load("res://audio/enemies/room_compromised.wav")
+
 	for enemy_name in ["quad", "eye", "wing", "tank"]:
 		var enemy_path := "res://audio/enemies/%s.wav" % enemy_name
 		if ResourceLoader.exists(enemy_path):

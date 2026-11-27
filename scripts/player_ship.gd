@@ -371,9 +371,16 @@ func _physics_process(delta: float) -> void:
 		SFX.update_music_intensity(speed_ratio, is_accel, delta)
 
 	if str(GameData.get_level_data().get("room_shape", "cube")) != "sphere":
-		global_position.x = clampf(global_position.x, -132.0, 132.0)
-		global_position.z = clampf(global_position.z, -132.0, 132.0)
-		global_position.y = clampf(global_position.y, 4.0, 144.0)
+		var grid := get_tree().current_scene.get_node_or_null("GridFloor")
+		var can_cross_breach := (
+			is_instance_valid(grid)
+			and grid.has_method("allows_breach_passage")
+			and bool(grid.allows_breach_passage(global_position))
+		)
+		if not can_cross_breach:
+			global_position.x = clampf(global_position.x, -132.0, 132.0)
+			global_position.z = clampf(global_position.z, -132.0, 132.0)
+			global_position.y = clampf(global_position.y, 4.0, 144.0)
 
 	_hit_sound_timer = maxf(0.0, _hit_sound_timer - delta)
 	if get_slide_collision_count() > 0:
@@ -580,9 +587,8 @@ func _update_reticle(delta: float, firing: bool) -> void:
 				best_angle = angle
 				_aim_candidate = target_area
 
+	var lock_pressed := Input.is_action_pressed("target_lock") or Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE)
 	if has_homing_missiles():
-		var lock_pressed := Input.is_action_pressed("target_lock") or Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE)
-
 		if lock_pressed and not _lock_was_pressed:
 			if _aim_candidate != null:
 				_locked_target = _aim_candidate
@@ -590,8 +596,10 @@ func _update_reticle(delta: float, firing: bool) -> void:
 				_locked_target = null
 		_lock_was_pressed = lock_pressed
 	else:
+		if lock_pressed and not _lock_was_pressed:
+			SFX.play("dry_fire", -2.0, 0.0)
 		_locked_target = null
-		_lock_was_pressed = false
+		_lock_was_pressed = lock_pressed
 
 	if not is_instance_valid(_locked_target) or not _locked_target.is_in_group("target"):
 		_locked_target = null
@@ -710,6 +718,8 @@ func _handle_weapons(delta: float) -> void:
 			var target_area := t as Area3D
 			var closest := Geometry3D.get_closest_point_to_segment(target_area.global_position, old_pos, new_pos)
 			var hit_radius := laser_enemy_hit_radius if target_area.is_in_group("enemy_drone") else 4.8
+			if target_area.has_method("get_hit_radius"):
+				hit_radius = float(target_area.call("get_hit_radius"))
 			if closest.distance_to(target_area.global_position) <= hit_radius:
 				hit_pos = closest
 				hit_target = target_area
@@ -1402,6 +1412,10 @@ func trigger_nova_blast() -> void:
 
 	if total_blast_points > 0 and is_instance_valid(_hud) and _hud.has_method("add_score"):
 		_hud.add_score(total_blast_points)
+
+	for breach in get_tree().get_nodes_in_group("room_breach").duplicate():
+		if is_instance_valid(breach) and breach.has_method("apply_bomb_damage"):
+			breach.apply_bomb_damage(blast_damage)
 
 	var projectiles := get_tree().get_nodes_in_group("enemy_projectile").duplicate()
 	for proj in projectiles:
