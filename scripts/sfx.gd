@@ -25,11 +25,6 @@ var _level_music: Dictionary = {}
 var _active_music_level: int = -1
 
 var _sounds: Dictionary = {}
-var _default_volumes: Dictionary = {
-	"port_open": -16.0,
-	"pillar_spit": -50.0,
-	# Add any sound name with a dB offset (0.0 = unchanged, +6.0 = ~2x louder, -6.0 = ~half volume)
-}
 
 var _players: Array[AudioStreamPlayer] = []
 var _next_player: int = 0
@@ -93,10 +88,9 @@ func _ready() -> void:
 	_sounds["pillar_growl"] = _gen_pillar_growl()
 	_sounds["pillar_shatter"] = _gen_pillar_shatter()
 	_sounds["exo_shatter"] = _gen_exo_shatter()
-	_sounds["pillar_spit"] = _gen_pillar_spit()
-	_sounds["port_open"] = _gen_port_open()
-	_sounds["electric_buzz"] = _gen_electric_buzz()
-	_sounds["electric_buzz"] = _gen_electric_buzz()
+	_sounds["pillar_spit"] = _gen_pillar_spit(-50.0)
+	_sounds["port_open"] = _gen_port_open(-16.0)
+	_sounds["electric_buzz"] = _gen_electric_buzz(-10.0)
 	_sounds["enemy_laser"] = _gen_enemy_laser()
 	_sounds["radio_squelch"] = _gen_radio_squelch()
 	_sounds["ship_intro"] = _gen_ship_intro()
@@ -255,13 +249,14 @@ func play(sound_name: String, volume_db: float = -4.0, pitch_variance: float = 0
 	var p: AudioStreamPlayer = _players[_next_player]
 	_next_player = (_next_player + 1) % _players.size()
 	p.stream = _sounds[sound_name]
-	p.volume_db = volume_db
+	var generated_volume_db := float(p.stream.get_meta(&"volume_db", 0.0))
+	p.volume_db = volume_db + generated_volume_db
 	p.pitch_scale = randf_range(1.0 - pitch_variance, 1.0 + pitch_variance)
 	p.bus = &"SFX"
 	p.play()
 
 
-func _gen_radio_squelch(is_closing: bool = false) -> AudioStreamWAV:
+func _gen_radio_squelch(is_closing: bool = false, volume_db: float = 0.0) -> AudioStreamWAV:
 	var sample_rate := 22050
 	var duration := 0.11 if is_closing else 0.22
 	var samples := int(sample_rate * duration)
@@ -294,6 +289,7 @@ func _gen_radio_squelch(is_closing: bool = false) -> AudioStreamWAV:
 	wav.mix_rate = sample_rate
 	wav.stereo = false
 	wav.data = data
+	wav.set_meta(&"volume_db", volume_db)
 	return wav
 
 
@@ -433,15 +429,16 @@ func update_engine(speed_ratio: float, is_boosting: bool, is_active: bool = true
 
 # --- SYNTHESIZERS ---
 
-func _make_wav(samples: PackedByteArray) -> AudioStreamWAV:
+func _make_wav(samples: PackedByteArray, volume_db: float = 0.0) -> AudioStreamWAV:
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_8_BITS
 	wav.mix_rate = SAMPLE_RATE
 	wav.stereo = false
 	wav.data = samples
+	wav.set_meta(&"volume_db", volume_db)
 	return wav
 
-func _gen_engine_sound() -> AudioStreamWAV:
+func _gen_engine_sound(volume_db: float = 0.0) -> AudioStreamWAV:
 	# Seamless 1.0s smooth sci-fi turbine / reactor hum (exact integer cycles = zero loop click)
 	var duration := 1.0
 	var count := int(SAMPLE_RATE * duration)
@@ -459,14 +456,14 @@ func _gen_engine_sound() -> AudioStreamWAV:
 		var wave := fund + oct + fifth
 		data[i] = int(clampf(wave * 0.65, -1.0, 1.0) * 127.0)
 
-	var wav := _make_wav(data)
+	var wav := _make_wav(data, volume_db)
 	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	wav.loop_begin = 0
 	wav.loop_end = count
 	return wav
 
 
-func _gen_laser() -> AudioStreamWAV:
+func _gen_laser(volume_db: float = 0.0) -> AudioStreamWAV:
 	var count := int(SAMPLE_RATE * laser_duration)
 	var data := PackedByteArray()
 	data.resize(count)
@@ -493,10 +490,10 @@ func _gen_laser() -> AudioStreamWAV:
 		var env := (1.0 - t) * laser_gain
 		data[i] = int(clampf(wave * env, -1.0, 1.0) * 127.0)
 
-	return _make_wav(data)
+	return _make_wav(data, volume_db)
 
 
-func _gen_missile() -> AudioStreamWAV:
+func _gen_missile(volume_db: float = 0.0) -> AudioStreamWAV:
 	# Filtered white-noise whoosh + rising sub-harmonic (0.45s)
 	var count := int(SAMPLE_RATE * 0.45)
 	var data := PackedByteArray()
@@ -511,9 +508,9 @@ func _gen_missile() -> AudioStreamWAV:
 		var tone := sin(phase * TAU) * 0.35
 		var env := sin(minf(t * 5.0, 1.0) * PI * 0.5) * (1.0 - t)
 		data[i] = int(clampf((lp * 0.8 + tone) * env * 0.85, -1.0, 1.0) * 127.0)
-	return _make_wav(data)
+	return _make_wav(data, volume_db)
 
-func _gen_explosion() -> AudioStreamWAV:
+func _gen_explosion(volume_db: float = 0.0) -> AudioStreamWAV:
 	# Crunchy low-passed noise burst + sub-bass drop (0.55s)
 	var count := int(SAMPLE_RATE * 0.55)
 	var data := PackedByteArray()
@@ -529,9 +526,9 @@ func _gen_explosion() -> AudioStreamWAV:
 		var sub := sin(phase * TAU) * 0.65
 		var env := pow(1.0 - t, 1.4)
 		data[i] = int(clampf((lp * 1.3 + sub) * env * 0.9, -1.0, 1.0) * 127.0)
-	return _make_wav(data)
+	return _make_wav(data, volume_db)
 
-func _gen_ring_pass() -> AudioStreamWAV:
+func _gen_ring_pass(volume_db: float = 0.0) -> AudioStreamWAV:
 	# Bright dual-tone arcade chime (0.28s)
 	var count := int(SAMPLE_RATE * 0.28)
 	var data := PackedByteArray()
@@ -544,9 +541,9 @@ func _gen_ring_pass() -> AudioStreamWAV:
 		var wave := sin(phase * TAU) * 0.6 + (1.0 if fmod(phase, 1.0) < 0.5 else -1.0) * 0.2
 		var env := (1.0 - t) * 0.65
 		data[i] = int(clampf(wave * env, -1.0, 1.0) * 127.0)
-	return _make_wav(data)
+	return _make_wav(data, volume_db)
 
-func _gen_pillar_warn() -> AudioStreamWAV:
+func _gen_pillar_warn(volume_db: float = 0.0) -> AudioStreamWAV:
 	# Low radar pulse beep (0.16s)
 	var count := int(SAMPLE_RATE * 0.16)
 	var data := PackedByteArray()
@@ -558,9 +555,9 @@ func _gen_pillar_warn() -> AudioStreamWAV:
 		var wave := sin(phase * TAU)
 		var env := sin(t * PI) * 0.55
 		data[i] = int(clampf(wave * env, -1.0, 1.0) * 127.0)
-	return _make_wav(data)
+	return _make_wav(data, volume_db)
 
-func _gen_pillar_slam() -> AudioStreamWAV:
+func _gen_pillar_slam(volume_db: float = 0.0) -> AudioStreamWAV:
 	# Heavy seismic bass thud + metallic grid ring (0.65s)
 	var count := int(SAMPLE_RATE * 0.65)
 	var data := PackedByteArray()
@@ -577,10 +574,10 @@ func _gen_pillar_slam() -> AudioStreamWAV:
 		var metal := sin(p2 * TAU) * exp(-t * 9.0) * 0.35
 		var env := pow(1.0 - t, 1.2)
 		data[i] = int(clampf((sub + metal + lp * 0.4) * env, -1.0, 1.0) * 127.0)
-	return _make_wav(data)
+	return _make_wav(data, volume_db)
 
 
-func _gen_lock_on() -> AudioStreamWAV:
+func _gen_lock_on(volume_db: float = 0.0) -> AudioStreamWAV:
 	# Harsh military fighter HUD target lock (instant attack, 25% duty pulse wave, 0.14s)
 	var count := int(SAMPLE_RATE * 0.14)
 	var data := PackedByteArray()
@@ -611,9 +608,9 @@ func _gen_lock_on() -> AudioStreamWAV:
 
 		data[i] = int(clampf(raw * env * 0.72, -1.0, 1.0) * 127.0)
 
-	return _make_wav(data)
+	return _make_wav(data, volume_db)
 
-func _gen_hull_hit() -> AudioStreamWAV:
+func _gen_hull_hit(volume_db: float = 0.0) -> AudioStreamWAV:
 	# Metallic hull thud + crackling electric shield deflection (0.26s)
 	var count := int(SAMPLE_RATE * 0.26)
 	var data := PackedByteArray()
@@ -636,9 +633,9 @@ func _gen_hull_hit() -> AudioStreamWAV:
 
 		data[i] = int(clampf(thud + shield, -1.0, 1.0) * 127.0)
 
-	return _make_wav(data)
+	return _make_wav(data, volume_db)
 
-func _gen_pillar_growl() -> AudioStreamWAV:
+func _gen_pillar_growl(volume_db: float = 0.0) -> AudioStreamWAV:
 	# Deep, menacing sub-harmonic reactor growl (0.65s)
 	var count := int(SAMPLE_RATE * 0.65)
 	var data := PackedByteArray()
@@ -662,9 +659,9 @@ func _gen_pillar_growl() -> AudioStreamWAV:
 		var env := sin(minf(t * 4.0, 1.0) * PI * 0.5) * pow(1.0 - t, 0.7)
 		data[i] = int(clampf(lp * env * 1.3, -1.0, 1.0) * 127.0)
 
-	return _make_wav(data)
+	return _make_wav(data, volume_db)
 
-func _gen_pillar_shatter() -> AudioStreamWAV:
+func _gen_pillar_shatter(volume_db: float = 0.0) -> AudioStreamWAV:
 	# High-frequency crystalline glass shatter burst + cascading tinkles (0.75s)
 	var count := int(SAMPLE_RATE * 0.75)
 	var data := PackedByteArray()
@@ -694,9 +691,9 @@ func _gen_pillar_shatter() -> AudioStreamWAV:
 		var mix := hp_noise * crack_env * 0.85 + shard_ring * sparkle_env * 0.55
 		data[i] = int(clampf(mix, -1.0, 1.0) * 127.0)
 
-	return _make_wav(data)
+	return _make_wav(data, volume_db)
 
-func _gen_exo_shatter() -> AudioStreamWAV:
+func _gen_exo_shatter(volume_db: float = 0.0) -> AudioStreamWAV:
 	# Crisp high-tech energy lattice snap + cascading harmonic vertex chimes (0.55s)
 	var count := int(SAMPLE_RATE * 0.55)
 	var data := PackedByteArray()
@@ -727,10 +724,10 @@ func _gen_exo_shatter() -> AudioStreamWAV:
 		var sub := sin(p3 * TAU) * exp(-t * 14.0) * 0.45
 		data[i] = int(clampf(snap + chime + sub, -1.0, 1.0) * 127.0)
 
-	return _make_wav(data)
+	return _make_wav(data, volume_db)
 
 
-func _gen_electric_buzz() -> AudioStreamWAV:
+func _gen_electric_buzz(volume_db: float = 0.0) -> AudioStreamWAV:
 	# High-frequency plasma sizzle & erratic arc crackles with zero sub-bass (~1.0s)
 	var count := int(SAMPLE_RATE * 1.0)
 	var data := PackedByteArray()
@@ -765,10 +762,10 @@ func _gen_electric_buzz() -> AudioStreamWAV:
 
 		data[i] = int(clampf(hp * 1.35, -1.0, 1.0) * 127.0)
 
-	return _make_wav(data)
+	return _make_wav(data, volume_db)
 
 
-func _gen_pillar_spit() -> AudioStreamWAV:
+func _gen_pillar_spit(volume_db: float = 0.0) -> AudioStreamWAV:
 	# Pressurized pneumatic "ptoo!" spit burst + upward pop (0.18s)
 	var count := int(SAMPLE_RATE * 0.18)
 	var data := PackedByteArray()
@@ -791,9 +788,9 @@ func _gen_pillar_spit() -> AudioStreamWAV:
 		var mix := (pop + lp * 0.85) * air_env
 		data[i] = int(clampf(mix * 1.1, -1.0, 1.0) * 127.0)
 
-	return _make_wav(data)
+	return _make_wav(data, volume_db)
 
-func _gen_port_open() -> AudioStreamWAV:
+func _gen_port_open(volume_db: float = 0.0) -> AudioStreamWAV:
 	# Deep electric servo door hum + pneumatic seal hiss (0.95s)
 	var duration := 0.95
 	var count := int(SAMPLE_RATE * duration)
@@ -831,10 +828,10 @@ func _gen_port_open() -> AudioStreamWAV:
 		var mix := electric_hum + pneumatic + cushion_stop
 		data[i] = int(clampf(mix * 1.1, -1.0, 1.0) * 127.0)
 
-	return _make_wav(data)
+	return _make_wav(data, volume_db)
 
 
-func _gen_enemy_laser() -> AudioStreamWAV:
+func _gen_enemy_laser(volume_db: float = 0.0) -> AudioStreamWAV:
 	# Menacing lower-pitched alien/enemy plasma zap (0.16s)
 	var count := int(SAMPLE_RATE * 0.16)
 	var data := PackedByteArray()
@@ -848,9 +845,9 @@ func _gen_enemy_laser() -> AudioStreamWAV:
 		var saw := (p * 2.0 - 1.0) * 0.65 + (1.0 if p < 0.2 else -1.0) * 0.35
 		var env := (1.0 - t) * 0.55
 		data[i] = int(clampf(saw * env, -1.0, 1.0) * 127.0)
-	return _make_wav(data)
+	return _make_wav(data, volume_db)
 
-func _gen_synthwave_loop(lvl_num: int = 1) -> AudioStreamWAV:
+func _gen_synthwave_loop(lvl_num: int = 1, volume_db: float = 0.0) -> AudioStreamWAV:
 	# Deep D1/D2 sub-bassline across all 6 levels, evolving through groove, time variations & percussion
 	var bpm := 122.0
 	var note_low := 36.71 # Deep D1 sub-bass
@@ -1014,14 +1011,14 @@ func _gen_synthwave_loop(lvl_num: int = 1) -> AudioStreamWAV:
 		var mix := kick + snare + hat + perc + bass
 		data[i] = int(clampf(mix, -1.0, 1.0) * 127.0)
 
-	var wav := _make_wav(data)
+	var wav := _make_wav(data, volume_db)
 	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	wav.loop_begin = 0
 	wav.loop_end = count
 	return wav
 
 
-func _gen_ship_intro() -> AudioStreamWAV:
+func _gen_ship_intro(volume_db: float = 0.0) -> AudioStreamWAV:
 	var sample_rate := 22050
 	var duration := 1.65
 	var samples := int(sample_rate * duration)
@@ -1073,6 +1070,7 @@ func _gen_ship_intro() -> AudioStreamWAV:
 	wav.stereo = false
 	wav.loop_mode = AudioStreamWAV.LOOP_DISABLED
 	wav.data = data
+	wav.set_meta(&"volume_db", volume_db)
 	return wav
 
 
@@ -1080,7 +1078,7 @@ func get_stream(sound_name: String) -> AudioStream:
 	return _sounds.get(sound_name, null)
 
 
-func _gen_drone_loop() -> AudioStreamWAV:
+func _gen_drone_loop(volume_db: float = 0.0) -> AudioStreamWAV:
 	var sample_rate := 22050
 	var duration := 1.0 # Exact 1.0s loop with integer cycle counts = zero seam click
 	var samples := int(sample_rate * duration)
@@ -1124,6 +1122,7 @@ func _gen_drone_loop() -> AudioStreamWAV:
 	wav.loop_begin = 0
 	wav.loop_end = samples
 	wav.data = data
+	wav.set_meta(&"volume_db", volume_db)
 	return wav
 
 

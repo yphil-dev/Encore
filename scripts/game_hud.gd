@@ -80,9 +80,9 @@ var _briefing_title_lbl: Label
 var _briefing_hints_lbl: Label
 
 var _shared_logo_holder: CenterContainer
-var _shared_logo: SubViewportContainer
+var _shared_logo: Node3D
 
-const LOGO_3D_SCENE := preload("res://scenes/logo_3d.tscn")
+const LOGO_3D_SCENE := preload("res://scenes/logo.tscn")
 
 var font_big: Font = preload("res://fonts/MeromSans-Medium.ttf")
 var font_reg: Font = preload("res://fonts/MeromSans-Regular.ttf")
@@ -300,7 +300,7 @@ func _build_hud() -> void:
 	p_bg.custom_minimum_size = Vector2(540, 0)
 
 	var p_style := StyleBoxFlat.new()
-	p_style.bg_color = Color(0.01, 0.02, 0.04, 0.96)
+	p_style.bg_color = Color(0.01, 0.02, 0.04, 0.56)
 	p_style.border_color = Color(0.2, 0.95, 1.0, 0.65)
 	p_style.set_border_width_all(2)
 	p_style.content_margin_top = 12
@@ -315,11 +315,10 @@ func _build_hud() -> void:
 	p_vbox.add_theme_constant_override("separation", 12)
 	p_bg.add_child(p_vbox)
 
-	var pause_logo := LOGO_3D_SCENE.instantiate()
-	pause_logo.custom_minimum_size = Vector2(500, 340)
-	pause_logo.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	pause_logo.process_mode = Node.PROCESS_MODE_ALWAYS
-	p_vbox.add_child(pause_logo)
+	var pause_logo_spacer := Control.new()
+	pause_logo_spacer.custom_minimum_size = Vector2(460, 240)
+	pause_logo_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p_vbox.add_child(pause_logo_spacer)
 
 	var p_title := Label.new()
 	p_title.text = "SYSTEM PAUSED"
@@ -355,15 +354,25 @@ func _build_hud() -> void:
 	p_menu_btn.pressed.connect(_return_to_main_menu)
 	p_vbox.add_child(p_menu_btn)
 
-	var logo_anim := pause_logo.get_node_or_null("SubViewport/encore_logo")
-	if is_instance_valid(logo_anim) and logo_anim.has_method("set_excited"):
-		for child in p_vbox.get_children():
-			if child is Button:
-				var btn := child as Button
-				btn.mouse_entered.connect(func() -> void: logo_anim.set_excited(true))
-				btn.focus_entered.connect(func() -> void: logo_anim.set_excited(true))
-				btn.mouse_exited.connect(func() -> void: logo_anim.set_excited(false))
-				btn.focus_exited.connect(func() -> void: logo_anim.set_excited(false))
+	for child in p_vbox.get_children():
+		if child is Button:
+			var btn := child as Button
+			btn.mouse_entered.connect(func() -> void:
+				if is_instance_valid(_shared_logo) and _shared_logo.has_method("set_excited"):
+					_shared_logo.set_excited(true)
+			)
+			btn.focus_entered.connect(func() -> void:
+				if is_instance_valid(_shared_logo) and _shared_logo.has_method("set_excited"):
+					_shared_logo.set_excited(true)
+			)
+			btn.mouse_exited.connect(func() -> void:
+				if is_instance_valid(_shared_logo) and _shared_logo.has_method("set_excited"):
+					_shared_logo.set_excited(false)
+			)
+			btn.focus_exited.connect(func() -> void:
+				if is_instance_valid(_shared_logo) and _shared_logo.has_method("set_excited"):
+					_shared_logo.set_excited(false)
+			)
 
 	_bind_vertical_focus_loop([
 		resume_btn,
@@ -436,11 +445,10 @@ func _build_hud() -> void:
 	v_vbox.add_theme_constant_override("separation", 12)
 	v_bg.add_child(v_vbox)
 
-	var victory_logo := LOGO_3D_SCENE.instantiate()
-	victory_logo.custom_minimum_size = Vector2(480, 320)
-	victory_logo.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	victory_logo.process_mode = Node.PROCESS_MODE_ALWAYS
-	v_vbox.add_child(victory_logo)
+	var victory_logo_spacer := Control.new()
+	victory_logo_spacer.custom_minimum_size = Vector2(460, 240)
+	victory_logo_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v_vbox.add_child(victory_logo_spacer)
 
 	var v_title := Label.new()
 	v_title.text = "OMEGA SINGULARITY LIBERATED"
@@ -480,16 +488,25 @@ func _build_hud() -> void:
 	_victory_menu_btn.pressed.connect(_return_to_main_menu)
 	v_vbox.add_child(_victory_menu_btn)
 
-	var v_logo_anim := victory_logo.get_node_or_null("SubViewport/encore_logo")
-	if is_instance_valid(v_logo_anim) and v_logo_anim.has_method("set_excited"):
-		for btn in [_victory_replay_btn, _victory_menu_btn]:
-			btn.mouse_entered.connect(func() -> void: v_logo_anim.set_excited(true))
-			btn.focus_entered.connect(func() -> void: v_logo_anim.set_excited(true))
-			btn.mouse_exited.connect(func() -> void: v_logo_anim.set_excited(false))
-			btn.focus_exited.connect(func() -> void: v_logo_anim.set_excited(false))
+	for btn in [_victory_replay_btn, _victory_menu_btn]:
+		btn.mouse_entered.connect(func() -> void:
+			if is_instance_valid(_shared_logo) and _shared_logo.has_method("set_excited"):
+				_shared_logo.set_excited(true)
+		)
+		btn.focus_entered.connect(func() -> void:
+			if is_instance_valid(_shared_logo) and _shared_logo.has_method("set_excited"):
+				_shared_logo.set_excited(true)
+		)
+		btn.mouse_exited.connect(func() -> void:
+			if is_instance_valid(_shared_logo) and _shared_logo.has_method("set_excited"):
+				_shared_logo.set_excited(false)
+		)
+		btn.focus_exited.connect(func() -> void:
+			if is_instance_valid(_shared_logo) and _shared_logo.has_method("set_excited"):
+				_shared_logo.set_excited(false)
+		)
 
 	_bind_vertical_focus_loop([_victory_replay_btn, _victory_menu_btn])
-
 
 	# SPLASH SCREEN OVERLAY (Electric Vector Wireframe Title & Credits)
 	_splash_panel = preload("res://scenes/title_screen.tscn").instantiate()
@@ -506,7 +523,7 @@ func _build_hud() -> void:
 	var b_bg := PanelContainer.new()
 	b_bg.custom_minimum_size = Vector2(660, 290)
 	var b_style := StyleBoxFlat.new()
-	b_style.bg_color = Color(0.02, 0.06, 0.11, 0.92)
+	b_style.bg_color = Color(0.02, 0.06, 0.11, 0.52)
 	b_style.border_color = Color(0.2, 0.95, 1.0, 0.65)
 	b_style.set_border_width_all(2)
 	b_style.content_margin_top = 20
@@ -518,13 +535,35 @@ func _build_hud() -> void:
 
 	var b_box := VBoxContainer.new()
 	b_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	b_box.add_theme_constant_override("separation", 16)
+	b_box.add_theme_constant_override("separation", 12)
 	b_bg.add_child(b_box)
 
-	var logo_spacer := Control.new()
-	logo_spacer.custom_minimum_size = Vector2(720, 440)
-	logo_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b_box.add_child(logo_spacer)
+	var logo_vp_box := SubViewportContainer.new()
+	logo_vp_box.custom_minimum_size = Vector2(620, 360)
+	logo_vp_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	logo_vp_box.stretch = true
+	logo_vp_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	logo_vp_box.process_mode = Node.PROCESS_MODE_ALWAYS
+	b_box.add_child(logo_vp_box)
+
+	var logo_vp := SubViewport.new()
+	logo_vp.size = Vector2i(620, 360)
+	logo_vp.transparent_bg = true
+	logo_vp.own_world_3d = true
+	logo_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	logo_vp.process_mode = Node.PROCESS_MODE_ALWAYS
+	logo_vp_box.add_child(logo_vp)
+
+	var logo_cam := Camera3D.new()
+	logo_cam.position = Vector3(0.0, 0.55, 1.55)
+	logo_cam.rotation_degrees = Vector3(-12.0, 0.0, 0.0)
+	logo_cam.current = true
+	logo_vp.add_child(logo_cam)
+
+	_shared_logo = LOGO_3D_SCENE.instantiate()
+	_shared_logo.rotation_degrees = Vector3(-15.3, -136.4, -7.6)
+	_shared_logo.process_mode = Node.PROCESS_MODE_ALWAYS
+	logo_vp.add_child(_shared_logo)
 
 	var lvl_data: Dictionary = GameData.get_level_data()
 	_briefing_title_lbl = Label.new()
@@ -551,21 +590,10 @@ func _build_hud() -> void:
 	b_prompt.add_theme_color_override("font_color", Color(0.25, 1.0, 0.78))
 	b_box.add_child(b_prompt)
 
-	# Persistent shared 3D Logo layer (hidden on Title Screen; ship fades in on Play, then cage forms on Briefing)
 	_shared_logo_holder = CenterContainer.new()
-	_shared_logo_holder.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_shared_logo_holder.offset_top = -76.0
-	_shared_logo_holder.offset_bottom = -76.0
 	_shared_logo_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_shared_logo_holder.process_mode = Node.PROCESS_MODE_ALWAYS
 	_shared_logo_holder.visible = false
 	add_child(_shared_logo_holder)
-
-	_shared_logo = LOGO_3D_SCENE.instantiate()
-	_shared_logo.custom_minimum_size = Vector2(720, 520)
-	_shared_logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_shared_logo.process_mode = Node.PROCESS_MODE_ALWAYS
-	_shared_logo_holder.add_child(_shared_logo)
 
 	if GameData.show_splash:
 		get_tree().paused = true
@@ -614,8 +642,7 @@ func _input(event: InputEvent) -> void:
 		var any_mouse_btn: bool = event is InputEventMouseButton and event.pressed
 		if key_enter or joy_accept or any_mouse_btn or event.is_action_pressed("ui_accept"):
 			_briefing_panel.visible = false
-			if is_instance_valid(_shared_logo_holder):
-				_shared_logo_holder.visible = false
+			set_shared_logo_visible(false)
 			get_tree().paused = false
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			SFX.play("lock_on", 2.5, 0.0)
@@ -708,6 +735,7 @@ func _toggle_pause() -> void:
 		return
 	var will_pause := not _pause_panel.visible
 	_pause_panel.visible = will_pause
+	set_shared_logo_visible(will_pause)
 	get_tree().paused = will_pause
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if will_pause else Input.MOUSE_MODE_CAPTURED
 	SFX.play("lock_on", -2.0 if will_pause else 0.0, 0.0)
@@ -795,6 +823,7 @@ func show_level_clear(completed_level: int, next_level_name: String) -> void:
 		if is_instance_valid(_victory_best_lbl):
 			_victory_best_lbl.text = "NEW HIGH SCORE!  BEST: %06d" % GameData.high_score if is_new_best else "HIGH SCORE: %06d" % GameData.high_score
 
+		set_shared_logo_visible(true)
 		_victory_panel.modulate.a = 0.0
 		_victory_panel.visible = true
 		var v_tw := create_tween()
@@ -1043,6 +1072,8 @@ func _set_exos_visible(vis: bool) -> void:
 		var scr: Script = node.get_script()
 		var scr_path := scr.resource_path.to_lower() if scr != null else ""
 		var n := node.name.to_lower()
+		if "logo" in n:
+			continue
 		if "exo" in n or "core" in n or "exo" in scr_path or (node is OmniLight3D and "room" not in n and "arena" not in n):
 			node.visible = vis
 
@@ -1591,8 +1622,8 @@ func update_blast_magazine(count: int, max_charges: int, just_unlocked: bool = f
 
 
 func set_shared_logo_visible(vis: bool) -> void:
-	if is_instance_valid(_shared_logo_holder):
-		_shared_logo_holder.visible = vis
+	if is_instance_valid(_shared_logo):
+		_shared_logo.visible = vis
 
 
 func _on_splash_play_pressed() -> void:
@@ -1616,14 +1647,7 @@ func _on_splash_play_pressed() -> void:
 		var lvl_data: Dictionary = GameData.get_level_data()
 		_briefing_hints_lbl.text = _build_briefing_hints_text(int(lvl_data.get("exo_density", 20)))
 
-	# Show ship-only logo on Play, transition into Briefing, then snap on the Pillar cage
-	if is_instance_valid(_shared_logo_holder):
-		_shared_logo_holder.modulate.a = 1.0
-		_shared_logo_holder.visible = true
-		if is_instance_valid(_shared_logo):
-			var logo_anim := _shared_logo.get_node_or_null("SubViewport/encore_logo")
-			if is_instance_valid(logo_anim) and logo_anim.has_method("show_ship_only"):
-				logo_anim.show_ship_only()
+	set_shared_logo_visible(true)
 
 	if is_instance_valid(_briefing_panel):
 		_briefing_panel.modulate.a = 0.0
@@ -1643,10 +1667,8 @@ func _on_splash_play_pressed() -> void:
 		tw.tween_interval(0.32)
 
 	tw.tween_callback(func() -> void:
-		if is_instance_valid(_shared_logo):
-			var logo_anim := _shared_logo.get_node_or_null("SubViewport/encore_logo")
-			if is_instance_valid(logo_anim) and logo_anim.has_method("reveal_pillar"):
-				logo_anim.reveal_pillar()
+		if is_instance_valid(_shared_logo) and _shared_logo.has_method("reveal_pillar"):
+			_shared_logo.reveal_pillar()
 	)
 
 

@@ -243,6 +243,20 @@ theme_override_fonts/font = ExtResource("2_font_big")
 theme_override_font_sizes/font_size = 28
 text = "OPTIONS & CONTROLS"
 
+[node name="ResetBtn" type="Button" parent="OptionsView/Panel/Margin/VBox/HeaderRow" unique_id=661018636]
+custom_minimum_size = Vector2(160, 42)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.95, 1, 1)
+theme_override_colors/font_focus_color = Color(0.25, 1, 0.78, 1)
+theme_override_colors/font_hover_color = Color(0.25, 1, 0.78, 1)
+theme_override_fonts/font = ExtResource("3_font_small")
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_focus")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_focus")
+theme_override_styles/focus = SubResource("StyleBoxFlat_btn_focus")
+text = "RESET DEFAULTS"
+
 [node name="BackBtn" type="Button" parent="OptionsView/Panel/Margin/VBox/HeaderRow" unique_id=1253637912]
 custom_minimum_size = Vector2(160, 42)
 layout_mode = 2
@@ -317,7 +331,7 @@ horizontal_alignment = 2
 layout_mode = 2
 theme_override_constants/separation = 20
 
-[node name="InvertPitchBtn" type="Button" parent="OptionsView/Panel/Margin/VBox/TogglesRow" unique_id=1106416347]
+[node name="InvertPitchBtn" type="CheckButton" parent="OptionsView/Panel/Margin/VBox/TogglesRow" unique_id=1890335521]
 custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
 size_flags_horizontal = 3
@@ -330,9 +344,10 @@ theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/focus = SubResource("StyleBoxFlat_btn_focus")
-text = "INVERT PITCH: OFF"
+text = "INVERT PITCH"
+alignment = 1
 
-[node name="VoiceMuteBtn" type="Button" parent="OptionsView/Panel/Margin/VBox/TogglesRow" unique_id=249415550]
+[node name="AutoStabilizeBtn" type="CheckButton" parent="OptionsView/Panel/Margin/VBox/TogglesRow" unique_id=1139018880]
 custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
 size_flags_horizontal = 3
@@ -345,7 +360,8 @@ theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/focus = SubResource("StyleBoxFlat_btn_focus")
-text = "RADIO VOICE: ON"
+text = "AUTO-STABILIZE"
+alignment = 1
 
 [node name="DiagramCanvas" type="HBoxContainer" parent="OptionsView/Panel/Margin/VBox" unique_id=72912516]
 z_index = 5

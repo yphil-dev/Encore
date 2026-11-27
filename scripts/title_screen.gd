@@ -11,15 +11,16 @@ signal play_pressed
 @onready var _options_btn: Button = $MainView/MenuBox/OptionsBtn
 @onready var _high_score_lbl: Label = $MainView/HighScoreLabel
 
-@onready var _back_btn: Button = $OptionsView/Panel/Margin/VBox/HeaderRow/BackBtn
 @onready var _music_slider: HSlider = $OptionsView/Panel/Margin/VBox/AudioGrid/MusicSlider
 @onready var _music_val_lbl: Label = $OptionsView/Panel/Margin/VBox/AudioGrid/MusicVal
 @onready var _sfx_slider: HSlider = $OptionsView/Panel/Margin/VBox/AudioGrid/SfxSlider
 @onready var _sfx_val_lbl: Label = $OptionsView/Panel/Margin/VBox/AudioGrid/SfxVal
 
-@onready var _invert_btn: Button = $OptionsView/Panel/Margin/VBox/TogglesRow/InvertPitchBtn
-@onready var _voice_btn: Button = $OptionsView/Panel/Margin/VBox/TogglesRow/VoiceMuteBtn
-@onready var _stabilize_btn: Button = $OptionsView/Panel/Margin/VBox/TogglesRow/AutoStabilizeBtn
+@onready var _invert_btn: CheckButton = $OptionsView/Panel/Margin/VBox/TogglesRow/InvertPitchBtn
+@onready var _stabilize_btn: CheckButton = $OptionsView/Panel/Margin/VBox/TogglesRow/AutoStabilizeBtn
+
+@onready var _reset_btn: Button = $OptionsView/Panel/Margin/VBox/HeaderRow/ResetBtn
+@onready var _back_btn: Button = $OptionsView/Panel/Margin/VBox/HeaderRow/BackBtn
 
 @onready var _diagram_canvas: Control = $OptionsView/Panel/Margin/VBox/DiagramCanvas
 @onready var _center_actions: VBoxContainer = $OptionsView/Panel/Margin/VBox/DiagramCanvas/MouseCol/CenterActions
@@ -28,8 +29,6 @@ signal play_pressed
 
 const FONT_TOGGLE_ON: Font = preload("res://fonts/MeromSans-Italic.ttf")
 const FONT_TOGGLE_OFF: Font = preload("res://fonts/MeromSans-Regular.ttf")
-
-const CONTROLS_SAVE_PATH := "user://controls.cfg"
 
 var _rebinding_btn: Button = null
 var _rebinding_action: StringName = &""
@@ -88,22 +87,9 @@ func _ready() -> void:
 		credits_row.offset_top = -54.0
 		credits_row.offset_bottom = -18.0
 
-	for btn in [_play_btn, _options_btn, _back_btn, _invert_btn, _stabilize_btn, _voice_btn]:
-		if is_instance_valid(btn):
-			btn.add_theme_font_override("font", FONT_TOGGLE_OFF)
-			var update_btn_font := func() -> void:
-				var selected: bool = btn.has_focus() or btn.is_hovered()
-				btn.add_theme_font_override("font", FONT_TOGGLE_ON if selected else FONT_TOGGLE_OFF)
-			btn.focus_entered.connect(update_btn_font)
-			btn.focus_exited.connect(update_btn_font)
-			btn.mouse_entered.connect(update_btn_font)
-			btn.mouse_exited.connect(update_btn_font)
-
 	_bind_slider_selection_font(_music_slider, _music_val_lbl)
 	_bind_slider_selection_font(_sfx_slider, _sfx_val_lbl)
 
-	_ensure_default_bindings()
-	_load_custom_bindings()
 	_setup_center_action_buttons()
 	_show_main_view()
 
@@ -134,6 +120,7 @@ func _ready() -> void:
 		play_pressed.emit()
 	)
 	_options_btn.pressed.connect(_show_options_view)
+	_reset_btn.pressed.connect(_on_reset_pressed)
 	_back_btn.pressed.connect(_show_main_view)
 
 	_music_slider.value_changed.connect(_on_music_changed)
@@ -141,7 +128,6 @@ func _ready() -> void:
 
 	_invert_btn.pressed.connect(_on_invert_pressed)
 	_stabilize_btn.pressed.connect(_on_stabilize_pressed)
-	_voice_btn.pressed.connect(_on_voice_pressed)
 
 	$MainView/CreditsRow/YPhilBtn.pressed.connect(func() -> void:
 		OS.shell_open("https://gitlab.io")
@@ -550,7 +536,7 @@ func _apply_device_binding(new_event: InputEvent, device_type: String) -> void:
 			InputMap.action_erase_event(_rebinding_action, existing)
 
 	InputMap.action_add_event(_rebinding_action, new_event)
-	_save_custom_bindings()
+	GameData.save_prefs()
 
 	_rebinding_btn.text = _rebinding_original_text
 	_rebinding_btn.add_theme_color_override("font_color", Color(0.85, 0.96, 1.0, 0.95))
@@ -621,126 +607,46 @@ func _joy_axis_to_marker_name(axis: JoyAxis) -> String:
 		_: return ""
 
 
-func _ensure_default_bindings() -> void:
-	var defaults := {
-		&"thrust": [[KEY_W, KEY_LOCATION_UNSPECIFIED]],
-		&"airbrake": [[KEY_S, KEY_LOCATION_UNSPECIFIED]],
-		&"bank_left": [[KEY_A, KEY_LOCATION_UNSPECIFIED]],
-		&"bank_right": [[KEY_D, KEY_LOCATION_UNSPECIFIED]],
-		&"fire_laser": [[KEY_CTRL, KEY_LOCATION_LEFT]],
-		&"target_lock": [[KEY_SHIFT, KEY_LOCATION_LEFT]],
-		&"fire_missile": [[KEY_SPACE, KEY_LOCATION_UNSPECIFIED]],
-		&"nova_blast": [[KEY_B, KEY_LOCATION_UNSPECIFIED]],
-		&"pause_menu": [[KEY_ESCAPE, KEY_LOCATION_UNSPECIFIED]],
-	}
-	for action: StringName in defaults:
-		if not InputMap.has_action(action):
-			InputMap.add_action(action)
-		var has_kb := false
-		for ev in InputMap.action_get_events(action):
-			if ev is InputEventKey:
-				has_kb = true
-				break
-		if not has_kb:
-			for pair in defaults[action]:
-				var kev := InputEventKey.new()
-				kev.physical_keycode = pair[0]
-				kev.keycode = pair[0]
-				kev.location = pair[1]
-				InputMap.action_add_event(action, kev)
+func _on_reset_pressed() -> void:
+	_cancel_rebind()
+	GameData.reset_to_defaults()
 
+	_music_slider.value = GameData.music_volume
+	_music_val_lbl.text = "%d%%" % int(roundf(GameData.music_volume * 100.0))
+	_sfx_slider.value = GameData.sfx_volume
+	_sfx_val_lbl.text = "%d%%" % int(roundf(GameData.sfx_volume * 100.0))
 
-func _save_custom_bindings() -> void:
-	var cfg := ConfigFile.new()
-	for action in InputMap.get_actions():
-		if str(action).begins_with("ui_"):
-			continue
-		var kb_events: Array[InputEvent] = []
-		var pad_events: Array[InputEvent] = []
-		for ev in InputMap.action_get_events(action):
-			if ev is InputEventKey:
-				kb_events.append(ev)
-			elif (ev is InputEventJoypadButton) or (ev is InputEventJoypadMotion):
-				pad_events.append(ev)
-		cfg.set_value("kb_bindings", str(action), kb_events)
-		cfg.set_value("pad_bindings", str(action), pad_events)
-
-	cfg.set_value("options", "music_volume", GameData.music_volume)
-	cfg.set_value("options", "sfx_volume", GameData.sfx_volume)
-	cfg.set_value("options", "invert_pitch", GameData.invert_pitch)
-	cfg.set_value("options", "auto_stabilize", GameData.auto_stabilize)
-	cfg.set_value("options", "voice_muted", GameData.voice_muted)
-	cfg.save(CONTROLS_SAVE_PATH)
-
-
-func _load_custom_bindings() -> void:
-	var cfg := ConfigFile.new()
-	if cfg.load(CONTROLS_SAVE_PATH) != OK:
-		return
-	if cfg.has_section("kb_bindings"):
-		for action_str: String in cfg.get_section_keys("kb_bindings"):
-			var action := StringName(action_str)
-			if not InputMap.has_action(action):
-				continue
-			for existing in InputMap.action_get_events(action):
-				if existing is InputEventKey:
-					InputMap.action_erase_event(action, existing)
-			for ev: InputEvent in cfg.get_value("pad_bindings", action_str, []):
-				InputMap.action_add_event(action, ev)
-
-	if cfg.has_section("options"):
-		GameData.music_volume = clampf(float(cfg.get_value("options", "music_volume", GameData.music_volume)), 0.0, 1.0)
-		GameData.sfx_volume = clampf(float(cfg.get_value("options", "sfx_volume", GameData.sfx_volume)), 0.0, 1.0)
-		GameData.invert_pitch = bool(cfg.get_value("options", "invert_pitch", GameData.invert_pitch))
-		GameData.auto_stabilize = bool(cfg.get_value("options", "auto_stabilize", GameData.auto_stabilize))
-		GameData.voice_muted = bool(cfg.get_value("options", "voice_muted", GameData.voice_muted))
+	_refresh_toggle_labels()
+	_diagram_canvas.queue_redraw()
+	SFX.play("lock_on", -2.0, 0.0)
 
 
 func _on_music_changed(val: float) -> void:
 	GameData.music_volume = val
 	_music_val_lbl.text = "%d%%" % int(roundf(val * 100.0))
-	_save_custom_bindings()
+	GameData.apply_audio_prefs()
+	GameData.save_prefs()
 
 
 func _on_sfx_changed(val: float) -> void:
 	GameData.sfx_volume = val
 	_sfx_val_lbl.text = "%d%%" % int(roundf(val * 100.0))
-	_save_custom_bindings()
+	GameData.apply_audio_prefs()
+	GameData.save_prefs()
 
 
 func _on_invert_pressed() -> void:
 	GameData.invert_pitch = not GameData.invert_pitch
 	_refresh_toggle_labels()
-	_save_custom_bindings()
+	GameData.save_prefs()
 	SFX.play("lock_on", 0.0, 0.0)
 
 
 func _on_stabilize_pressed() -> void:
 	GameData.auto_stabilize = not GameData.auto_stabilize
 	_refresh_toggle_labels()
-	_save_custom_bindings()
+	GameData.save_prefs()
 	SFX.play("lock_on", 0.0, 0.0)
-
-
-func _on_voice_pressed() -> void:
-	GameData.voice_muted = not GameData.voice_muted
-	_refresh_toggle_labels()
-	_save_custom_bindings()
-	SFX.play("lock_on", 0.0, 0.0)
-
-func _refresh_toggle_labels() -> void:
-	_invert_btn.text = "INVERT PITCH: %s" % ("ON" if GameData.invert_pitch else "OFF")
-	_stabilize_btn.text = "AUTO-STABILIZE: %s" % ("ON" if GameData.auto_stabilize else "OFF")
-	_voice_btn.text = "RADIO VOICE: %s" % ("MUTED" if GameData.voice_muted else "ON")
-	_apply_toggle_style(_invert_btn, GameData.invert_pitch)
-	_apply_toggle_style(_stabilize_btn, GameData.auto_stabilize)
-	_apply_toggle_style(_voice_btn, not GameData.voice_muted)
-
-
-func _apply_toggle_style(btn: Button, is_active: bool) -> void:
-	var col := Color(0.25, 1.0, 0.78, 1.0) if is_active else Color(0.58, 0.70, 0.78, 0.85)
-	btn.add_theme_color_override("font_color", col)
-	btn.add_theme_color_override("font_hover_color", Color(0.85, 1.0, 0.96, 1.0))
 
 
 func _bind_slider_selection_font(slider: HSlider, val_lbl: Label) -> void:
@@ -761,3 +667,62 @@ func _bind_slider_selection_font(slider: HSlider, val_lbl: Label) -> void:
 		hovered[0] = false
 		update_slider_font.call()
 	)
+
+
+func _on_invert_toggled(toggled_on: bool) -> void:
+	GameData.invert_pitch = toggled_on
+	_refresh_toggle_labels()
+	GameData.save_prefs()
+	SFX.play("lock_on", 0.0, 0.0)
+
+
+func _on_stabilize_toggled(toggled_on: bool) -> void:
+	GameData.auto_stabilize = toggled_on
+	_refresh_toggle_labels()
+	GameData.save_prefs()
+	SFX.play("lock_on", 0.0, 0.0)
+
+
+func _refresh_toggle_labels() -> void:
+	_invert_btn.set_pressed_no_signal(GameData.invert_pitch)
+	_stabilize_btn.set_pressed_no_signal(GameData.auto_stabilize)
+	_invert_btn.text = "INVERT PITCH:"
+	_stabilize_btn.text = "AUTO-STABILIZE"
+	_apply_toggle_style(_invert_btn, GameData.invert_pitch)
+	_apply_toggle_style(_stabilize_btn, GameData.auto_stabilize)
+
+
+func _apply_toggle_style(btn: CheckButton, is_active: bool) -> void:
+	var active_col := Color(0.25, 1.0, 0.78, 1.0)
+	var off_col := Color(0.58, 0.70, 0.78, 0.85)
+	var col := active_col if is_active else off_col
+
+	btn.add_theme_color_override("font_color", col)
+	btn.add_theme_color_override("font_pressed_color", active_col)
+	btn.add_theme_color_override("font_hover_color", Color(0.85, 1.0, 0.96, 1.0))
+	btn.add_theme_color_override("font_hover_pressed_color", Color(0.55, 1.0, 0.88, 1.0))
+	btn.add_theme_color_override("font_focus_color", active_col if is_active else Color(0.75, 0.95, 1.0, 1.0))
+
+	# Tint the CheckButton switch icon to match the HUD palette
+	btn.add_theme_color_override("icon_normal_color", Color(0.45, 0.62, 0.72, 0.85))
+	btn.add_theme_color_override("icon_pressed_color", active_col)
+	btn.add_theme_color_override("icon_hover_color", Color(0.75, 0.95, 1.0, 1.0))
+	btn.add_theme_color_override("icon_hover_pressed_color", Color(0.55, 1.0, 0.88, 1.0))
+	btn.add_theme_color_override("icon_focus_color", active_col if is_active else Color(0.75, 0.95, 1.0, 1.0))
+
+	# Give the ON state a crisp glowing cyan/emerald border & subtle tint
+	var sb := btn.get_theme_stylebox("normal").duplicate() as StyleBoxFlat
+	if is_instance_valid(sb):
+		if is_active:
+			sb.bg_color = Color(0.12, 0.36, 0.34, 0.90)
+			sb.border_color = active_col
+			sb.set_border_width_all(2)
+		else:
+			sb.bg_color = Color(0.03, 0.09, 0.16, 0.85)
+			sb.border_color = Color(0.2, 0.95, 1.0, 0.35)
+			sb.border_width_left = 2
+			sb.border_width_right = 2
+			sb.border_width_top = 1
+			sb.border_width_bottom = 1
+		btn.add_theme_stylebox_override("normal", sb)
+		btn.add_theme_stylebox_override("pressed", sb)

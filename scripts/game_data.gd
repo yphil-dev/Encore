@@ -23,15 +23,19 @@ var auto_stabilize: bool = true
 const MAX_BLAST_CHARGES := 4
 var blast_charges: int = 0
 
-# Persistent user preferences
+# Persistent user preferences & bindings
 const PREFS_PATH := "user://prefs.cfg"
+const CONTROLS_SAVE_PATH := "user://controls.cfg"
 var invert_pitch: bool = false
 var music_volume: float = 0.8
 var sfx_volume: float = 0.8
+var _factory_bindings: Dictionary = {}
 
 
 func _ready() -> void:
 	load_high_score()
+	_ensure_default_kb_bindings()
+	_snapshot_factory_bindings()
 	load_prefs()
 	apply_audio_prefs()
 
@@ -44,12 +48,68 @@ func reset_run() -> void:
 	saved_hull = -1
 	blast_charges = 0
 
+
+func _ensure_default_kb_bindings() -> void:
+	var defaults := {
+		&"thrust": [[KEY_W, KEY_LOCATION_UNSPECIFIED]],
+		&"airbrake": [[KEY_S, KEY_LOCATION_UNSPECIFIED]],
+		&"bank_left": [[KEY_A, KEY_LOCATION_UNSPECIFIED]],
+		&"bank_right": [[KEY_D, KEY_LOCATION_UNSPECIFIED]],
+		&"fire_laser": [[KEY_CTRL, KEY_LOCATION_LEFT]],
+		&"target_lock": [[KEY_SHIFT, KEY_LOCATION_LEFT]],
+		&"fire_missile": [[KEY_SPACE, KEY_LOCATION_UNSPECIFIED]],
+		&"nova_blast": [[KEY_B, KEY_LOCATION_UNSPECIFIED]],
+		&"pause_menu": [[KEY_ESCAPE, KEY_LOCATION_UNSPECIFIED]],
+	}
+	for action: StringName in defaults:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+		var has_kb := false
+		for ev in InputMap.action_get_events(action):
+			if ev is InputEventKey:
+				has_kb = true
+				break
+		if not has_kb:
+			for pair in defaults[action]:
+				var kev := InputEventKey.new()
+				kev.physical_keycode = pair[0]
+				kev.keycode = pair[0]
+				kev.location = pair[1]
+				InputMap.action_add_event(action, kev)
+
+
+func _snapshot_factory_bindings() -> void:
+	_factory_bindings.clear()
+	for action in InputMap.get_actions():
+		if str(action).begins_with("ui_"):
+			continue
+		var cloned: Array[InputEvent] = []
+		for ev in InputMap.action_get_events(action):
+			cloned.append(ev.duplicate())
+		_factory_bindings[action] = cloned
+
+
 func save_prefs() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("audio", "music_volume", music_volume)
 	cfg.set_value("audio", "sfx_volume", sfx_volume)
-	cfg.set_value("audio", "voice_muted", SFX.voice_muted)
+	cfg.set_value("audio", "voice_muted", voice_muted)
 	cfg.set_value("controls", "invert_pitch", invert_pitch)
+	cfg.set_value("controls", "auto_stabilize", auto_stabilize)
+
+	for action in InputMap.get_actions():
+		if str(action).begins_with("ui_"):
+			continue
+		var kb_events: Array[InputEvent] = []
+		var pad_events: Array[InputEvent] = []
+		for ev in InputMap.action_get_events(action):
+			if ev is InputEventKey:
+				kb_events.append(ev)
+			elif (ev is InputEventJoypadButton) or (ev is InputEventJoypadMotion):
+				pad_events.append(ev)
+		cfg.set_value("kb_bindings", str(action), kb_events)
+		cfg.set_value("pad_bindings", str(action), pad_events)
+
 	cfg.save(PREFS_PATH)
 
 
@@ -59,8 +119,53 @@ func load_prefs() -> void:
 		return
 	music_volume = clampf(float(cfg.get_value("audio", "music_volume", 0.8)), 0.0, 1.0)
 	sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", 0.8)), 0.0, 1.0)
-	SFX.voice_muted = bool(cfg.get_value("audio", "voice_muted", false))
+	voice_muted = bool(cfg.get_value("audio", "voice_muted", false))
+	SFX.voice_muted = voice_muted
 	invert_pitch = bool(cfg.get_value("controls", "invert_pitch", false))
+	auto_stabilize = bool(cfg.get_value("controls", "auto_stabilize", true))
+
+	if cfg.has_section("kb_bindings"):
+		for action_str: String in cfg.get_section_keys("kb_bindings"):
+			var action := StringName(action_str)
+			if not InputMap.has_action(action):
+				continue
+			for existing in InputMap.action_get_events(action):
+				if existing is InputEventKey:
+					InputMap.action_erase_event(action, existing)
+			for ev: InputEvent in cfg.get_value("kb_bindings", action_str, []):
+				InputMap.action_add_event(action, ev)
+
+	if cfg.has_section("pad_bindings"):
+		for action_str: String in cfg.get_section_keys("pad_bindings"):
+			var action := StringName(action_str)
+			if not InputMap.has_action(action):
+				continue
+			for existing in InputMap.action_get_events(action):
+				if (existing is InputEventJoypadButton) or (existing is InputEventJoypadMotion):
+					InputMap.action_erase_event(action, existing)
+			for ev: InputEvent in cfg.get_value("pad_bindings", action_str, []):
+				InputMap.action_add_event(action, ev)
+
+
+func reset_to_defaults() -> void:
+	for path in [PREFS_PATH, CONTROLS_SAVE_PATH]:
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)
+
+	for action: StringName in _factory_bindings:
+		if not InputMap.has_action(action):
+			continue
+		InputMap.action_erase_events(action)
+		for ev: InputEvent in _factory_bindings[action]:
+			InputMap.action_add_event(action, ev.duplicate())
+
+	music_volume = 0.8
+	sfx_volume = 0.8
+	voice_muted = false
+	SFX.voice_muted = false
+	invert_pitch = false
+	auto_stabilize = true
+	apply_audio_prefs()
 
 
 func apply_audio_prefs() -> void:
