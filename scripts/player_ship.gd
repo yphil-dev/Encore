@@ -106,6 +106,7 @@ var _shield_visual: Node3D
 var _blast_was_pressed: bool = false
 
 func _ready() -> void:
+	var continuous_entry := GameData.continuous_level_entry
 
 	lives = GameData.saved_lives if GameData.saved_lives > 0 else max_lives
 	hull = GameData.saved_hull if GameData.saved_hull > 0 else max_hull
@@ -131,8 +132,8 @@ func _ready() -> void:
 
 	if is_instance_valid(ship_mesh):
 		_base_mesh_pos = ship_mesh.position
-		ship_mesh.visible = false
-	_intro_timer = 1.65
+		ship_mesh.visible = continuous_entry
+	_intro_timer = 0.0 if continuous_entry else 1.65
 
 	if is_instance_valid(_hud):
 		_hud.update_lives(lives)
@@ -182,7 +183,10 @@ func _ready() -> void:
 	_base_cam_fov = camera.fov
 	if not get_tree().paused:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-		play_level_intro()
+		if continuous_entry:
+			SFX.play("ship_intro", -14.0, 0.02)
+		else:
+			play_level_intro()
 
 
 func _get_pad_stick_axes() -> Vector2:

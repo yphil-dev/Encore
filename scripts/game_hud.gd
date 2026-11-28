@@ -94,7 +94,7 @@ func _ready() -> void:
 	layer = 10
 	_bind_joypad_ui_actions()
 	_ensure_built()
-	_start_room_transition_fade_in()
+	_show_continuous_level_entry()
 
 
 func _process(_delta: float) -> void:
@@ -808,43 +808,25 @@ func update_lattice_density(active_count: int, max_count: int, destroyed_count: 
 
 
 
-func transition_to_next_level(next_level_name: String) -> void:
+func transition_to_next_level(_next_level_name: String) -> void:
 	if _room_transitioning:
 		return
 	_room_transitioning = true
-	show_banner("ENTERING " + next_level_name, Color(0.24, 1.0, 0.58), true)
-
-	var fade := _create_room_transition_fade(0.0)
-	var tw := create_tween()
-	tw.tween_property(fade, "color:a", 1.0, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-	tw.tween_callback(func() -> void:
-		GameData.current_level += 1
-		GameData.room_transition_fade_in = true
-		get_tree().reload_current_scene()
-	)
+	GameData.continuous_level_entry = true
+	GameData.current_level += 1
+	get_tree().reload_current_scene()
 
 
-func _start_room_transition_fade_in() -> void:
-	if not GameData.room_transition_fade_in:
+func _show_continuous_level_entry() -> void:
+	if not GameData.continuous_level_entry:
 		return
-	GameData.room_transition_fade_in = false
-	var fade := _create_room_transition_fade(1.0)
-	var tw := create_tween()
-	tw.tween_interval(0.12)
-	tw.tween_property(fade, "color:a", 0.0, 0.78).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	tw.tween_callback(fade.queue_free)
+	call_deferred("_clear_continuous_level_entry")
 	var level_name := str(GameData.get_level_data().get("name", "NEXT SECTOR"))
 	show_banner(level_name, Color(0.24, 1.0, 0.58), true)
 
 
-func _create_room_transition_fade(alpha: float) -> ColorRect:
-	var fade := ColorRect.new()
-	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	fade.color = Color(0.0, 0.015, 0.02, alpha)
-	add_child(fade)
-	move_child(fade, get_child_count() - 1)
-	return fade
+func _clear_continuous_level_entry() -> void:
+	GameData.continuous_level_entry = false
 
 
 func show_level_clear(completed_level: int, next_level_name: String) -> void:

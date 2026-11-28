@@ -807,6 +807,7 @@ func _on_room_breach_entered() -> void:
 	if is_instance_valid(hud) and hud.has_method("transition_to_next_level"):
 		hud.transition_to_next_level(next_name)
 	else:
+		GameData.continuous_level_entry = true
 		GameData.current_level += 1
 		get_tree().reload_current_scene()
 

@@ -56,7 +56,7 @@ func reset_run() -> void:
 	saved_lives = -1
 	saved_hull = -1
 	blast_charges = 0
-	room_transition_fade_in = false
+	continuous_level_entry = false
 
 
 func _ensure_default_kb_bindings() -> void:
@@ -205,7 +205,7 @@ var high_score: int = 0
 
 var current_level: int = 1
 var show_splash: bool = true
-var room_transition_fade_in: bool = false
+var continuous_level_entry: bool = false
 
 
 func get_level_data() -> Dictionary:
