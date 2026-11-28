@@ -517,7 +517,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					child.reload_missiles(true)
 			if is_instance_valid(_hud) and _hud.has_method("show_banner"):
 				_hud.show_banner("DEBUG: MAGAZINES FULL", Color(0.25, 1.0, 0.78))
-		elif event.keycode == KEY_T:
+		elif event.keycode == KEY_E:
 			_spawn_enemy_showcase()
 		elif event.keycode == KEY_B:
 			_spawn_bonus_showcase()
