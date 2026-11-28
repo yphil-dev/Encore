@@ -155,6 +155,10 @@ func get_cell_size() -> float:
 	return _cell_size
 
 
+func get_cell_offsets() -> Array[Vector2i]:
+	return _cell_offsets.duplicate()
+
+
 func allows_passage(world_position: Vector3) -> bool:
 	if not _opened:
 		return false

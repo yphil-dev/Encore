@@ -26,6 +26,7 @@ const PILLAR_WIDTH := 15.0
 const PILLAR_HEIGHT := 76.0    # Tall skyscrapers (~35x ship height!) to weave between
 const PILLAR_COUNT := 6
 const ROOM_BREACH_SCRIPT := preload("res://scripts/room_breach.gd")
+const ROOM_TUNNEL_SCRIPT := preload("res://scripts/room_tunnel.gd")
 const WORLD_SPAWNER_SCRIPT := preload("res://scripts/world_spawner.gd")
 
 var _lattice_collapsed: bool = false
@@ -51,6 +52,7 @@ var _first_pillar_spawned: bool = false
 var _level_completing: bool = false
 var _pillar_spawning_enabled: bool = true
 var _room_breach: Area3D = null
+var _room_tunnel: Node3D = null
 var _breach_surface: String = ""
 var _breach_open: bool = false
 var _surface_colliders: Dictionary = {}
@@ -496,11 +498,7 @@ func _enforce_sphere_bounds() -> void:
 	var max_r := SPHERE_RADIUS - 8.0
 	if is_instance_valid(_player):
 		var d := _player.global_position.length()
-		var can_exit := (
-			_breach_open
-			and is_instance_valid(_room_breach)
-			and bool(_room_breach.call("allows_passage", _player.global_position))
-		)
+		var can_exit := allows_breach_passage(_player.global_position)
 		if d > max_r and not can_exit:
 			var n := _player.global_position / d
 			_player.global_position = n * max_r
@@ -580,6 +578,11 @@ func on_pillar_destroyed() -> void:
 
 
 func allows_breach_passage(world_position: Vector3) -> bool:
+	var scene := get_tree().current_scene
+	if is_instance_valid(scene):
+		var tunnel := scene.get_node_or_null("RoomTunnel")
+		if is_instance_valid(tunnel) and tunnel.has_method("allows_passage") and bool(tunnel.call("allows_passage", world_position)):
+			return true
 	return (
 		_breach_open
 		and is_instance_valid(_room_breach)
@@ -677,6 +680,29 @@ func _on_room_breach_opened() -> void:
 	if _room_shape != "sphere":
 		_open_cube_breach_collision()
 	var hud := get_tree().current_scene.get_node_or_null("GameHUD")
+	if GameData.current_level < GameData.LEVELS.size() and is_instance_valid(_room_breach):
+		var scene := get_tree().current_scene
+		_room_tunnel = ROOM_TUNNEL_SCRIPT.new() as Node3D
+		_room_tunnel.name = "RoomTunnel"
+		scene.add_child(_room_tunnel)
+		var tunnel_length: Vector3 = GameData.get_level_data().get("tunnel_length", Vector3(10, 10, 10))
+		var next_level_data: Dictionary = GameData.LEVELS.get(GameData.current_level)
+		var tunnel_vertex_color: Color = next_level_data.get("pillar_color", line_color)
+		_room_tunnel.call(
+			"setup",
+			_room_breach.global_transform,
+			_room_breach.call("get_cell_offsets"),
+			cell_size,
+			tunnel_length,
+			tunnel_vertex_color,
+			GameData.current_level == 5,
+			_player
+		)
+		if is_instance_valid(hud):
+			if hud.has_method("prepare_next_level_from_tunnel"):
+				_room_tunnel.connect("prepare_next_room", Callable(hud, "prepare_next_level_from_tunnel"))
+			if hud.has_method("finish_tunnel_transition"):
+				_room_tunnel.connect("tunnel_exited", Callable(hud, "finish_tunnel_transition"))
 	if is_instance_valid(hud) and hud.has_method("show_banner"):
 		hud.show_banner("BREACH OPEN — ENTER EXIT", Color(0.28, 1.0, 0.58), true)
 
@@ -793,22 +819,68 @@ func _add_breach_frame_piece(bounds: StaticBody3D, surface: String, u: float, v:
 	_add_wall_collider(bounds, "breach_frame_%s_%d" % [surface, bounds.get_child_count()], pos, size)
 
 
+func open_tunnel_entry(cell_offsets: Array[Vector2i], tunnel_cell_size: float) -> void:
+	if _room_shape == "sphere" or cell_offsets.is_empty():
+		return
+	var old_collider := _surface_colliders.get("north") as CollisionShape3D
+	if is_instance_valid(old_collider):
+		old_collider.queue_free()
+	var bounds := get_node_or_null("ArenaBounds") as StaticBody3D
+	if not is_instance_valid(bounds):
+		return
+
+	var min_cell := cell_offsets[0]
+	var max_cell := cell_offsets[0]
+	for cell in cell_offsets:
+		min_cell.x = mini(min_cell.x, cell.x)
+		min_cell.y = mini(min_cell.y, cell.y)
+		max_cell.x = maxi(max_cell.x, cell.x)
+		max_cell.y = maxi(max_cell.y, cell.y)
+
+	var opening_center_u := float(min_cell.x + max_cell.x) * 0.5 * tunnel_cell_size
+	var opening_center_v := 80.0 + float(min_cell.y + max_cell.y) * 0.5 * tunnel_cell_size
+	var opening_size_u := float(max_cell.x - min_cell.x + 1) * tunnel_cell_size
+	var opening_size_v := float(max_cell.y - min_cell.y + 1) * tunnel_cell_size
+	var thickness := 16.0
+	var min_u := -(grid_size + thickness * 2.0) * 0.5
+	var max_u := -min_u
+	_add_breach_frame_colliders(
+		bounds,
+		"north",
+		opening_center_u,
+		opening_center_v,
+		opening_size_u,
+		opening_size_v,
+		min_u,
+		max_u,
+		0.0,
+		wall_height,
+		thickness
+	)
+
+	for y in range(min_cell.y, max_cell.y + 1):
+		for x in range(min_cell.x, max_cell.x + 1):
+			var offset := Vector2i(x, y)
+			if offset in cell_offsets:
+				continue
+			_add_breach_frame_piece(
+				bounds,
+				"north",
+				float(x) * tunnel_cell_size,
+				80.0 + float(y) * tunnel_cell_size,
+				tunnel_cell_size,
+				tunnel_cell_size,
+				thickness
+			)
+
+
 func _on_room_breach_entered() -> void:
-	if _level_completing:
+	if GameData.current_level < GameData.LEVELS.size() or _level_completing:
 		return
 	_level_completing = true
 	var hud := get_tree().current_scene.get_node_or_null("GameHUD")
-	if GameData.current_level >= GameData.LEVELS.size():
-		if is_instance_valid(hud) and hud.has_method("show_level_clear"):
-			hud.show_level_clear(GameData.current_level, "")
-		return
-
-	var next_data: Dictionary = GameData.LEVELS.get(GameData.current_level)
-	var next_name := str(next_data.get("name", "NEXT SECTOR"))
-	if is_instance_valid(hud) and hud.has_method("transition_to_next_level"):
-		hud.transition_to_next_level(next_name)
-	else:
-		replace_with_next_level()
+	if is_instance_valid(hud) and hud.has_method("show_level_clear"):
+		hud.show_level_clear(GameData.current_level, "")
 
 
 func replace_with_next_level() -> Array[Node]:
