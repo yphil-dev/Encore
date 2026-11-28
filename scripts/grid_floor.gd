@@ -26,6 +26,7 @@ const PILLAR_WIDTH := 15.0
 const PILLAR_HEIGHT := 76.0    # Tall skyscrapers (~35x ship height!) to weave between
 const PILLAR_COUNT := 6
 const ROOM_BREACH_SCRIPT := preload("res://scripts/room_breach.gd")
+const WORLD_SPAWNER_SCRIPT := preload("res://scripts/world_spawner.gd")
 
 var _lattice_collapsed: bool = false
 
@@ -807,9 +808,39 @@ func _on_room_breach_entered() -> void:
 	if is_instance_valid(hud) and hud.has_method("transition_to_next_level"):
 		hud.transition_to_next_level(next_name)
 	else:
-		GameData.continuous_level_entry = true
-		GameData.current_level += 1
-		get_tree().reload_current_scene()
+		replace_with_next_level()
+
+
+func replace_with_next_level() -> Array[Node]:
+	var scene := get_tree().current_scene
+	if not is_instance_valid(scene):
+		return []
+
+	var old_spawner := scene.get_node_or_null("CourseSpawner")
+	name = "GridFloorOutgoing"
+	if is_instance_valid(old_spawner):
+		old_spawner.name = "CourseSpawnerOutgoing"
+
+	for bonus in get_tree().get_nodes_in_group("bonus"):
+		if is_instance_valid(bonus):
+			bonus.queue_free()
+
+	GameData.current_level += 1
+
+	var new_grid := get_script().new() as MeshInstance3D
+	new_grid.name = "GridFloor"
+	scene.add_child(new_grid)
+
+	var new_spawner := Node3D.new()
+	new_spawner.name = "CourseSpawner"
+	new_spawner.set_script(WORLD_SPAWNER_SCRIPT)
+	scene.add_child(new_spawner)
+
+	SFX.play("ship_intro", -14.0, 0.02)
+	if is_instance_valid(old_spawner):
+		old_spawner.queue_free()
+	queue_free()
+	return [new_grid, new_spawner]
 
 
 func _trigger_structural_collapse() -> void:

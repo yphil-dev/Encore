@@ -76,6 +76,11 @@ var _active_banner_tween: Tween
 var _active_banner_is_priority: bool = false
 var _room_transitioning: bool = false
 
+const ROOM_FADE_IN_TIME: float = 1.35
+var _room_fade_roots: Array[Node] = []
+var _room_fade_nodes: Dictionary = {}
+var _room_fade_base_transparency: Dictionary = {}
+
 var _briefing_panel: CenterContainer
 var _briefing_title_lbl: Label
 var _briefing_hints_lbl: Label
@@ -94,7 +99,6 @@ func _ready() -> void:
 	layer = 10
 	_bind_joypad_ui_actions()
 	_ensure_built()
-	_show_continuous_level_entry()
 
 
 func _process(_delta: float) -> void:
@@ -811,22 +815,73 @@ func update_lattice_density(active_count: int, max_count: int, destroyed_count: 
 func transition_to_next_level(_next_level_name: String) -> void:
 	if _room_transitioning:
 		return
-	_room_transitioning = true
-	GameData.continuous_level_entry = true
-	GameData.current_level += 1
-	get_tree().reload_current_scene()
-
-
-func _show_continuous_level_entry() -> void:
-	if not GameData.continuous_level_entry:
+	var outgoing_grid := get_tree().current_scene.get_node_or_null("GridFloor")
+	if not is_instance_valid(outgoing_grid) or not outgoing_grid.has_method("replace_with_next_level"):
 		return
-	call_deferred("_clear_continuous_level_entry")
+
+	_room_transitioning = true
+	_room_warned = false
+	var replacement_nodes: Array = outgoing_grid.call("replace_with_next_level")
+	var new_room_roots: Array[Node] = []
+	for replacement_node in replacement_nodes:
+		if replacement_node is Node:
+			new_room_roots.append(replacement_node)
+	if new_room_roots.is_empty():
+		_room_transitioning = false
+		return
+
+	_begin_room_geometry_fade(new_room_roots)
+	_set_room_geometry_fade(1.0)
+	var tw := create_tween()
+	tw.tween_method(Callable(self, "_set_room_geometry_fade"), 1.0, 0.0, ROOM_FADE_IN_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(_finish_room_geometry_fade)
 	var level_name := str(GameData.get_level_data().get("name", "NEXT SECTOR"))
 	show_banner(level_name, Color(0.24, 1.0, 0.58), true)
 
 
-func _clear_continuous_level_entry() -> void:
-	GameData.continuous_level_entry = false
+func _begin_room_geometry_fade(roots: Array[Node]) -> void:
+	_room_fade_roots = roots.duplicate()
+	_room_fade_nodes.clear()
+	_room_fade_base_transparency.clear()
+	_capture_room_geometry()
+
+
+func _capture_room_geometry() -> void:
+	for root in _room_fade_roots:
+		if is_instance_valid(root):
+			_capture_room_geometry_recursive(root)
+
+
+func _capture_room_geometry_recursive(node: Node) -> void:
+	if node is GeometryInstance3D:
+		var geometry := node as GeometryInstance3D
+		var instance_id := geometry.get_instance_id()
+		if not _room_fade_nodes.has(instance_id):
+			_room_fade_nodes[instance_id] = geometry
+			_room_fade_base_transparency[instance_id] = geometry.transparency
+	for child in node.get_children():
+		_capture_room_geometry_recursive(child)
+
+
+func _set_room_geometry_fade(amount: float) -> void:
+	_capture_room_geometry()
+	for instance_id in _room_fade_nodes.keys():
+		var geometry_value = _room_fade_nodes.get(instance_id)
+		if not is_instance_valid(geometry_value):
+			_room_fade_nodes.erase(instance_id)
+			_room_fade_base_transparency.erase(instance_id)
+			continue
+		var geometry := geometry_value as GeometryInstance3D
+		var base_transparency := float(_room_fade_base_transparency.get(instance_id, 0.0))
+		geometry.transparency = lerpf(base_transparency, 1.0, clampf(amount, 0.0, 1.0))
+
+
+func _finish_room_geometry_fade() -> void:
+	_set_room_geometry_fade(0.0)
+	_room_fade_roots.clear()
+	_room_fade_nodes.clear()
+	_room_fade_base_transparency.clear()
+	_room_transitioning = false
 
 
 func show_level_clear(completed_level: int, next_level_name: String) -> void:
