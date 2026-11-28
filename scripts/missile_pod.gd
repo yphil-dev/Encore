@@ -38,24 +38,27 @@ func _physics_process(delta: float) -> void:
 		return
 
 	if pressed and not _fire_was_pressed:
-		var locked_target: Area3D = _ship.get_locked_target() if is_instance_valid(_ship) else null
-		if is_instance_valid(locked_target) and homing_missiles > 0:
-			homing_missiles -= 1
-			GameData.homing_missiles = homing_missiles
-			_sync_hud(false)
-			_launch(locked_target, true)
-		elif regular_missiles > 0:
-			regular_missiles -= 1
-			GameData.regular_missiles = regular_missiles
-			_sync_hud(false)
-			_launch(null, false)
-		elif homing_missiles > 0:
-			homing_missiles -= 1
-			GameData.homing_missiles = homing_missiles
-			_sync_hud(false)
-			_launch(null, true)
-		else:
+		if not ("laser" in GameData.unlocked_weapons):
 			SFX.play("dry_fire", -2.0, 0.0)
+		else:
+			var locked_target: Area3D = _ship.get_locked_target() if is_instance_valid(_ship) else null
+			if is_instance_valid(locked_target) and homing_missiles > 0:
+				homing_missiles -= 1
+				GameData.homing_missiles = homing_missiles
+				_sync_hud(false)
+				_launch(locked_target, true)
+			elif regular_missiles > 0:
+				regular_missiles -= 1
+				GameData.regular_missiles = regular_missiles
+				_sync_hud(false)
+				_launch(null, false)
+			elif homing_missiles > 0:
+				homing_missiles -= 1
+				GameData.homing_missiles = homing_missiles
+				_sync_hud(false)
+				_launch(null, true)
+			else:
+				SFX.play("dry_fire", -2.0, 0.0)
 
 	_fire_was_pressed = pressed
 	_update_missiles(delta)

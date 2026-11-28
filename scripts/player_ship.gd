@@ -527,6 +527,7 @@ func _build_reticle() -> void:
 	_reticle_root = Node3D.new()
 	_reticle_root.position = Vector3(0.0, 0.0, -45.0)
 	_reticle_root.scale = Vector3.ONE * 5.5
+	_reticle_root.visible = "laser" in GameData.unlocked_weapons
 	camera.add_child(_reticle_root)
 
 	_reticle_mat = StandardMaterial3D.new()
@@ -569,6 +570,14 @@ func _make_reticle_ring(inner_r: float, outer_r: float, z_dist: float) -> MeshIn
 
 
 func _update_reticle(delta: float, firing: bool) -> void:
+	var has_laser := "laser" in GameData.unlocked_weapons
+	_reticle_root.visible = has_laser
+	if not has_laser:
+		_aim_candidate = null
+		_locked_target = null
+		_lock_was_pressed = Input.is_action_pressed("target_lock") or Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE)
+		return
+
 	var cam_pos := camera.global_position
 	var cam_fwd := -camera.global_transform.basis.z
 	_aim_candidate = null
@@ -612,7 +621,7 @@ func _update_reticle(delta: float, firing: bool) -> void:
 			SFX.announce_enemy_locked(e_name)
 
 	var has_target := (_aim_candidate != null) or (_locked_target != null)
-	var can_fire_laser := ("laser" in GameData.unlocked_weapons) and (not _laser_overheated)
+	var can_fire_laser := not _laser_overheated
 	var is_empty := _laser_overheated or (not can_fire_laser and not _has_any_missiles())
 
 	var target_col := Color(0.18, 1.35, 2.8, 1.0) # Electric blue normally
@@ -631,13 +640,16 @@ func _update_reticle(delta: float, firing: bool) -> void:
 func _handle_weapons(delta: float) -> void:
 	_fire_timer = maxf(0.0, _fire_timer - delta)
 	var firing := Input.is_action_pressed("fire_laser") or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	var has_laser := "laser" in GameData.unlocked_weapons
 
 	_update_reticle(delta, firing)
 
 	# Nova Blast Smart-Bomb Trigger
 	var blast_pressed := Input.is_action_pressed("nova_blast")
 	if blast_pressed and not _blast_was_pressed:
-		if GameData.blast_charges > 0:
+		if not has_laser:
+			SFX.play("dry_fire", -2.0, 0.0)
+		elif GameData.blast_charges > 0:
 			GameData.blast_charges -= 1
 			if is_instance_valid(_hud) and _hud.has_method("update_blast_magazine"):
 				_hud.update_blast_magazine(GameData.blast_charges, GameData.MAX_BLAST_CHARGES, false)
@@ -656,13 +668,15 @@ func _handle_weapons(delta: float) -> void:
 		_hud.update_laser_heat(_laser_heat, _laser_overheated)
 
 	_overheat_click_timer = maxf(0.0, _overheat_click_timer - delta)
-	if firing and _laser_overheated:
+	if firing and not has_laser:
+		if not _laser_was_pressed:
+			SFX.play("dry_fire", -2.0, 0.0)
+	elif firing and _laser_overheated:
 		if not _laser_was_pressed or _overheat_click_timer <= 0.0:
 			SFX.play("dry_fire", -1.0, 0.0)
 			_overheat_click_timer = 0.26
 	_laser_was_pressed = firing
 
-	var has_laser := "laser" in GameData.unlocked_weapons
 	if firing and _fire_timer <= 0.0 and not _laser_overheated and has_laser:
 		_gun_flash_timer = 0.08
 		_fire_timer = fire_cooldown
@@ -1346,6 +1360,8 @@ func _pop_shield_bubble() -> void:
 func grant_weapon_bonus(weapon_id: String, announce: bool = true) -> void:
 	if not (weapon_id in GameData.unlocked_weapons):
 		GameData.unlocked_weapons.append(weapon_id)
+	if weapon_id == "laser" and is_instance_valid(_reticle_root):
+		_reticle_root.visible = true
 	var entry: Dictionary = Bonus.BONUS_CATALOG.get(weapon_id, {})
 	if announce and not entry.is_empty():
 		var audio_key: String = entry.get("audio", weapon_id)
