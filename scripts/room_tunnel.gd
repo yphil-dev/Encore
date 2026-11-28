@@ -5,6 +5,7 @@ signal prepare_next_room(tunnel: RoomTunnel)
 signal tunnel_exited(tunnel: RoomTunnel)
 
 const WALL_THICKNESS: float = 2.0
+const WALL_SEGMENT_OVERLAP: float = 5.0
 const EDGE_WIDTH: float = 0.72
 const EDGE_FADE_START: float = 35.0
 const EDGE_FADE_END: float = 280.0
@@ -16,6 +17,7 @@ var _cell_offsets: Array[Vector2i] = []
 var _cell_lookup: Dictionary = {}
 var _cell_size: float = 20.0
 var _segments: Array[Dictionary] = []
+var _sharp_turns: Array[Dictionary] = []
 var _player: Node3D
 var _wall_material: StandardMaterial3D
 var _vertex_material: ShaderMaterial
@@ -55,6 +57,7 @@ func setup(
 
 	_build_path(leg_lengths, curved_turns)
 	_build_walls()
+	_build_turn_caps()
 	_build_vertex_edges()
 
 
@@ -144,9 +147,19 @@ func _build_path(leg_lengths: Vector3, curved_turns: bool) -> void:
 			continue
 		if leg_index == lengths.size() - 2:
 			_prepare_segment_index = maxi(0, _segments.size() - 2)
-		var turned_basis := _choose_turn(path_basis)
+		var turn_choice := randi_range(0, 3)
+		var turned_basis := _turned_basis(path_basis, turn_choice)
 		if curved_turns:
 			position = _add_curved_turn(position, path_basis, turned_basis)
+		else:
+			var exit_direction: Vector2i = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)][turn_choice]
+			var incoming_segment: Dictionary = _segments[_segments.size() - 1]
+			incoming_segment["turn_exit_direction"] = exit_direction
+			_segments[_segments.size() - 1] = incoming_segment
+			_sharp_turns.append({
+				"position": position,
+				"basis": path_basis,
+			})
 		path_basis = turned_basis
 
 	_exit_local_transform = Transform3D(path_basis, position)
@@ -156,10 +169,6 @@ func _add_segment(a: Vector3, b: Vector3, path_basis: Basis) -> void:
 	var forward := (b - a).normalized()
 	var basis := Basis(path_basis.x, path_basis.y, forward).orthonormalized()
 	_segments.append({"a": a, "b": b, "basis": basis})
-
-
-func _choose_turn(path_basis: Basis) -> Basis:
-	return _turned_basis(path_basis, randi_range(0, 3))
 
 
 func _turned_basis(path_basis: Basis, choice: int) -> Basis:
@@ -201,12 +210,13 @@ func _build_walls() -> void:
 		var basis: Basis = segment["basis"]
 		var segment_length := a.distance_to(b)
 		var midpoint := (a + b) * 0.5
+		var turn_exit_direction: Vector2i = segment.get("turn_exit_direction", Vector2i.ZERO)
 		for cell in _cell_offsets:
 			var cell_center := basis.x * float(cell.x) * _cell_size + basis.y * float(cell.y) * _cell_size
-			_add_boundary_wall(cell, Vector2i(1, 0), midpoint, cell_center, basis, segment_length)
-			_add_boundary_wall(cell, Vector2i(-1, 0), midpoint, cell_center, basis, segment_length)
-			_add_boundary_wall(cell, Vector2i(0, 1), midpoint, cell_center, basis, segment_length)
-			_add_boundary_wall(cell, Vector2i(0, -1), midpoint, cell_center, basis, segment_length)
+			_add_boundary_wall(cell, Vector2i(1, 0), midpoint, cell_center, basis, segment_length, turn_exit_direction)
+			_add_boundary_wall(cell, Vector2i(-1, 0), midpoint, cell_center, basis, segment_length, turn_exit_direction)
+			_add_boundary_wall(cell, Vector2i(0, 1), midpoint, cell_center, basis, segment_length, turn_exit_direction)
+			_add_boundary_wall(cell, Vector2i(0, -1), midpoint, cell_center, basis, segment_length, turn_exit_direction)
 
 
 func _add_boundary_wall(
@@ -215,15 +225,16 @@ func _add_boundary_wall(
 	midpoint: Vector3,
 	cell_center: Vector3,
 	path_basis: Basis,
-	segment_length: float
+	segment_length: float,
+	turn_exit_direction: Vector2i
 ) -> void:
-	if _cell_lookup.has(cell + direction):
+	if _cell_lookup.has(cell + direction) or direction == turn_exit_direction:
 		return
 	var normal := path_basis.x * float(direction.x) + path_basis.y * float(direction.y)
 	var tangent := path_basis.y if direction.x != 0 else path_basis.x
 	var center := midpoint + cell_center + normal * (_cell_size * 0.5)
 	var wall_basis := Basis(tangent.normalized(), normal.normalized(), path_basis.z.normalized()).orthonormalized()
-	var wall_size := Vector3(_cell_size + 0.8, WALL_THICKNESS, segment_length + 1.6)
+	var wall_size := Vector3(_cell_size + 0.8, WALL_THICKNESS, segment_length + WALL_SEGMENT_OVERLAP)
 
 	var mesh_instance := MeshInstance3D.new()
 	var box_mesh := BoxMesh.new()
@@ -240,6 +251,53 @@ func _add_boundary_wall(
 	collision.shape = box_shape
 	collision.transform = Transform3D(wall_basis, center)
 	_collision_body.add_child(collision)
+
+
+func _build_turn_caps() -> void:
+	for turn in _sharp_turns:
+		var turn_position: Vector3 = turn["position"]
+		var turn_basis: Basis = turn["basis"]
+		var cap_origin := turn_position + turn_basis.z * (_cell_size * 0.5)
+		for cell in _cell_offsets:
+			var center := cap_origin + turn_basis.x * float(cell.x) * _cell_size + turn_basis.y * float(cell.y) * _cell_size
+			var cap_size := Vector3(_cell_size + 0.8, _cell_size + 0.8, WALL_THICKNESS)
+
+			var mesh_instance := MeshInstance3D.new()
+			var box_mesh := BoxMesh.new()
+			box_mesh.size = cap_size
+			box_mesh.material = _wall_material
+			mesh_instance.mesh = box_mesh
+			mesh_instance.transform = Transform3D(turn_basis, center)
+			add_child(mesh_instance)
+			_append_cap_edges(center, turn_basis)
+
+			var collision := CollisionShape3D.new()
+			var box_shape := BoxShape3D.new()
+			box_shape.size = cap_size
+			collision.shape = box_shape
+			collision.transform = Transform3D(turn_basis, center)
+			_collision_body.add_child(collision)
+
+
+func _append_cap_edges(center: Vector3, cap_basis: Basis) -> void:
+	var right := cap_basis.x.normalized()
+	var up := cap_basis.y.normalized()
+	var forward := cap_basis.z.normalized()
+	var inner_center := center - forward * (WALL_THICKNESS * 0.56)
+	var vertical_basis := Basis(
+		right * EDGE_WIDTH,
+		up * (_cell_size + 1.0),
+		forward * EDGE_WIDTH
+	)
+	_edge_transforms.append(Transform3D(vertical_basis, inner_center + right * (_cell_size * 0.5)))
+	_edge_transforms.append(Transform3D(vertical_basis, inner_center - right * (_cell_size * 0.5)))
+	var horizontal_basis := Basis(
+		right * (_cell_size + 1.0),
+		up * EDGE_WIDTH,
+		forward * EDGE_WIDTH
+	)
+	_edge_transforms.append(Transform3D(horizontal_basis, inner_center + up * (_cell_size * 0.5)))
+	_edge_transforms.append(Transform3D(horizontal_basis, inner_center - up * (_cell_size * 0.5)))
 
 
 func _append_wall_edges(center: Vector3, wall_basis: Basis, segment_length: float) -> void:
