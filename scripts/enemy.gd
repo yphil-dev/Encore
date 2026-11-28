@@ -55,6 +55,11 @@ var _fire_timer: float = 1.2
 var _preferred_range: float = 65.0
 
 const HIT_COOLDOWN: float = 0.05
+const DEPLOYMENT_RAMP_TIME: float = 3.0
+
+var _deployment_timer: float = 0.0
+var _deployment_direction: Vector3 = Vector3.ZERO
+var _deployment_start_speed: float = 0.0
 
 var _muzzle_mats: Array[StandardMaterial3D] = []
 
@@ -115,6 +120,19 @@ func _physics_process(delta: float) -> void:
 		return
 	var dir := to_player / dist
 	var prev_vel := _vel
+
+	if _deployment_timer > 0.0:
+		_deployment_timer = maxf(0.0, _deployment_timer - delta)
+		var deployment_progress := 1.0 - (_deployment_timer / DEPLOYMENT_RAMP_TIME)
+		var eased_progress := smoothstep(0.0, 1.0, deployment_progress)
+		var exit_speed := maxf(_deployment_start_speed, speed * 0.65)
+		var deployment_speed := lerpf(_deployment_start_speed, exit_speed, eased_progress)
+		_vel = _vel.lerp(_deployment_direction * deployment_speed, clampf(delta * 1.25, 0.0, 1.0))
+		global_position += _vel * delta
+		_apply_orientation(delta, to_player, prev_vel)
+		_update_propulsion_trail()
+		_clamp_to_arena()
+		return
 
 	# 1. RAM mode: charges directly into player hull
 	if attack_mode == "ram" and dist <= 3.8 and _retreat_timer <= 0.0:
@@ -317,6 +335,9 @@ func _clamp_to_arena() -> void:
 
 func set_spit_velocity(vel: Vector3) -> void:
 	_vel = vel
+	_deployment_start_speed = vel.length()
+	_deployment_direction = vel.normalized() if _deployment_start_speed > 0.01 else -global_transform.basis.z
+	_deployment_timer = DEPLOYMENT_RAMP_TIME
 
 func _build_enemy_visual() -> void:
 	var lvl: Dictionary = GameData.get_level_data()

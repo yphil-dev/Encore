@@ -6,7 +6,8 @@ var _hp: int = 2
 
 const TELEGRAPH_TIME: float = 1.35
 const RISE_TIME: float = 1.05
-const SPIT_CHARGE_TIME: float = 1.25
+const PORT_OPEN_TIME: float = 1.4
+const SPIT_CHARGE_TIME: float = 0.55
 const MAX_ACTIVE_ENEMIES: int = 14
 
 const SETTLED_BLUE := Color(0.15, 0.82, 1.0, 1.0)
@@ -405,50 +406,78 @@ func _spit_enemy() -> void:
 	var cell_idx := randi_range(1, maxi(1, max_cell))
 	var local_dist := (float(cell_idx) + 0.5) * cell_size
 
-	var side_choice := randi_range(0, 3)
-	var local_normal := Vector3.BACK
-	var local_rot := Vector3.ZERO
-	if side_choice == 1:
-		local_normal = Vector3.FORWARD
-		local_rot = Vector3(0.0, PI, 0.0)
-	elif side_choice == 2:
-		local_normal = Vector3.RIGHT
-		local_rot = Vector3(0.0, PI * 0.5, 0.0)
-	elif side_choice == 3:
-		local_normal = Vector3.LEFT
-		local_rot = Vector3(0.0, -PI * 0.5, 0.0)
+	if not is_instance_valid(player):
+		player = get_tree().current_scene.get_node_or_null("PlayerShip")
+
+	var face_normals := [Vector3.BACK, Vector3.FORWARD, Vector3.RIGHT, Vector3.LEFT]
+	var face_rotations := [
+		Vector3.ZERO,
+		Vector3(0.0, PI, 0.0),
+		Vector3(0.0, PI * 0.5, 0.0),
+		Vector3(0.0, -PI * 0.5, 0.0),
+	]
+	var face_index := randi_range(0, face_normals.size() - 1)
+	if is_instance_valid(player):
+		var face_origin := global_position + axis * local_dist
+		var player_direction := (player.global_position - face_origin).normalized()
+		var best_alignment := -INF
+		for i in range(face_normals.size()):
+			var candidate_world_normal: Vector3 = (global_transform.basis * face_normals[i]).normalized()
+			var alignment: float = candidate_world_normal.dot(player_direction)
+			if alignment > best_alignment:
+				best_alignment = alignment
+				face_index = i
+	var local_normal: Vector3 = face_normals[face_index]
+	var local_rot: Vector3 = face_rotations[face_index]
+
+	var port_root := Node3D.new()
+	port_root.position = (local_normal * (hw + 0.08)) + Vector3(0.0, local_dist, 0.0)
+	port_root.rotation = local_rot
+	add_child(port_root)
 
 	var port_mat := StandardMaterial3D.new()
 	port_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	port_mat.albedo_color = _settled_color
+	port_mat.albedo_color = _settled_color.darkened(0.65)
+	var aperture := MeshInstance3D.new()
+	var aperture_quad := QuadMesh.new()
+	aperture_quad.size = Vector2(cell_size * 0.96, cell_size * 0.96)
+	aperture_quad.material = port_mat
+	aperture.mesh = aperture_quad
+	aperture.position.z = -0.02
+	port_root.add_child(aperture)
 
-	var port := MeshInstance3D.new()
-	var quad := QuadMesh.new()
-	quad.size = Vector2(cell_size * 0.96, cell_size * 0.96)
-	quad.material = port_mat
-	port.mesh = quad
-	port.position = (local_normal * (hw + 0.08)) + Vector3(0.0, local_dist, 0.0)
-	port.rotation = local_rot
-	add_child(port)
+	var door_mat := StandardMaterial3D.new()
+	door_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	door_mat.albedo_color = _settled_color
+	var door_left := MeshInstance3D.new()
+	var door_right := MeshInstance3D.new()
+	for door in [door_left, door_right]:
+		var door_quad := QuadMesh.new()
+		door_quad.size = Vector2(cell_size * 0.48, cell_size * 0.96)
+		door_quad.material = door_mat
+		door.mesh = door_quad
+		door.position.z = 0.02
+		port_root.add_child(door)
+	var left_closed := Vector3(-cell_size * 0.24, 0.0, 0.02)
+	var right_closed := Vector3(cell_size * 0.24, 0.0, 0.02)
+	var left_open := Vector3(-cell_size * 0.76, 0.0, 0.02)
+	var right_open := Vector3(cell_size * 0.76, 0.0, 0.02)
+	door_left.position = left_closed
+	door_right.position = right_closed
 	SFX.play("port_open", 2.5, 0.06)
 
-	var tw := create_tween()
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(door_left, "position", left_open, PORT_OPEN_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(door_right, "position", right_open, PORT_OPEN_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_method(func(t: float) -> void:
 		if is_instance_valid(port_mat):
-			port_mat.albedo_color = _settled_color.lerp(Color(3.2, 3.2, 3.2), pow(t, 1.3))
-	, 0.0, 1.0, SPIT_CHARGE_TIME)
-	tw.tween_callback(func() -> void:
+			port_mat.albedo_color = _settled_color.darkened(0.65).lerp(Color(3.2, 3.2, 3.2), pow(t, 1.3))
+	, 0.0, 1.0, PORT_OPEN_TIME)
+	tw.chain().tween_interval(SPIT_CHARGE_TIME)
+	tw.chain().tween_callback(func() -> void:
 		_spitting = false
-		var world_port_pos := port.global_position if is_instance_valid(port) else (global_position + axis * local_dist)
+		var world_port_pos := port_root.global_position if is_instance_valid(port_root) else (global_position + axis * local_dist)
 		var world_normal := (global_transform.basis * local_normal).normalized()
-		if is_instance_valid(port):
-			var close_tw := port.create_tween()
-			close_tw.tween_interval(0.45)
-			close_tw.tween_method(func(ct: float) -> void:
-				if is_instance_valid(port_mat):
-					port_mat.albedo_color = Color(3.2, 3.2, 3.2).lerp(_settled_color, ct)
-			, 0.0, 1.0, 0.25)
-			close_tw.tween_callback(port.queue_free)
 		if _dying:
 			return
 
@@ -496,11 +525,21 @@ func _spit_enemy() -> void:
 			if enemy.has_method("set_spit_velocity"):
 				var target_p := player.global_position if is_instance_valid(player) else (spawn_pos + world_normal * 25.0)
 				var launch_dir := (world_normal * 0.72 + (target_p - spawn_pos).normalized() * 0.35).normalized()
-				enemy.set_spit_velocity(launch_dir * 44.0)
+				enemy.set_spit_velocity(launch_dir * 10.0)
 
-			# Tiny 0.12s stagger so wingmen stream out of the glowing port in formation
+			# Let each squad member clear the aperture before deploying the next.
 			if i < squad_count - 1:
-				await get_tree().create_timer(0.12, false).timeout
+				await get_tree().create_timer(0.35, false).timeout
+
+		if is_instance_valid(port_root):
+			var close_tw := port_root.create_tween().set_parallel(true)
+			close_tw.tween_property(door_left, "position", left_closed, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			close_tw.tween_property(door_right, "position", right_closed, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			close_tw.tween_method(func(ct: float) -> void:
+				if is_instance_valid(port_mat):
+					port_mat.albedo_color = Color(3.2, 3.2, 3.2).lerp(_settled_color.darkened(0.65), ct)
+			, 0.0, 1.0, 0.65)
+			close_tw.chain().tween_callback(port_root.queue_free)
 	)
 
 
