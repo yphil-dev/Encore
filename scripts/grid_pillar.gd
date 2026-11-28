@@ -446,6 +446,54 @@ func _spit_enemy() -> void:
 	aperture.position.z = -0.02
 	port_root.add_child(aperture)
 
+	var beam_length := 42.0
+	var beam_mat := ShaderMaterial.new()
+	var beam_shader := Shader.new()
+	beam_shader.code = """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
+uniform vec4 beam_color : source_color;
+uniform float beam_alpha = 0.0;
+uniform float beam_length = 42.0;
+varying float axial_fade;
+void vertex() {
+	float along_beam = clamp((VERTEX.z + beam_length * 0.5) / beam_length, 0.0, 1.0);
+	axial_fade = 1.0 - smoothstep(0.12, 1.0, along_beam);
+}
+void fragment() {
+	vec3 hdr_color = beam_color.rgb * 5.0;
+	ALBEDO = hdr_color;
+	EMISSION = hdr_color;
+	ALPHA = beam_alpha * axial_fade;
+}
+"""
+	beam_mat.shader = beam_shader
+	beam_mat.set_shader_parameter("beam_color", _settled_color)
+	beam_mat.set_shader_parameter("beam_alpha", 0.0)
+	beam_mat.set_shader_parameter("beam_length", beam_length)
+
+	var beam_root := Node3D.new()
+	beam_root.position.z = 0.08
+	beam_root.scale = Vector3(1.0, 1.0, 0.01)
+	port_root.add_child(beam_root)
+	var beam_mesh := MeshInstance3D.new()
+	var beam_box := BoxMesh.new()
+	beam_box.size = Vector3(cell_size * 0.84, cell_size * 0.84, beam_length)
+	beam_box.material = beam_mat
+	beam_mesh.mesh = beam_box
+	beam_mesh.position.z = beam_length * 0.5
+	beam_root.add_child(beam_mesh)
+
+	var port_light := SpotLight3D.new()
+	port_light.position.z = 0.18
+	port_light.rotation.y = PI
+	port_light.light_color = _settled_color
+	port_light.light_energy = 0.0
+	port_light.spot_range = beam_length
+	port_light.spot_angle = 18.0
+	port_light.shadow_enabled = false
+	port_root.add_child(port_light)
+
 	var door_mat := StandardMaterial3D.new()
 	door_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	door_mat.albedo_color = _settled_color
@@ -469,9 +517,14 @@ func _spit_enemy() -> void:
 	var tw := create_tween().set_parallel(true)
 	tw.tween_property(door_left, "position", left_open, PORT_OPEN_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_property(door_right, "position", right_open, PORT_OPEN_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(beam_root, "scale", Vector3.ONE, PORT_OPEN_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tw.tween_method(func(t: float) -> void:
 		if is_instance_valid(port_mat):
 			port_mat.albedo_color = _settled_color.darkened(0.65).lerp(Color(3.2, 3.2, 3.2), pow(t, 1.3))
+		if is_instance_valid(beam_mat):
+			beam_mat.set_shader_parameter("beam_alpha", lerpf(0.0, 0.34, pow(t, 1.2)))
+		if is_instance_valid(port_light):
+			port_light.light_energy = lerpf(0.0, 7.0, pow(t, 1.2))
 	, 0.0, 1.0, PORT_OPEN_TIME)
 	tw.chain().tween_interval(SPIT_CHARGE_TIME)
 	tw.chain().tween_callback(func() -> void:
@@ -535,9 +588,14 @@ func _spit_enemy() -> void:
 			var close_tw := port_root.create_tween().set_parallel(true)
 			close_tw.tween_property(door_left, "position", left_closed, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 			close_tw.tween_property(door_right, "position", right_closed, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			close_tw.tween_property(beam_root, "scale", Vector3(1.0, 1.0, 0.01), 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 			close_tw.tween_method(func(ct: float) -> void:
 				if is_instance_valid(port_mat):
 					port_mat.albedo_color = Color(3.2, 3.2, 3.2).lerp(_settled_color.darkened(0.65), ct)
+				if is_instance_valid(beam_mat):
+					beam_mat.set_shader_parameter("beam_alpha", lerpf(0.34, 0.0, ct))
+				if is_instance_valid(port_light):
+					port_light.light_energy = lerpf(7.0, 0.0, ct)
 			, 0.0, 1.0, 0.65)
 			close_tw.chain().tween_callback(port_root.queue_free)
 	)

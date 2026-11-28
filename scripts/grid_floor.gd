@@ -66,8 +66,7 @@ func _ready() -> void:
 		var theme: Color = lvl.get("pillar_color", line_color)
 		line_color = theme
 		wall_color = Color.from_hsv(fmod(theme.h + 0.12, 1.0), clampf(theme.s * 1.05, 0.0, 1.0), theme.v)
-
-	SFX.play_level_music(GameData.current_level)
+		SFX.play_level_music(GameData.current_level)
 
 	if _room_shape == "sphere":
 		mesh = null
