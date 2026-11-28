@@ -96,6 +96,9 @@ func _ready() -> void:
 	_sounds["ship_intro"] = _gen_ship_intro()
 	_sounds["drone_loop"] = _gen_drone_loop()
 
+	if ResourceLoader.exists("res://audio/breach_explosion.wav"):
+		_sounds["breach_explosion"] = load("res://audio/breach_explosion.wav")
+
 	if ResourceLoader.exists("res://audio/critical.wav"):
 		_sounds["critical"] = load("res://audio/critical.wav")
 

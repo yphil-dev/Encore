@@ -38,6 +38,7 @@ const CELL_DIRECTIONS: Array[Vector2i] = [
 
 const MAX_ACTIVE_ARC_CHAINS: int = 8
 const MAX_SHATTER_FRAGMENTS: int = 180
+const BREACH_EXPLOSION_DURATION: float = 2.769
 const BLUE_ARC_COLORS: Array[Color] = [
 	Color(0.02, 0.08, 0.85, 1.0),
 	Color(0.03, 0.25, 1.0, 1.0),
@@ -720,17 +721,23 @@ func _build_portal(portal_color: Color) -> void:
 func _begin_opening() -> void:
 	if _opening or _opened:
 		return
+	SFX.play("breach_explosion", 6.0, 0.0)
+	SFX.play("pillar_shatter", 1.5, 0.04)
 	_opening = true
 	remove_from_group("target")
+	for tile in _tiles:
+		if is_instance_valid(tile):
+			tile.queue_free()
+	_tiles.clear()
+	_tile_materials.clear()
 	_cleanup_electric_arcs()
 	if _active_arc_chains.is_empty():
 		var emergency_runner_count := randi_range(1, 2)
 		for i in range(emergency_runner_count):
 			_spawn_electric_arc(true)
 
-	var explosion_duration := randf_range(1.0, 1.4)
-	_shatter_electric_runners(explosion_duration)
-	await get_tree().create_timer(explosion_duration, false).timeout
+	_shatter_electric_runners(BREACH_EXPLOSION_DURATION)
+	await get_tree().create_timer(BREACH_EXPLOSION_DURATION, false).timeout
 	if is_instance_valid(self):
 		_complete_opening()
 
@@ -777,7 +784,6 @@ func _shatter_electric_runners(duration: float) -> void:
 		var fragment_tw := fragment.create_tween().set_parallel(true)
 		fragment_tw.tween_property(fragment, "position", target_position, duration).set_trans(Tween.TRANS_LINEAR)
 		fragment_tw.tween_property(fragment, "rotation", target_rotation, duration).set_trans(Tween.TRANS_LINEAR)
-		fragment_tw.tween_property(fragment, "scale", Vector3.ZERO, duration * 0.35).set_delay(duration * 0.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		fragment_tw.chain().tween_callback(fragment.queue_free)
 
 	for arc_root in _active_arc_chains:
@@ -792,19 +798,4 @@ func _complete_opening() -> void:
 	_opening = false
 	_opened = true
 	_portal.visible = true
-	SFX.play("pillar_shatter", 1.5, 0.04)
-
-	for tile in _tiles:
-		if not is_instance_valid(tile):
-			continue
-		var direction := Vector3(
-			randf_range(-0.35, 0.35),
-			randf_range(-0.35, 0.35),
-			randf_range(0.8, 1.4)
-		).normalized()
-		var tw := tile.create_tween().set_parallel(true)
-		tw.tween_property(tile, "position", tile.position + direction * randf_range(8.0, 18.0), 0.32)
-		tw.tween_property(tile, "scale", Vector3.ZERO, 0.32).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		tw.chain().tween_callback(tile.queue_free)
-
 	breach_opened.emit()
