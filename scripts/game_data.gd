@@ -25,8 +25,9 @@ const PLAYER_LASER_DAMAGE: int = 1
 const PLAYER_MISSILE_DAMAGE: int = 2
 const PLAYER_BOMB_DAMAGE: int = 9999
 
-# Room breach balance. Supported effective sizes are odd values from 1 to 7 cells.
-const ROOM_BREACH_GRID_CELLS: int = 3
+# Room breach balance: a compact random shape of edge-connected grid cells.
+const ROOM_BREACH_CELL_COUNT: int = 9
+const ROOM_BREACH_MAX_SPAN: int = 5
 
 const MAX_BLAST_CHARGES := 4
 var blast_charges: int = 0

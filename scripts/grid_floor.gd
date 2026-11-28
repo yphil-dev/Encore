@@ -593,12 +593,11 @@ func on_exo_destroyed(destroyed_count: int, total_count: int) -> void:
 
 
 func _activate_room_breach() -> void:
-	var cells := maxi(GameData.ROOM_BREACH_GRID_CELLS, 1)
-	if cells % 2 == 0:
-		cells += 1
-	var max_wall_cells := maxi(int(wall_height / cell_size) - 1, 1)
-	cells = mini(cells, max_wall_cells if max_wall_cells % 2 == 1 else max_wall_cells - 1)
-	var placement := _choose_breach_placement(cells)
+	var cell_count := maxi(GameData.ROOM_BREACH_CELL_COUNT, 1)
+	var max_span := maxi(GameData.ROOM_BREACH_MAX_SPAN, 1)
+	var max_wall_span := maxi(int(wall_height / cell_size), 1)
+	max_span = mini(max_span, max_wall_span)
+	var placement := _choose_breach_placement(max_span)
 	if placement.is_empty():
 		return
 
@@ -615,7 +614,8 @@ func _activate_room_breach() -> void:
 		placement.get("center", Vector3.ZERO),
 		placement.get("normal", Vector3.FORWARD),
 		placement.get("up", Vector3.UP),
-		cells,
+		cell_count,
+		max_span,
 		cell_size,
 		int(GameData.get_level_data().get("breach_hp", 8)),
 		portal_color
@@ -629,7 +629,7 @@ func _activate_room_breach() -> void:
 		hud.show_banner("ROOM COMPROMISED — BREACH NODE EXPOSED", Color(0.20, 1.0, 0.48), true)
 
 
-func _choose_breach_placement(cells: int) -> Dictionary:
+func _choose_breach_placement(max_span: int) -> Dictionary:
 	if _room_shape == "sphere":
 		var normal := Vector3(randfn(0.0, 1.0), randfn(0.0, 1.0), randfn(0.0, 1.0)).normalized()
 		if normal.length_squared() < 0.01:
@@ -647,7 +647,7 @@ func _choose_breach_placement(cells: int) -> Dictionary:
 		surfaces.append("floor")
 		surfaces.append("ceiling")
 	var surface: String = surfaces.pick_random()
-	var margin := floori(float(cells) * 0.5)
+	var margin := floori(float(max_span) * 0.5)
 	var horizontal_steps := int(grid_size / cell_size)
 	var horizontal_half := floori(float(horizontal_steps) * 0.5)
 	var u_idx := randi_range(-horizontal_half + margin, horizontal_half - margin - 1)
@@ -690,7 +690,7 @@ func _open_cube_breach_collision() -> void:
 	var bounds := get_node_or_null("ArenaBounds") as StaticBody3D
 	if not is_instance_valid(bounds):
 		return
-	var width := float(_room_breach.call("get_width"))
+	var breach_bounds: Vector2 = _room_breach.call("get_bounds_size")
 	var center := _room_breach.global_position
 	var thickness := 16.0
 	var u := center.x
@@ -710,7 +710,26 @@ func _open_cube_breach_collision() -> void:
 		min_v = min_u
 		max_v = max_u
 
-	_add_breach_frame_colliders(bounds, _breach_surface, u, v, width, min_u, max_u, min_v, max_v, thickness)
+	_add_breach_frame_colliders(
+		bounds, _breach_surface, u, v,
+		breach_bounds.x, breach_bounds.y,
+		min_u, max_u, min_v, max_v, thickness
+	)
+
+	var blocker_centers: Array = _room_breach.call("get_blocker_world_centers")
+	var blocker_size := float(_room_breach.call("get_cell_size"))
+	for blocker_value in blocker_centers:
+		var blocker_world: Vector3 = blocker_value
+		var blocker_u := blocker_world.x
+		var blocker_v := blocker_world.y
+		if _breach_surface in ["west", "east"]:
+			blocker_u = blocker_world.z
+		elif _breach_surface in ["floor", "ceiling"]:
+			blocker_v = blocker_world.z
+		_add_breach_frame_piece(
+			bounds, _breach_surface, blocker_u, blocker_v,
+			blocker_size, blocker_size, thickness
+		)
 
 
 func _add_breach_frame_colliders(
@@ -718,18 +737,20 @@ func _add_breach_frame_colliders(
 	surface: String,
 	u: float,
 	v: float,
-	width: float,
+	size_u: float,
+	size_v: float,
 	min_u: float,
 	max_u: float,
 	min_v: float,
 	max_v: float,
 	thickness: float
 ) -> void:
-	var half_width := width * 0.5
-	var u0 := clampf(u - half_width, min_u, max_u)
-	var u1 := clampf(u + half_width, min_u, max_u)
-	var v0 := clampf(v - half_width, min_v, max_v)
-	var v1 := clampf(v + half_width, min_v, max_v)
+	var half_u := size_u * 0.5
+	var half_v := size_v * 0.5
+	var u0 := clampf(u - half_u, min_u, max_u)
+	var u1 := clampf(u + half_u, min_u, max_u)
+	var v0 := clampf(v - half_v, min_v, max_v)
+	var v1 := clampf(v + half_v, min_v, max_v)
 
 	if u0 > min_u:
 		_add_breach_frame_piece(bounds, surface, (min_u + u0) * 0.5, (min_v + max_v) * 0.5, u0 - min_u, max_v - min_v, thickness)
