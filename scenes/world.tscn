@@ -11,7 +11,6 @@
 [sub_resource type="Environment" id="Environment_rwgxs"]
 background_mode = 1
 background_color = Color(0.015686275, 0.023529412, 0.05490196, 1)
-glow_enabled = true
 glow_intensity = 0.06
 glow_bloom = 0.15
 
@@ -79,6 +78,7 @@ light_color = Color(1, 1, 0.85882354, 1)
 light_energy = 1.8
 
 [node name="Starfield" type="MultiMeshInstance3D" parent="." unique_id=2060993658]
+process_mode = 3
 multimesh = SubResource("MultiMesh_w7kh3")
 script = ExtResource("4_k0juu")
 

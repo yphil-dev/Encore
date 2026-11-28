@@ -87,6 +87,10 @@ func _ready() -> void:
 
 
 	_build_enemy_visual()
+	if enemy_name == "WING":
+		_wing_orbit_radius = randf_range(90.0, 130.0)
+		_wing_altitude_offset = randf_range(-12.0, 18.0)
+		_wing_attack_cooldown = randf_range(4.5, 6.5)
 	_spin_axis = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized()
 	if _spin_axis.length() < 0.1:
 		_spin_axis = Vector3.UP
@@ -100,6 +104,12 @@ var _hover_timer: float = 0.0
 var _hover_cooldown: float = 3.0
 
 var _flank_flip_timer: float = 2.2
+
+var _wing_orbit_radius: float = 110.0
+var _wing_altitude_offset: float = 0.0
+var _wing_attack_cooldown: float = 5.0
+var _wing_attack_timer: float = 0.0
+var _wing_fired: bool = false
 
 func _physics_process(delta: float) -> void:
 	if is_instance_valid(_halo):
@@ -148,6 +158,10 @@ func _physics_process(delta: float) -> void:
 		_apply_orientation(delta, to_player, prev_vel)
 		_update_missile_cannon(delta, dist)
 		_clamp_to_arena()
+		return
+
+	if enemy_name == "WING":
+		_update_wing_flight(delta, to_player, dist, prev_vel)
 		return
 
 	# Stationary hover / aim window (skip forced stop on heavy tanks)
@@ -236,6 +250,63 @@ func _physics_process(delta: float) -> void:
 
 	_update_missile_cannon(delta, dist)
 	_clamp_to_arena()
+
+
+func _update_wing_flight(delta: float, to_player: Vector3, dist: float, prev_vel: Vector3) -> void:
+	if _wing_attack_timer > 0.0:
+		_wing_attack_timer = maxf(0.0, _wing_attack_timer - delta)
+		_vel = _vel.move_toward(Vector3.ZERO, speed * 1.8 * delta)
+		global_position += _vel * delta
+		_apply_wing_orientation(delta, to_player, prev_vel, true)
+		if not _wing_fired and _vel.length() <= 1.5:
+			_execute_attack_volley(dist)
+			_wing_fired = true
+			_wing_attack_timer = minf(_wing_attack_timer, 0.65)
+		if _wing_attack_timer <= 0.0:
+			_wing_attack_cooldown = randf_range(4.5, 6.5)
+		_update_propulsion_trail()
+		_clamp_to_arena()
+		return
+
+	_wing_attack_cooldown -= delta
+	if _wing_attack_cooldown <= 0.0:
+		_wing_attack_timer = 2.0
+		_wing_fired = false
+		return
+
+	var flat_to_player := Vector3(to_player.x, 0.0, to_player.z)
+	var flat_dist := flat_to_player.length()
+	var inward := flat_to_player.normalized() if flat_dist > 0.1 else -global_transform.basis.z
+	var tangent := Vector3(-inward.z, 0.0, inward.x) * _strafe_sign
+	var radial_correction := clampf((flat_dist - _wing_orbit_radius) / 42.0, -0.55, 0.55)
+	var target_y := clampf(_player.global_position.y + _wing_altitude_offset, 12.0, 136.0)
+	var vertical_correction := clampf((target_y - global_position.y) / 38.0, -0.3, 0.3)
+	var flight_direction := (tangent + inward * radial_correction + Vector3.UP * vertical_correction).normalized()
+	var desired_velocity := flight_direction * speed
+	_vel = _vel.lerp(desired_velocity, clampf(delta * 1.15, 0.0, 1.0))
+	global_position += _vel * delta
+	_apply_wing_orientation(delta, _vel, prev_vel, false)
+	_update_propulsion_trail()
+
+	if is_instance_valid(_rotor_audio):
+		var spd_ratio := clampf(_vel.length() / maxf(speed, 1.0), 0.0, 1.3)
+		_rotor_audio.pitch_scale = lerpf(_rotor_audio.pitch_scale, 0.94 + spd_ratio * 0.16, clampf(delta * 5.0, 0.0, 1.0))
+
+	_clamp_to_arena()
+
+
+func _apply_wing_orientation(delta: float, look_vector: Vector3, prev_vel: Vector3, aiming: bool) -> void:
+	if look_vector.length_squared() < 0.01 or absf(look_vector.normalized().dot(Vector3.UP)) >= 0.98:
+		return
+	var target_basis := Transform3D().looking_at(look_vector.normalized(), Vector3.UP).basis
+	if not aiming and prev_vel.length_squared() > 0.01 and _vel.length_squared() > 0.01:
+		var turn_amount := prev_vel.normalized().cross(_vel.normalized()).y
+		var bank_angle := clampf(turn_amount * 18.0, -0.8, 0.8)
+		target_basis *= Basis(Vector3.FORWARD, bank_angle)
+	var saved_scale := scale
+	var orientation_rate := 2.6 if aiming else 1.9
+	global_transform.basis = global_transform.basis.orthonormalized().slerp(target_basis, clampf(orientation_rate * delta, 0.0, 1.0))
+	scale = saved_scale
 
 
 func _apply_orientation(delta: float, to_player: Vector3, prev_vel: Vector3) -> void:

@@ -496,7 +496,7 @@ void fragment() {
 
 	var door_mat := StandardMaterial3D.new()
 	door_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	door_mat.albedo_color = _settled_color
+	door_mat.albedo_color = Color(0.005, 0.005, 0.008, 1.0)
 	var door_left := MeshInstance3D.new()
 	var door_right := MeshInstance3D.new()
 	for door in [door_left, door_right]:
