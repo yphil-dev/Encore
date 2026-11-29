@@ -706,13 +706,24 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_tree().paused = false
 			get_tree().reload_current_scene()
 			return
-		elif event.keycode == KEY_L:
+		elif event.keycode == KEY_L and not OS.has_feature("release"):
 			get_viewport().set_input_as_handled()
-			GameData.current_level = (GameData.current_level % GameData.LEVELS.size()) + 1
-			SFX.stop_all_sfx()
 			get_tree().paused = false
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-			get_tree().reload_current_scene()
+			if GameData.current_level >= GameData.LEVELS.size():
+				show_level_clear(GameData.current_level, "")
+				return
+			var scene := get_tree().current_scene
+			var tunnel := scene.get_node_or_null("RoomTunnel")
+			if is_instance_valid(tunnel):
+				tunnel.queue_free()
+			var grid := scene.get_node_or_null("GridFloor")
+			if is_instance_valid(grid) and grid.has_method("replace_with_next_level"):
+				grid.call("replace_with_next_level")
+				_room_transitioning = false
+				_room_warned = false
+				var level_name := str(GameData.get_level_data().get("name", "NEXT SECTOR"))
+				show_banner("DEBUG SKIP // " + level_name, Color(1.0, 0.85, 0.2), true)
 			return
 
 	# Step 5: Game Over active — ESC / Start / B / Circle returns to Main Menu (and blocks Pause Menu)
@@ -844,15 +855,11 @@ func show_level_clear(completed_level: int, next_level_name: String) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 	if completed_level >= GameData.LEVELS.size() and is_instance_valid(_victory_panel):
-		var is_new_best: bool = int(GameData.score) >= int(GameData.high_score) and int(GameData.score) > 0
-
-		if GameData.score > GameData.high_score:
-			GameData.high_score = GameData.score
-		if GameData.has_method("save_prefs"):
-			GameData.save_prefs()
+		var final_score := score
+		var is_new_best := GameData.try_update_high_score(final_score)
 
 		if is_instance_valid(_victory_score_lbl):
-			_victory_score_lbl.text = "FINAL SCORE: %06d" % GameData.score
+			_victory_score_lbl.text = "FINAL SCORE: %06d" % final_score
 		if is_instance_valid(_victory_best_lbl):
 			_victory_best_lbl.text = "NEW HIGH SCORE!  BEST: %06d" % GameData.high_score if is_new_best else "HIGH SCORE: %06d" % GameData.high_score
 

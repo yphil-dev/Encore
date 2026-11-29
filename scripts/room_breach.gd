@@ -110,7 +110,6 @@ func setup(
 	add_to_group("target")
 	add_to_group("room_breach")
 	monitoring = true
-	monitorable = true
 	collision_layer = 0
 	collision_mask = 1
 

@@ -103,8 +103,7 @@ func _process(delta: float) -> void:
 	if _lattice_collapsed or _level_completing:
 		return
 
-	var time_scale := 15.0 if (GameData.DEBUG_MODE and Input.is_key_pressed(KEY_F)) else 1.0
-	var effective_delta := delta * time_scale
+	var effective_delta := delta
 	var level_rhythm: float = maxf(lvl.get("branch_interval", 7.5), 1.0)
 
 	if _pillar_spawning_enabled:
@@ -140,21 +139,6 @@ func _process(delta: float) -> void:
 
 	if active_count >= room_cap and not _lattice_collapsed and not _level_completing:
 		_trigger_structural_collapse()
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if not GameData.DEBUG_MODE:
-		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_G:
-			for i in range(10):
-				var active_pillars := get_tree().get_nodes_in_group("pillar")
-				if active_pillars.is_empty():
-					_try_spawn_vertical_pillar()
-				else:
-					var parent_p := active_pillars.pick_random() as GridPillar
-					if is_instance_valid(parent_p):
-						_spawn_orthogonal_branch(parent_p)
 
 
 # DEBUG

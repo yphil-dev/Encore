@@ -498,10 +498,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				_hud.update_invert_y(invert_y)
 			return
 
-		if not GameData.DEBUG_MODE:
+		if OS.has_feature("release"):
 			return
 
-		if event.keycode == KEY_K:
+		if event.keycode == KEY_G:
 			god_mode = not god_mode
 			SFX.play("lock_on", -2.0, 0.0)
 			if is_instance_valid(_hud) and _hud.has_method("show_banner"):
@@ -509,18 +509,6 @@ func _unhandled_input(event: InputEvent) -> void:
 					"DEBUG: GOD MODE ON" if god_mode else "DEBUG: GOD MODE OFF",
 					Color(1.0, 0.85, 0.2)
 				)
-		elif event.keycode == KEY_M:
-			add_blast_charge(GameData.MAX_BLAST_CHARGES)
-			for child in get_children():
-				if child.has_method("reload_missiles"):
-					child.reload_missiles(false)
-					child.reload_missiles(true)
-			if is_instance_valid(_hud) and _hud.has_method("show_banner"):
-				_hud.show_banner("DEBUG: MAGAZINES FULL", Color(0.25, 1.0, 0.78))
-		elif event.keycode == KEY_E:
-			_spawn_enemy_showcase()
-		elif event.keycode == KEY_B:
-			_spawn_bonus_showcase()
 
 
 func _build_reticle() -> void:

@@ -11,8 +11,6 @@ const LEVELS := [
 	{ "num": 6, "name": "SECTOR 06 // OMEGA SINGULARITY", "room_shape": "wobbly_cube", "pillar_color": Color(0.68, 0.25, 1.0), "pillar_hp": 6, "branch_interval": 5.5,  "dumb": 0.0, "smart": 0.0, "genius": 1.0, "goal": 16, "exo_density": 30, "breach_hp": 30, "tunnel_length": Vector3(10, 10, 10), "bonus_interval": 15.0, "bonus_duration": 7.5 },
 ]
 
-const DEBUG_MODE: bool = true
-
 # Persistent run state across levels
 var unlocked_weapons: Array[String] = []
 var regular_missiles: int = 0
