@@ -56,6 +56,7 @@ var _room_tunnel: Node3D = null
 var _breach_surface: String = ""
 var _breach_open: bool = false
 var _surface_colliders: Dictionary = {}
+var _surface_visual_panels: Dictionary = {}
 
 func _ready() -> void:
 	position = Vector3.ZERO
@@ -357,6 +358,7 @@ func _build_arena_colliders_and_walls() -> void:
 	bounds.name = "ArenaBounds"
 	add_child(bounds)
 	_surface_colliders.clear()
+	_surface_visual_panels.clear()
 
 	var half := grid_size * 0.5
 	var thickness := 16.0
@@ -378,10 +380,10 @@ func _build_arena_colliders_and_walls() -> void:
 	wall_panel_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	wall_panel_mat.albedo_color = Color(wall_color.r, wall_color.g, wall_color.b, 0.35)
 
-	_add_visual_quad(bounds, Vector3(0.0, wall_height * 0.5, -half), Vector3(0.0, 0.0, 0.0), Vector2(grid_size, wall_height), wall_panel_mat)
-	_add_visual_quad(bounds, Vector3(0.0, wall_height * 0.5, half), Vector3(0.0, PI, 0.0), Vector2(grid_size, wall_height), wall_panel_mat)
-	_add_visual_quad(bounds, Vector3(-half, wall_height * 0.5, 0.0), Vector3(0.0, PI * 0.5, 0.0), Vector2(grid_size, wall_height), wall_panel_mat)
-	_add_visual_quad(bounds, Vector3(half, wall_height * 0.5, 0.0), Vector3(0.0, -PI * 0.5, 0.0), Vector2(grid_size, wall_height), wall_panel_mat)
+	_surface_visual_panels["north"] = _add_visual_quad(bounds, Vector3(0.0, wall_height * 0.5, -half), Vector3(0.0, 0.0, 0.0), Vector2(grid_size, wall_height), wall_panel_mat)
+	_surface_visual_panels["south"] = _add_visual_quad(bounds, Vector3(0.0, wall_height * 0.5, half), Vector3(0.0, PI, 0.0), Vector2(grid_size, wall_height), wall_panel_mat)
+	_surface_visual_panels["west"] = _add_visual_quad(bounds, Vector3(-half, wall_height * 0.5, 0.0), Vector3(0.0, PI * 0.5, 0.0), Vector2(grid_size, wall_height), wall_panel_mat)
+	_surface_visual_panels["east"] = _add_visual_quad(bounds, Vector3(half, wall_height * 0.5, 0.0), Vector3(0.0, -PI * 0.5, 0.0), Vector2(grid_size, wall_height), wall_panel_mat)
 
 	# 80% transparent ceiling panel (alpha = 0.20)
 	var ceil_panel_mat := StandardMaterial3D.new()
@@ -390,7 +392,7 @@ func _build_arena_colliders_and_walls() -> void:
 	ceil_panel_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	ceil_panel_mat.albedo_color = Color(line_color.r, line_color.g, line_color.b, 0.20)
 
-	_add_visual_quad(bounds, Vector3(0.0, wall_height, 0.0), Vector3(PI * 0.5, 0.0, 0.0), Vector2(grid_size, grid_size), ceil_panel_mat)
+	_surface_visual_panels["ceiling"] = _add_visual_quad(bounds, Vector3(0.0, wall_height, 0.0), Vector3(PI * 0.5, 0.0, 0.0), Vector2(grid_size, grid_size), ceil_panel_mat)
 
 	# Grid lines on walls & ceiling
 	var wall_mesh := MeshInstance3D.new()
@@ -443,6 +445,7 @@ func _build_sphere_arena() -> void:
 
 	# 1. Translucent inner shell
 	var shell_mi := MeshInstance3D.new()
+	shell_mi.name = "SphereShell"
 	var sphere := SphereMesh.new()
 	sphere.radius = SPHERE_RADIUS
 	sphere.height = SPHERE_RADIUS * 2.0
@@ -459,6 +462,7 @@ func _build_sphere_arena() -> void:
 
 	# 2. 360-degree Latitude & Longitude wireframe rings (no floor, pure zero-G orientation)
 	var wire_mi := MeshInstance3D.new()
+	wire_mi.name = "SphereWire"
 	var w_mat := StandardMaterial3D.new()
 	w_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	w_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -517,7 +521,7 @@ func _enforce_sphere_bounds() -> void:
 					n3.global_position = (n3.global_position / d) * max_r
 
 
-func _add_visual_quad(parent: Node, pos: Vector3, rot_rad: Vector3, quad_size: Vector2, mat: Material) -> void:
+func _add_visual_quad(parent: Node, pos: Vector3, rot_rad: Vector3, quad_size: Vector2, mat: Material) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var quad := QuadMesh.new()
 	quad.size = quad_size
@@ -531,6 +535,7 @@ func _add_visual_quad(parent: Node, pos: Vector3, rot_rad: Vector3, quad_size: V
 	mi.position = pos
 	mi.rotation = rot_rad
 	parent.add_child(mi)
+	return mi
 
 
 func _add_wall_collider(parent: Node, collider_name: String, pos: Vector3, box_size: Vector3) -> CollisionShape3D:
@@ -696,8 +701,14 @@ func _on_room_breach_opened() -> void:
 			tunnel_length,
 			tunnel_vertex_color,
 			GameData.current_level == 5,
-			_player
+			_player,
+			SPHERE_RADIUS if _room_shape == "sphere" else 0.0
 		)
+		var cells: Array[Vector2i] = _room_breach.call("get_cell_offsets")
+		if _room_shape == "sphere":
+			_set_sphere_aperture(_room_breach.global_transform, cells, cell_size, true)
+		else:
+			_set_cube_aperture(_breach_surface, _room_breach.global_transform, cells, cell_size)
 		if is_instance_valid(hud):
 			if hud.has_method("prepare_next_level_from_tunnel"):
 				_room_tunnel.connect("prepare_next_room", Callable(hud, "prepare_next_level_from_tunnel"))
@@ -710,37 +721,66 @@ func _on_room_breach_opened() -> void:
 func _open_cube_breach_collision() -> void:
 	if not is_instance_valid(_room_breach):
 		return
-	var old_collider := _surface_colliders.get(_breach_surface) as CollisionShape3D
-	if is_instance_valid(old_collider):
+	var old_collider_value = _surface_colliders.get(_breach_surface)
+	if is_instance_valid(old_collider_value):
+		var old_collider := old_collider_value as CollisionShape3D
 		old_collider.queue_free()
+	_surface_colliders.erase(_breach_surface)
 
 	var bounds := get_node_or_null("ArenaBounds") as StaticBody3D
 	if not is_instance_valid(bounds):
 		return
-	var breach_bounds: Vector2 = _room_breach.call("get_bounds_size")
-	var center := _room_breach.global_position
+	# The incoming tunnel may have previously cut this same wall.
+	var frame_prefix := "breach_frame_%s_" % _breach_surface
+	for child in bounds.get_children():
+		if child is CollisionShape3D and String(child.name).begins_with(frame_prefix):
+			child.queue_free()
 	var thickness := 16.0
-	var u := center.x
-	var v := center.y
 	var min_u := -(grid_size + thickness * 2.0) * 0.5
 	var max_u := -min_u
 	var min_v := 0.0
 	var max_v := wall_height
-
 	if _breach_surface in ["west", "east"]:
-		u = center.z
 		min_u = -grid_size * 0.5
 		max_u = grid_size * 0.5
 	elif _breach_surface in ["floor", "ceiling"]:
-		u = center.x
-		v = center.z
 		min_v = min_u
 		max_v = max_u
 
+	var breach_cell_size := float(_room_breach.call("get_cell_size"))
+	var aperture_min_u := INF
+	var aperture_max_u := -INF
+	var aperture_min_v := INF
+	var aperture_max_v := -INF
+	var cell_offsets: Array = _room_breach.call("get_cell_offsets")
+	for offset_value in cell_offsets:
+		var offset: Vector2i = offset_value
+		var cell_world := _room_breach.to_global(Vector3(float(offset.x) * breach_cell_size, float(offset.y) * breach_cell_size, 0.0))
+		var cell_u := cell_world.x
+		var cell_v := cell_world.y
+		if _breach_surface in ["west", "east"]:
+			cell_u = cell_world.z
+		elif _breach_surface in ["floor", "ceiling"]:
+			cell_v = cell_world.z
+		aperture_min_u = minf(aperture_min_u, cell_u - breach_cell_size * 0.5)
+		aperture_max_u = maxf(aperture_max_u, cell_u + breach_cell_size * 0.5)
+		aperture_min_v = minf(aperture_min_v, cell_v - breach_cell_size * 0.5)
+		aperture_max_v = maxf(aperture_max_v, cell_v + breach_cell_size * 0.5)
+
+	if aperture_min_u == INF or aperture_min_v == INF:
+		return
 	_add_breach_frame_colliders(
-		bounds, _breach_surface, u, v,
-		breach_bounds.x, breach_bounds.y,
-		min_u, max_u, min_v, max_v, thickness
+		bounds,
+		_breach_surface,
+		(aperture_min_u + aperture_max_u) * 0.5,
+		(aperture_min_v + aperture_max_v) * 0.5,
+		aperture_max_u - aperture_min_u,
+		aperture_max_v - aperture_min_v,
+		min_u,
+		max_u,
+		min_v,
+		max_v,
+		thickness
 	)
 
 	var blocker_centers: Array = _room_breach.call("get_blocker_world_centers")
@@ -820,11 +860,21 @@ func _add_breach_frame_piece(bounds: StaticBody3D, surface: String, u: float, v:
 
 
 func open_tunnel_entry(cell_offsets: Array[Vector2i], tunnel_cell_size: float) -> void:
-	if _room_shape == "sphere" or cell_offsets.is_empty():
+	if cell_offsets.is_empty():
 		return
-	var old_collider := _surface_colliders.get("north") as CollisionShape3D
-	if is_instance_valid(old_collider):
+	var tunnel := get_parent().get_node_or_null("RoomTunnel") as RoomTunnel
+	if not is_instance_valid(tunnel):
+		return
+	var aperture := tunnel.get_exit_transform()
+	if _room_shape == "sphere":
+		_set_sphere_aperture(aperture, cell_offsets, tunnel_cell_size, false)
+		return
+	_set_cube_aperture("north", aperture, cell_offsets, tunnel_cell_size)
+	var old_collider_value = _surface_colliders.get("north")
+	if is_instance_valid(old_collider_value):
+		var old_collider := old_collider_value as CollisionShape3D
 		old_collider.queue_free()
+	_surface_colliders.erase("north")
 	var bounds := get_node_or_null("ArenaBounds") as StaticBody3D
 	if not is_instance_valid(bounds):
 		return
@@ -872,6 +922,79 @@ func open_tunnel_entry(cell_offsets: Array[Vector2i], tunnel_cell_size: float) -
 				tunnel_cell_size,
 				thickness
 			)
+
+
+func _set_cube_aperture(surface: String, aperture: Transform3D, cells: Array[Vector2i], size: float) -> void:
+	var panel := _surface_visual_panels.get(surface) as MeshInstance3D
+	if not is_instance_valid(panel):
+		return
+	var tint := Color(wall_color.r, wall_color.g, wall_color.b, 0.35)
+	if surface == "ceiling":
+		tint = Color(line_color.r, line_color.g, line_color.b, 0.20)
+	panel.material_override = _make_aperture_material(aperture, cells, size, tint, 0.0, false, _room_shape == "wobbly_cube")
+
+
+func _set_sphere_aperture(aperture: Transform3D, cells: Array[Vector2i], size: float, outgoing: bool) -> void:
+	var hemisphere := 1.0 if outgoing else -1.0
+	var shell := get_node("ArenaBounds/SphereShell") as MeshInstance3D
+	var wire := get_node("ArenaBounds/SphereWire") as MeshInstance3D
+	var shell_tint := Color(wall_color.r, wall_color.g, wall_color.b, 0.22)
+	var wire_tint := Color(line_color.r, line_color.g, line_color.b, 0.78)
+	shell.material_override = _make_aperture_material(aperture, cells, size, shell_tint, hemisphere, true, false)
+	wire.material_override = _make_aperture_material(aperture, cells, size, wire_tint, hemisphere, false, false)
+
+
+func _make_aperture_material(aperture: Transform3D, cells: Array[Vector2i], size: float, tint: Color, hemisphere: float, cull_front: bool, wobble: bool) -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = "shader_type spatial;\nrender_mode unshaded, blend_mix, %s;\n" % ("cull_front" if cull_front else "cull_disabled")
+	shader.code += """
+uniform vec4 tint : source_color;
+uniform mat4 world_to_aperture;
+uniform vec2 cells[%d];
+uniform float cell_size;
+uniform float hemisphere;
+uniform vec3 aperture_axis;
+uniform bool wobble;
+varying vec3 aperture_position;
+varying float side;
+void vertex() {
+	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	aperture_position = (world_to_aperture * vec4(wp, 1.0)).xyz;
+	side = dot(wp, aperture_axis);
+	if (wobble) {
+		float phase = wp.x * 0.022 + wp.y * 0.028 + wp.z * 0.022;
+		wp += vec3(sin(TIME * 1.35 + phase) * 9.5,
+			cos(TIME * 1.10 + phase * 1.2) * 7.5,
+			sin(TIME * 1.25 + phase + 1.1) * 9.5);
+		VERTEX = (inverse(MODEL_MATRIX) * vec4(wp, 1.0)).xyz;
+	}
+}
+void fragment() {
+	if (hemisphere == 0.0 || side * hemisphere > 0.0) {
+		for (int i = 0; i < %d; i++) {
+			vec2 offset = abs(aperture_position.xy / cell_size - cells[i]);
+			if (max(offset.x, offset.y) < 0.5001) {
+				discard;
+			}
+		}
+	}
+	ALBEDO = tint.rgb;
+	ALPHA = tint.a;
+}
+""" % [cells.size(), cells.size()]
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	mat.set_shader_parameter("tint", tint)
+	mat.set_shader_parameter("world_to_aperture", aperture.affine_inverse())
+	var shader_cells := PackedVector2Array()
+	for cell in cells:
+		shader_cells.append(Vector2(cell))
+	mat.set_shader_parameter("cells", shader_cells)
+	mat.set_shader_parameter("cell_size", size)
+	mat.set_shader_parameter("hemisphere", hemisphere)
+	mat.set_shader_parameter("aperture_axis", aperture.basis.z)
+	mat.set_shader_parameter("wobble", wobble)
+	return mat
 
 
 func _on_room_breach_entered() -> void:

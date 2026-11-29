@@ -4,28 +4,30 @@ extends Node3D
 signal prepare_next_room(tunnel: RoomTunnel)
 signal tunnel_exited(tunnel: RoomTunnel)
 
-const WALL_THICKNESS: float = 2.0
-const WALL_SEGMENT_OVERLAP: float = 5.0
-const EDGE_WIDTH: float = 0.72
-const EDGE_FADE_START: float = 35.0
-const EDGE_FADE_END: float = 280.0
-const EDGE_MIN_VISIBILITY: float = 0.12
-const CURVE_RADIUS_CELLS: float = 2.0
-const CURVE_SEGMENTS: int = 10
+const EDGE_WIDTH := 0.72
+const EDGE_FADE_START := 35.0
+const EDGE_FADE_END := 280.0
+const EDGE_MIN_VISIBILITY := 0.12
+const CURVE_SEGMENTS := 10
+const GATE_APPROACH := 40.0
+const EXIT_CLEARANCE := 4.0
+const CELL_CORNERS: Array[Vector2] = [
+	Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(0.5, 0.5), Vector2(-0.5, 0.5),
+]
+const CELL_SIDES: Array[Vector2i] = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
 
 var _cell_offsets: Array[Vector2i] = []
-var _cell_lookup: Dictionary = {}
-var _cell_size: float = 20.0
-var _segments: Array[Dictionary] = []
-var _sharp_turns: Array[Dictionary] = []
+var _cell_size := 20.0
+var _rings: Array[Transform3D] = []
+var _spans: Array[Dictionary] = []
 var _player: Node3D
 var _wall_material: StandardMaterial3D
 var _vertex_material: ShaderMaterial
-var _edge_transforms: Array[Transform3D] = []
-var _collision_body: StaticBody3D
-var _prepare_segment_index: int = 0
-var _prepared: bool = false
-var _exited: bool = false
+var _prepare_span := 0
+var _prepared := false
+var _exited := false
+var _inside := false
+var _last_safe_position := Vector3.ZERO
 var _exit_local_transform := Transform3D.IDENTITY
 
 
@@ -36,89 +38,87 @@ func setup(
 	leg_lengths: Vector3,
 	vertex_color: Color,
 	curved_turns: bool,
-	player: Node3D
+	player: Node3D,
+	source_sphere_radius: float = 0.0
 ) -> void:
 	global_transform = breach_transform
 	_cell_offsets = cell_offsets.duplicate()
 	_cell_size = cell_size
 	_player = player
-	for cell in _cell_offsets:
-		_cell_lookup[cell] = true
+	# Contain after the ship moves, before the frame is drawn.
+	process_physics_priority = 1
 
 	_wall_material = StandardMaterial3D.new()
 	_wall_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_wall_material.albedo_color = Color(0.0, 0.0, 0.0, 1.0)
+	_wall_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_wall_material.albedo_color = Color(vertex_color.r * 0.28, vertex_color.g * 0.28, vertex_color.b * 0.28)
 	_vertex_material = _make_vertex_material(vertex_color)
 
-	_collision_body = StaticBody3D.new()
-	_collision_body.name = "TunnelCollision"
-	add_child(_collision_body)
-	add_to_group("room_tunnel")
-
-	_build_path(leg_lengths, curved_turns)
-	_build_walls()
-	_build_turn_caps()
-	_build_vertex_edges()
+	_build_path(leg_lengths, curved_turns, source_sphere_radius)
+	_build_shell()
 
 
 func _physics_process(_delta: float) -> void:
-	if not is_instance_valid(_player) or _segments.is_empty():
+	if not is_instance_valid(_player) or _exited or _spans.is_empty():
 		return
-	var nearest := _find_nearest_segment(_player.global_position)
-	if nearest.is_empty():
+	var position := to_local(_player.global_position)
+	var span := _find_span(position)
+	if span >= 0:
+		_inside = true
+		_last_safe_position = position
+		if not _prepared and span >= _prepare_span:
+			_prepared = true
+			prepare_next_room.emit(self)
 		return
-	var segment_index := int(nearest.get("index", -1))
-	var distance_squared := float(nearest.get("distance_squared", INF))
-	var trigger_radius := _cross_section_radius() + _cell_size
-	if distance_squared > trigger_radius * trigger_radius:
+
+	if not _inside:
 		return
-	if not _prepared and segment_index >= _prepare_segment_index:
-		_prepared = true
-		prepare_next_room.emit(self)
-	if not _exited and segment_index >= _segments.size() - 1 and float(nearest.get("t", 0.0)) >= 0.72:
+	var exit_pos := _exit_local_transform.affine_inverse() * position
+	if _prepared and exit_pos.z >= EXIT_CLEARANCE and _in_aperture(exit_pos):
 		_exited = true
 		tunnel_exited.emit(self)
+	elif not _prepared and position.z < _rings[0].origin.z and _in_aperture(position):
+		# The source room is still connected, so the player can back out.
+		_inside = false
+	elif not (_prepared and exit_pos.z >= 0.0 and _in_aperture(exit_pos)):
+		_player.global_position = to_global(_last_safe_position)
+		if _player is CharacterBody3D:
+			(_player as CharacterBody3D).velocity = Vector3.ZERO
 
 
 func allows_passage(world_position: Vector3) -> bool:
-	var local_position := to_local(world_position)
-	var half := _cell_size * 0.54
-	for segment in _segments:
-		var a: Vector3 = segment["a"]
-		var b: Vector3 = segment["b"]
-		var ab := b - a
-		var length_squared := ab.length_squared()
-		if length_squared <= 0.001:
-			continue
-		var t := clampf((local_position - a).dot(ab) / length_squared, -0.12, 1.12)
-		var closest := a + ab * t
-		var basis: Basis = segment["basis"]
-		var offset := local_position - closest
-		var cross_position := Vector2(offset.dot(basis.x), offset.dot(basis.y))
-		for cell in _cell_offsets:
-			var center := Vector2(float(cell.x), float(cell.y)) * _cell_size
-			if absf(cross_position.x - center.x) <= half and absf(cross_position.y - center.y) <= half:
-				return true
+	var position := to_local(world_position)
+	if _find_span(position) >= 0:
+		return true
+	if not _prepared and position.z >= _rings[0].origin.z - GATE_APPROACH and position.z < _rings[0].origin.z:
+		return _in_aperture(position)
+	if _prepared:
+		var exit_pos := _exit_local_transform.affine_inverse() * position
+		return exit_pos.z >= 0.0 and exit_pos.z <= EXIT_CLEARANCE + _cell_size and _in_aperture(exit_pos)
 	return false
 
 
 func align_exit_to_next_room(next_room_shape: String) -> void:
-	if not is_instance_valid(_player):
-		return
-	var target_position := Vector3(0.0, 80.0, -140.0)
+	var target_position := Vector3(0.0, 80.0, -126.0)
 	if next_room_shape == "sphere":
-		var shell_z := sqrt(maxf(0.0, 155.0 * 155.0 - target_position.y * target_position.y))
-		target_position.z = -shell_z + _cell_size
-	var target_basis := Basis(Vector3.RIGHT, Vector3.UP, Vector3.BACK).orthonormalized()
-	var current_exit := global_transform * _exit_local_transform
-	var delta_basis := target_basis * current_exit.basis.inverse()
-	var delta_origin := target_position - delta_basis * current_exit.origin
-	var delta_transform := Transform3D(delta_basis, delta_origin)
+		# End the tube inside the sphere's playable radius, across its entire aperture.
+		var playable_radius := 145.0
+		var corner_radius := _aperture_radius()
+		target_position = Vector3(0.0, 0.0, -sqrt(maxf(0.0, playable_radius * playable_radius - corner_radius * corner_radius)))
+	var target_exit := Transform3D(Basis.IDENTITY, target_position)
+	var delta_transform := target_exit * (global_transform * _exit_local_transform).affine_inverse()
 	global_transform = delta_transform * global_transform
-	_player.global_transform = delta_transform * _player.global_transform
-	if "velocity" in _player:
-		var player_velocity: Vector3 = _player.get("velocity")
-		_player.set("velocity", delta_basis * player_velocity)
+	if is_instance_valid(_player):
+		_player.global_transform = delta_transform * _player.global_transform
+		if _player is CharacterBody3D:
+			var ship := _player as CharacterBody3D
+			ship.velocity = delta_transform.basis * ship.velocity
+	# This end no longer leads to the old room after the swap.
+	var cap := PackedVector3Array()
+	for cell in _cell_offsets:
+		var points := _cell_ring(_rings[0], cell)
+		_add_quad(cap, points[0], points[1], points[2], points[3])
+	_add_shell_surface(cap, "DisconnectedEntrance")
 
 
 func get_entry_cells() -> Array[Vector2i]:
@@ -129,211 +129,218 @@ func get_cell_size() -> float:
 	return _cell_size
 
 
-func _build_path(leg_lengths: Vector3, curved_turns: bool) -> void:
-	_segments.clear()
+func get_exit_transform() -> Transform3D:
+	return global_transform * _exit_local_transform
+
+
+func _in_aperture(position: Vector3) -> bool:
+	var point := Vector2(position.x, position.y) / _cell_size
+	for cell in _cell_offsets:
+		var offset := (point - Vector2(cell)).abs()
+		if maxf(offset.x, offset.y) <= 0.5001:
+			return true
+	return false
+
+
+func _aperture_radius() -> float:
+	var radius := 0.0
+	for cell in _cell_offsets:
+		for corner in CELL_CORNERS:
+			radius = maxf(radius, (Vector2(cell) + corner).length() * _cell_size)
+	return radius
+
+
+func _build_path(leg_lengths: Vector3, curved_turns: bool, source_sphere_radius: float) -> void:
 	var lengths: Array[int] = [maxi(1, roundi(leg_lengths.x)), maxi(1, roundi(leg_lengths.y))]
 	if roundi(leg_lengths.z) > 0:
-		lengths.append(maxi(1, roundi(leg_lengths.z)))
+		lengths.append(roundi(leg_lengths.z))
 
-	var position := Vector3.ZERO
-	var path_basis := Basis.IDENTITY
-	for leg_index in range(lengths.size()):
-		for _step in range(lengths[leg_index]):
-			var next_position := position + path_basis.z * _cell_size
-			_add_segment(position, next_position, path_basis)
-			position = next_position
+	if source_sphere_radius > 0.0:
+		var radius := source_sphere_radius - 10.0
+		var corner_radius := _aperture_radius()
+		var inner_z := sqrt(maxf(0.0, radius * radius - corner_radius * corner_radius))
+		_rings.append(Transform3D(Basis.IDENTITY, Vector3.BACK * (inner_z - source_sphere_radius)))
+	var start := Transform3D.IDENTITY
+	_rings.append(start)
+	var direction := Basis.IDENTITY
+	for leg in range(lengths.size()):
+		var last_leg := leg == lengths.size() - 1
+		var next_direction := direction if last_leg else _turned_basis(direction, randi_range(0, 3))
+		var steps := lengths[leg]
+		if not curved_turns:
+			# A very short configured leg still has to fit both mitered ends.
+			var start_skew := _ring_skew(start.basis, direction.z)
+			var end_skew := 0.0 if last_leg else _ring_skew(_miter_basis(direction, next_direction), direction.z)
+			steps = maxi(steps, ceili((start_skew + end_skew) / _cell_size) + 1)
+		var end_position := start.origin + direction.z * (steps * _cell_size)
+		var end_basis := direction if last_leg or curved_turns else _miter_basis(direction, next_direction)
+		for step in range(1, steps + 1):
+			var t := float(step) / float(steps)
+			# Interpolate along the whole leg so the inside edge cannot fold back at a miter.
+			var basis := Basis(start.basis.x.lerp(end_basis.x, t), start.basis.y.lerp(end_basis.y, t), direction.z)
+			_rings.append(Transform3D(basis, start.origin.lerp(end_position, t)))
+		if leg == lengths.size() - 2:
+			_prepare_span = maxi(0, _rings.size() - 3)
+		if not last_leg and curved_turns:
+			_add_curve(end_position, direction, next_direction)
+		start = _rings.back()
+		direction = next_direction
+	_exit_local_transform = Transform3D(direction, _rings.back().origin)
 
-		if leg_index >= lengths.size() - 1:
-			continue
-		if leg_index == lengths.size() - 2:
-			_prepare_segment_index = maxi(0, _segments.size() - 2)
-		var turn_choice := randi_range(0, 3)
-		var turned_basis := _turned_basis(path_basis, turn_choice)
-		if curved_turns:
-			position = _add_curved_turn(position, path_basis, turned_basis)
-		else:
-			var exit_direction: Vector2i = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)][turn_choice]
-			var incoming_segment: Dictionary = _segments[_segments.size() - 1]
-			incoming_segment["turn_exit_direction"] = exit_direction
-			_segments[_segments.size() - 1] = incoming_segment
-			_sharp_turns.append({
-				"position": position,
-				"basis": path_basis,
-			})
-		path_basis = turned_basis
 
-	_exit_local_transform = Transform3D(path_basis, position)
+func _ring_skew(basis: Basis, forward: Vector3) -> float:
+	var depth := 0.0
+	for cell in _cell_offsets:
+		for corner in CELL_CORNERS:
+			var point := (Vector2(cell) + corner) * _cell_size
+			depth = maxf(depth, absf((basis.x * point.x + basis.y * point.y).dot(forward)))
+	return depth
 
 
-func _add_segment(a: Vector3, b: Vector3, path_basis: Basis) -> void:
-	var forward := (b - a).normalized()
-	var basis := Basis(path_basis.x, path_basis.y, forward).orthonormalized()
-	_segments.append({"a": a, "b": b, "basis": basis})
+func _miter_basis(incoming: Basis, outgoing: Basis) -> Basis:
+	var x := incoming.x if incoming.x.is_equal_approx(outgoing.x) else incoming.x + outgoing.x
+	var y := incoming.y if incoming.y.is_equal_approx(outgoing.y) else incoming.y + outgoing.y
+	return Basis(x, y, (incoming.z + outgoing.z).normalized())
 
 
 func _turned_basis(path_basis: Basis, choice: int) -> Basis:
-	var right := path_basis.x.normalized()
-	var up := path_basis.y.normalized()
-	var forward := path_basis.z.normalized()
+	var right := path_basis.x
+	var up := path_basis.y
+	var forward := path_basis.z
 	match choice:
-		0:
-			return Basis(-forward, up, right).orthonormalized()
-		1:
-			return Basis(forward, up, -right).orthonormalized()
-		2:
-			return Basis(right, -forward, up).orthonormalized()
-		_:
-			return Basis(right, forward, -up).orthonormalized()
+		0: return Basis(-forward, up, right)
+		1: return Basis(forward, up, -right)
+		2: return Basis(right, -forward, up)
+		_: return Basis(right, forward, -up)
 
 
-func _add_curved_turn(position: Vector3, from_basis: Basis, to_basis: Basis) -> Vector3:
-	var from_quaternion := from_basis.get_rotation_quaternion()
-	var to_quaternion := to_basis.get_rotation_quaternion()
-	var arc_length := CURVE_RADIUS_CELLS * _cell_size * PI * 0.5
-	var step_length := arc_length / float(CURVE_SEGMENTS)
-	var previous_basis := from_basis
-	for sample_index in range(1, CURVE_SEGMENTS + 1):
-		var weight := float(sample_index) / float(CURVE_SEGMENTS)
-		var sample_basis := Basis(from_quaternion.slerp(to_quaternion, weight)).orthonormalized()
-		var travel_direction := (previous_basis.z + sample_basis.z).normalized()
-		var next_position := position + travel_direction * step_length
-		_add_segment(position, next_position, sample_basis)
-		position = next_position
-		previous_basis = sample_basis
-	return position
+func _add_curve(position: Vector3, incoming: Basis, outgoing: Basis) -> void:
+	var axis := incoming.z.cross(outgoing.z)
+	# The inside of the curve must stay on the same side of its rotation axis.
+	var inward_extent := 0.0
+	for cell in _cell_offsets:
+		for corner in CELL_CORNERS:
+			var point := (Vector2(cell) + corner) * _cell_size
+			inward_extent = maxf(inward_extent, (incoming.x * point.x + incoming.y * point.y).dot(outgoing.z))
+	var radius := maxf(2.0 * _cell_size, inward_extent + _cell_size)
+	var center := position + outgoing.z * radius
+	for step in range(1, CURVE_SEGMENTS + 1):
+		var angle := PI * 0.5 * float(step) / float(CURVE_SEGMENTS)
+		var basis := Basis(axis, angle) * incoming
+		var ring_position := center + (-outgoing.z * radius).rotated(axis, angle)
+		_rings.append(Transform3D(basis, ring_position))
 
 
-func _build_walls() -> void:
-	for segment in _segments:
-		var a: Vector3 = segment["a"]
-		var b: Vector3 = segment["b"]
-		var basis: Basis = segment["basis"]
-		var segment_length := a.distance_to(b)
-		var midpoint := (a + b) * 0.5
-		var turn_exit_direction: Vector2i = segment.get("turn_exit_direction", Vector2i.ZERO)
+func _cell_ring(ring: Transform3D, cell: Vector2i) -> PackedVector3Array:
+	var points := PackedVector3Array()
+	for corner in CELL_CORNERS:
+		var uv := (Vector2(cell) + corner) * _cell_size
+		points.append(ring * Vector3(uv.x, uv.y, 0.0))
+	return points
+
+
+func _build_shell() -> void:
+	var faces := PackedVector3Array()
+	var edges: Array[Transform3D] = []
+	for span in range(_rings.size() - 1):
+		var volumes: Array[PackedVector4Array] = []
+		var span_bounds := AABB(_rings[span].origin, Vector3.ZERO)
+		var longitudinal_edges := {}
 		for cell in _cell_offsets:
-			var cell_center := basis.x * float(cell.x) * _cell_size + basis.y * float(cell.y) * _cell_size
-			_add_boundary_wall(cell, Vector2i(1, 0), midpoint, cell_center, basis, segment_length, turn_exit_direction)
-			_add_boundary_wall(cell, Vector2i(-1, 0), midpoint, cell_center, basis, segment_length, turn_exit_direction)
-			_add_boundary_wall(cell, Vector2i(0, 1), midpoint, cell_center, basis, segment_length, turn_exit_direction)
-			_add_boundary_wall(cell, Vector2i(0, -1), midpoint, cell_center, basis, segment_length, turn_exit_direction)
+			var a := _cell_ring(_rings[span], cell)
+			var b := _cell_ring(_rings[span + 1], cell)
+			var center := (a[0] + a[2] + b[0] + b[2]) * 0.25
+			var planes := PackedVector4Array([_outward_plane(a[0], a[1], a[2], center), _outward_plane(b[0], b[1], b[2], center)])
+			for side in range(4):
+				var next := (side + 1) % 4
+				span_bounds = span_bounds.expand(a[side]).expand(b[side])
+				planes.append(_outward_plane(a[side], a[next], b[next], center))
+				if cell + CELL_SIDES[side] in _cell_offsets:
+					continue
+				_add_quad(faces, a[side], a[next], b[next], b[side])
+				_append_edge(edges, a[side], a[next])
+				if span == _rings.size() - 2:
+					_append_edge(edges, b[side], b[next])
+				for corner in [side, next]:
+					var key := Vector2(cell) + CELL_CORNERS[corner]
+					if not longitudinal_edges.has(key):
+						longitudinal_edges[key] = true
+						_append_edge(edges, a[corner], b[corner])
+			volumes.append(planes)
+		_spans.append({"bounds": span_bounds.grow(0.02), "volumes": volumes})
+	_add_shell_surface(faces, "TunnelShell")
+	_build_vertex_edges(edges)
 
 
-func _add_boundary_wall(
-	cell: Vector2i,
-	direction: Vector2i,
-	midpoint: Vector3,
-	cell_center: Vector3,
-	path_basis: Basis,
-	segment_length: float,
-	turn_exit_direction: Vector2i
-) -> void:
-	if _cell_lookup.has(cell + direction) or direction == turn_exit_direction:
-		return
-	var normal := path_basis.x * float(direction.x) + path_basis.y * float(direction.y)
-	var tangent := path_basis.y if direction.x != 0 else path_basis.x
-	var center := midpoint + cell_center + normal * (_cell_size * 0.5)
-	var wall_basis := Basis(tangent.normalized(), normal.normalized(), path_basis.z.normalized()).orthonormalized()
-	var wall_size := Vector3(_cell_size + 0.8, WALL_THICKNESS, segment_length + WALL_SEGMENT_OVERLAP)
-
-	var mesh_instance := MeshInstance3D.new()
-	var box_mesh := BoxMesh.new()
-	box_mesh.size = wall_size
-	box_mesh.material = _wall_material
-	mesh_instance.mesh = box_mesh
-	mesh_instance.transform = Transform3D(wall_basis, center)
-	add_child(mesh_instance)
-	_append_wall_edges(center, wall_basis, segment_length)
-
-	var collision := CollisionShape3D.new()
-	var box_shape := BoxShape3D.new()
-	box_shape.size = wall_size
-	collision.shape = box_shape
-	collision.transform = Transform3D(wall_basis, center)
-	_collision_body.add_child(collision)
+func _outward_plane(a: Vector3, b: Vector3, c: Vector3, inside_point: Vector3) -> Vector4:
+	var normal := (b - a).cross(c - a).normalized()
+	if normal.dot(inside_point - a) > 0.0:
+		normal = -normal
+	return Vector4(normal.x, normal.y, normal.z, normal.dot(a))
 
 
-func _build_turn_caps() -> void:
-	for turn in _sharp_turns:
-		var turn_position: Vector3 = turn["position"]
-		var turn_basis: Basis = turn["basis"]
-		var cap_origin := turn_position + turn_basis.z * (_cell_size * 0.5)
-		for cell in _cell_offsets:
-			var center := cap_origin + turn_basis.x * float(cell.x) * _cell_size + turn_basis.y * float(cell.y) * _cell_size
-			var cap_size := Vector3(_cell_size + 0.8, _cell_size + 0.8, WALL_THICKNESS)
-
-			var mesh_instance := MeshInstance3D.new()
-			var box_mesh := BoxMesh.new()
-			box_mesh.size = cap_size
-			box_mesh.material = _wall_material
-			mesh_instance.mesh = box_mesh
-			mesh_instance.transform = Transform3D(turn_basis, center)
-			add_child(mesh_instance)
-			_append_cap_edges(center, turn_basis)
-
-			var collision := CollisionShape3D.new()
-			var box_shape := BoxShape3D.new()
-			box_shape.size = cap_size
-			collision.shape = box_shape
-			collision.transform = Transform3D(turn_basis, center)
-			_collision_body.add_child(collision)
+func _find_span(position: Vector3) -> int:
+	for index in range(_spans.size()):
+		var span := _spans[index]
+		var bounds: AABB = span["bounds"]
+		if not bounds.has_point(position):
+			continue
+		for volume: PackedVector4Array in span["volumes"]:
+			var inside := true
+			for plane in volume:
+				if Vector3(plane.x, plane.y, plane.z).dot(position) - plane.w > 0.02:
+					inside = false
+					break
+			if inside:
+				return index
+	return -1
 
 
-func _append_cap_edges(center: Vector3, cap_basis: Basis) -> void:
-	var right := cap_basis.x.normalized()
-	var up := cap_basis.y.normalized()
-	var forward := cap_basis.z.normalized()
-	var inner_center := center - forward * (WALL_THICKNESS * 0.56)
-	var vertical_basis := Basis(
-		right * EDGE_WIDTH,
-		up * (_cell_size + 1.0),
-		forward * EDGE_WIDTH
-	)
-	_edge_transforms.append(Transform3D(vertical_basis, inner_center + right * (_cell_size * 0.5)))
-	_edge_transforms.append(Transform3D(vertical_basis, inner_center - right * (_cell_size * 0.5)))
-	var horizontal_basis := Basis(
-		right * (_cell_size + 1.0),
-		up * EDGE_WIDTH,
-		forward * EDGE_WIDTH
-	)
-	_edge_transforms.append(Transform3D(horizontal_basis, inner_center + up * (_cell_size * 0.5)))
-	_edge_transforms.append(Transform3D(horizontal_basis, inner_center - up * (_cell_size * 0.5)))
+func _add_quad(faces: PackedVector3Array, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
+	faces.append_array(PackedVector3Array([a, b, c, a, c, d]))
 
 
-func _append_wall_edges(center: Vector3, wall_basis: Basis, segment_length: float) -> void:
-	var tangent := wall_basis.x.normalized()
-	var normal := wall_basis.y.normalized()
-	var forward := wall_basis.z.normalized()
-	var inner_center := center - normal * (WALL_THICKNESS * 0.56)
-	var longitudinal_basis := Basis(
-		tangent * EDGE_WIDTH,
-		normal * EDGE_WIDTH,
-		forward * (segment_length + 2.0)
-	)
-	_edge_transforms.append(Transform3D(longitudinal_basis, inner_center + tangent * (_cell_size * 0.5)))
-	_edge_transforms.append(Transform3D(longitudinal_basis, inner_center - tangent * (_cell_size * 0.5)))
+func _add_shell_surface(faces: PackedVector3Array, surface_name: String) -> void:
+	var mesh := ArrayMesh.new()
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = faces
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var visual := MeshInstance3D.new()
+	visual.name = surface_name
+	visual.mesh = mesh
+	visual.material_override = _wall_material
+	add_child(visual)
 
-	var cross_basis := Basis(
-		tangent * (_cell_size + 1.0),
-		normal * EDGE_WIDTH,
-		forward * EDGE_WIDTH
-	)
-	_edge_transforms.append(Transform3D(cross_basis, inner_center + forward * (segment_length * 0.5)))
-	_edge_transforms.append(Transform3D(cross_basis, inner_center - forward * (segment_length * 0.5)))
+	var body := StaticBody3D.new()
+	var shell := ConcavePolygonShape3D.new()
+	shell.set_faces(faces)
+	shell.backface_collision = true
+	var collider := CollisionShape3D.new()
+	collider.shape = shell
+	body.add_child(collider)
+	add_child(body)
 
 
-func _build_vertex_edges() -> void:
-	if _edge_transforms.is_empty():
-		return
+func _append_edge(edges: Array[Transform3D], a: Vector3, b: Vector3) -> void:
+	var axis := (b - a).normalized()
+	var hint := Vector3.UP if absf(axis.dot(Vector3.UP)) < 0.95 else Vector3.RIGHT
+	var side := hint.cross(axis).normalized()
+	var up := axis.cross(side)
+	var basis := Basis(side * EDGE_WIDTH, up * EDGE_WIDTH, axis * (a.distance_to(b) + EDGE_WIDTH))
+	edges.append(Transform3D(basis, (a + b) * 0.5))
+
+
+func _build_vertex_edges(edges: Array[Transform3D]) -> void:
 	var edge_mesh := BoxMesh.new()
 	edge_mesh.size = Vector3.ONE
 	edge_mesh.material = _vertex_material
 	var edge_multimesh := MultiMesh.new()
 	edge_multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	edge_multimesh.instance_count = _edge_transforms.size()
+	edge_multimesh.instance_count = edges.size()
 	edge_multimesh.mesh = edge_mesh
-	for index in range(_edge_transforms.size()):
-		edge_multimesh.set_instance_transform(index, _edge_transforms[index])
+	for index in range(edges.size()):
+		edge_multimesh.set_instance_transform(index, edges[index])
 	var edge_instance := MultiMeshInstance3D.new()
 	edge_instance.name = "TunnelVertices"
 	edge_instance.multimesh = edge_multimesh
@@ -346,10 +353,10 @@ func _make_vertex_material(vertex_color: Color) -> ShaderMaterial:
 shader_type spatial;
 render_mode unshaded, cull_disabled, blend_add, depth_draw_never;
 
-uniform vec4 vertex_color : source_color = vec4(0.2, 1.0, 0.5, 1.0);
-uniform float fade_start = 35.0;
-uniform float fade_end = 280.0;
-uniform float minimum_visibility = 0.12;
+uniform vec4 vertex_color : source_color;
+uniform float fade_start;
+uniform float fade_end;
+uniform float minimum_visibility;
 varying vec3 world_position;
 
 void vertex() {
@@ -372,33 +379,3 @@ void fragment() {
 	material.set_shader_parameter("fade_end", EDGE_FADE_END)
 	material.set_shader_parameter("minimum_visibility", EDGE_MIN_VISIBILITY)
 	return material
-
-
-func _find_nearest_segment(world_position: Vector3) -> Dictionary:
-	var local_position := to_local(world_position)
-	var nearest_distance_squared := INF
-	var nearest_index := -1
-	var nearest_t := 0.0
-	for index in range(_segments.size()):
-		var segment := _segments[index]
-		var a: Vector3 = segment["a"]
-		var b: Vector3 = segment["b"]
-		var ab := b - a
-		var length_squared := ab.length_squared()
-		if length_squared <= 0.001:
-			continue
-		var t := clampf((local_position - a).dot(ab) / length_squared, 0.0, 1.0)
-		var closest := a + ab * t
-		var distance_squared := local_position.distance_squared_to(closest)
-		if distance_squared < nearest_distance_squared:
-			nearest_distance_squared = distance_squared
-			nearest_index = index
-			nearest_t = t
-	return {"index": nearest_index, "distance_squared": nearest_distance_squared, "t": nearest_t}
-
-
-func _cross_section_radius() -> float:
-	var radius := _cell_size
-	for cell in _cell_offsets:
-		radius = maxf(radius, Vector2(cell).length() * _cell_size + _cell_size)
-	return radius
