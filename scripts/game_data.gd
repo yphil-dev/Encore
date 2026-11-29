@@ -29,7 +29,10 @@ const PLAYER_BOMB_DAMAGE: int = 9999
 const ROOM_BREACH_CELL_COUNT: int = 9
 const ROOM_BREACH_MAX_SPAN: int = 5
 
+const MISSILE_MAG_CAPACITY := 8
 const MAX_BLAST_CHARGES := 4
+const PLAYER_STARTING_LIVES := 3
+const PLAYER_MAX_LIVES := 8
 var blast_charges: int = 0
 
 # Persistent user preferences & bindings

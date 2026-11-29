@@ -1,6 +1,6 @@
 extends Node3D
 
-@export var max_missiles: int = 6
+var max_missiles: int = GameData.MISSILE_MAG_CAPACITY
 @export var reload_time: float = 2.8
 @export var speed: float = 82.0
 @export var turn_rate: float = 3.2

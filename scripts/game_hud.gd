@@ -1,15 +1,29 @@
 extends CanvasLayer
 
-var _lives_label: Label
-var _hull_label: Label
-var _score_label: Label
+class TrianglePip:
+	extends Control
+	var fill_color: Color = Color.WHITE
+
+	func set_fill_color(value: Color) -> void:
+		fill_color = value
+		queue_redraw()
+
+	func _draw() -> void:
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(size.x * 0.5, 0.0),
+			Vector2(size.x, size.y),
+			Vector2(0.0, size.y),
+		]), fill_color)
+
+
+var _life_pips: Array[TrianglePip] = []
+var _hull_pips: Array[ColorRect] = []
 
 var _heat_bar: ColorRect
 var _heat_bg: ColorRect
 var _overheat_label: Label
 
-var _bot_left: VBoxContainer
-const BOT_LEFT_BASE_Y := -62.0 # Flush at the real bottom-left when only Laser Heat is shown
+var _weapons_stack: VBoxContainer
 
 var _laser_card: PanelContainer
 
@@ -37,6 +51,11 @@ var score: int = 0
 
 const COLOR_REG_MISSILE := Color(0.2, 0.72, 1.0, 1.0)
 const COLOR_HOMING_MISSILE := Color(1.0, 0.48, 0.10, 1.0)
+const HUD_PIP_WIDTH := 28.0
+const HUD_PIP_HEIGHT := 12.0
+const HUD_PIP_GAP := 4.0
+const HUD_GAUGE_SLOTS := 8
+const HUD_GAUGE_WIDTH := HUD_PIP_WIDTH * HUD_GAUGE_SLOTS + HUD_PIP_GAP * (HUD_GAUGE_SLOTS - 1)
 
 var _reg_mag_holder: Control
 var _reg_mag_row: HBoxContainer
@@ -59,7 +78,7 @@ var _radar: TacticalRadar
 
 var _pause_panel: CenterContainer
 
-var _top_left_bar: VBoxContainer
+var _top_left_bar: Control
 var _top_center_bar: VBoxContainer
 var _lattice_label: Label
 var _danger_label: Label
@@ -134,7 +153,7 @@ func _bind_joypad_ui_actions() -> void:
 
 
 func _ensure_built() -> void:
-	if _lives_label != null:
+	if _top_left_bar != null:
 		return
 	_build_hud()
 
@@ -157,93 +176,72 @@ func _build_hud() -> void:
 	_flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_flash_rect)
 
-	# TOP-LEFT: Score, Lives & Hull
+	# TOP-LEFT: Lives and hull use the same individual slot style as weapons.
 	var top_left := VBoxContainer.new()
-	top_left.position = Vector2(24, 20)
 	top_left.add_theme_constant_override("separation", 6)
+	top_left.position = Vector2(24, 20)
 	top_left.visible = not GameData.show_splash
 	_top_left_bar = top_left
 	add_child(top_left)
 
-	_score_label = Label.new()
-	_score_label.text = "SCORE: 000000"
-	_score_label.add_theme_font_override("font", font_big)
-	_score_label.add_theme_color_override("font_color", Color(1.0, 0.3, 0.7))
-	top_left.add_child(_score_label)
+	var lives_col := Color(0.25, 1.0, 0.78)
+	var lives_row := _build_lives_row(lives_col, font_small, _life_pips)
+	top_left.add_child(_wrap_weapon_card(lives_row, lives_col))
 
-	_lives_label = Label.new()
-	_lives_label.text = "LIVES: ▲ ▲ ▲"
-	_lives_label.add_theme_font_override("font", font_big)
-	_lives_label.add_theme_color_override("font_color", Color(0.25, 1.0, 0.78))
-	top_left.add_child(_lives_label)
+	var hull_col := Color(0.2, 0.95, 1.0)
+	var hull_row := _build_aligned_mag_row("HULL", hull_col, font_small, _hull_pips, 8)
+	top_left.add_child(_wrap_weapon_card(hull_row, hull_col))
 
-	_hull_label = Label.new()
-	_hull_label.text = "HULL: ■ ■ ■ ■ ■ ■ ■ ■"
-	_hull_label.add_theme_font_override("font", font_big)
-	_hull_label.add_theme_color_override("font_color", Color(0.2, 0.95, 1.0))
-	top_left.add_child(_hull_label)
+	# TOP-RIGHT: newly unlocked magazines expand above the laser.
+	_weapons_stack = VBoxContainer.new()
+	_weapons_stack.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_weapons_stack.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_weapons_stack.offset_left = -24.0
+	_weapons_stack.offset_right = -24.0
+	_weapons_stack.offset_top = 20.0
+	_weapons_stack.offset_bottom = 20.0
+	_weapons_stack.add_theme_constant_override("separation", 6)
+	add_child(_weapons_stack)
 
-	# BOTTOM-LEFT: Sleek Framed Weapons Rack (Laser + Regular Missiles + Homing + Nova Blast)
-	_bot_left = VBoxContainer.new()
-	_bot_left.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_bot_left.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_bot_left.offset_left = 24.0
-	_bot_left.offset_right = 324.0
-	_bot_left.offset_bottom = -24.0
-	_bot_left.offset_top = -24.0
-	_bot_left.add_theme_constant_override("separation", 6)
-	add_child(_bot_left)
-
-	# 1. Pulse Laser Card
-	var laser_vbox := VBoxContainer.new()
-	laser_vbox.add_theme_constant_override("separation", 4)
-
-	_overheat_label = Label.new()
-	_overheat_label.text = "PULSE LASER"
-	_overheat_label.add_theme_font_override("font", font_small)
-	_overheat_label.add_theme_color_override("font_color", Color(0.2, 0.95, 1.0))
-	laser_vbox.add_child(_overheat_label)
-
+	var laser_row := HBoxContainer.new()
+	laser_row.add_theme_constant_override("separation", 6)
 	_heat_bg = ColorRect.new()
-	_heat_bg.custom_minimum_size = Vector2(276, 10)
+	_heat_bg.custom_minimum_size = Vector2(HUD_GAUGE_WIDTH, HUD_PIP_HEIGHT)
+	_heat_bg.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_heat_bg.color = Color(0.05, 0.12, 0.18, 0.9)
-	laser_vbox.add_child(_heat_bg)
-
+	laser_row.add_child(_heat_bg)
 	_heat_bar = ColorRect.new()
-	_heat_bar.size = Vector2(0, 10)
+	_heat_bar.anchor_left = 1.0
+	_heat_bar.anchor_right = 1.0
+	_heat_bar.anchor_bottom = 1.0
+	_heat_bar.offset_left = 0.0
+	_heat_bar.offset_right = 0.0
+	_heat_bar.offset_bottom = 0.0
 	_heat_bar.color = Color(0.2, 0.95, 1.0)
 	_heat_bg.add_child(_heat_bar)
-
-	_laser_card = _wrap_weapon_card(laser_vbox, Color(0.2, 0.95, 1.0))
+	_overheat_label = Label.new()
+	_overheat_label.text = "LASER"
+	_overheat_label.custom_minimum_size = Vector2(82, 0)
+	_overheat_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_overheat_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_overheat_label.add_theme_font_override("font", font_small)
+	_overheat_label.add_theme_color_override("font_color", Color(0.2, 0.95, 1.0))
+	laser_row.add_child(_overheat_label)
+	_laser_card = _wrap_weapon_card(laser_row, Color(0.2, 0.95, 1.0))
 	_laser_card.visible = "laser" in GameData.unlocked_weapons
-	_bot_left.add_child(_laser_card)
+	_weapons_stack.add_child(_laser_card)
 
-	# 2. Regular Missile Card
-	_reg_mag_holder = Control.new()
-	_reg_mag_holder.custom_minimum_size = Vector2(296, 28)
-	_reg_mag_holder.visible = false
-	_bot_left.add_child(_reg_mag_holder)
+	_reg_mag_row = _build_aligned_mag_row("MISSILES", COLOR_REG_MISSILE, font_small, _reg_mag_pips, GameData.MISSILE_MAG_CAPACITY)
+	_reg_mag_holder = _make_mag_holder(_reg_mag_row, COLOR_REG_MISSILE)
+	_weapons_stack.add_child(_reg_mag_holder)
 
-	_reg_mag_row = _build_aligned_mag_row("MISSILES", COLOR_REG_MISSILE, font_small, _reg_mag_pips, 6)
-	_reg_mag_holder.add_child(_wrap_weapon_card(_reg_mag_row, COLOR_REG_MISSILE))
-
-	# 3. Homing Missile Card
-	_homing_mag_holder = Control.new()
-	_homing_mag_holder.custom_minimum_size = Vector2(296, 28)
-	_homing_mag_holder.visible = false
-	_bot_left.add_child(_homing_mag_holder)
-
-	_homing_mag_row = _build_aligned_mag_row("HOMING", COLOR_HOMING_MISSILE, font_small, _homing_mag_pips, 6)
-	_homing_mag_holder.add_child(_wrap_weapon_card(_homing_mag_row, COLOR_HOMING_MISSILE))
-
-	# 4. Nova Blast Card
-	_blast_mag_holder = Control.new()
-	_blast_mag_holder.custom_minimum_size = Vector2(296, 28)
-	_blast_mag_holder.visible = false
-	_bot_left.add_child(_blast_mag_holder)
+	_homing_mag_row = _build_aligned_mag_row("HOMING", COLOR_HOMING_MISSILE, font_small, _homing_mag_pips, GameData.MISSILE_MAG_CAPACITY)
+	_homing_mag_holder = _make_mag_holder(_homing_mag_row, COLOR_HOMING_MISSILE)
+	_weapons_stack.add_child(_homing_mag_holder)
 
 	_blast_mag_row = _build_aligned_mag_row("BLAST", COLOR_BLAST, font_small, _blast_mag_pips, GameData.MAX_BLAST_CHARGES)
-	_blast_mag_holder.add_child(_wrap_weapon_card(_blast_mag_row, COLOR_BLAST))
+	_blast_mag_holder = _make_mag_holder(_blast_mag_row, COLOR_BLAST)
+	_weapons_stack.add_child(_blast_mag_holder)
 
 	# TOP-CENTER: Lattice Density Counter + Danger Warning
 	var top_center := VBoxContainer.new()
@@ -745,28 +743,23 @@ func _toggle_pause() -> void:
 
 func update_lives(lives: int) -> void:
 	_ensure_built()
-	var icons := ""
-	for i in range(maxi(lives, 0)):
-		icons += "▲ "
-	_lives_label.text = "LIVES: " + (icons if lives > 0 else "0")
-	_lives_label.add_theme_color_override("font_color", Color(1.0, 0.2, 0.3) if lives <= 1 else Color(0.25, 1.0, 0.78))
+	var active_col := Color(1.0, 0.2, 0.3) if lives <= 1 else Color(0.25, 1.0, 0.78)
+	var empty_col := Color(active_col.r * 0.22, active_col.g * 0.22, active_col.b * 0.22, 0.45)
+	for i in range(_life_pips.size()):
+		_life_pips[i].set_fill_color(active_col if i < lives else empty_col)
 
 
 func update_hull(current_hull: int, max_hull_val: int) -> void:
 	_ensure_built()
-	if not is_instance_valid(_hull_label):
-		return
-	var bars := ""
-	for i in range(maxi(max_hull_val, 0)):
-		bars += "■ " if i < current_hull else "□ "
-	_hull_label.text = "HULL: " + bars
 	var ratio := float(current_hull) / float(maxi(max_hull_val, 1))
+	var active_col := Color(0.2, 0.95, 1.0)
 	if ratio <= 0.25:
-		_hull_label.add_theme_color_override("font_color", Color(1.0, 0.2, 0.3))
+		active_col = Color(1.0, 0.2, 0.3)
 	elif ratio <= 0.5:
-		_hull_label.add_theme_color_override("font_color", Color(1.0, 0.72, 0.12))
-	else:
-		_hull_label.add_theme_color_override("font_color", Color(0.2, 0.95, 1.0))
+		active_col = Color(1.0, 0.72, 0.12)
+	var empty_col := Color(active_col.r * 0.22, active_col.g * 0.22, active_col.b * 0.22, 0.45)
+	for i in range(_hull_pips.size()):
+		_hull_pips[i].color = active_col if i < current_hull else empty_col
 
 
 func update_lattice_density(active_count: int, max_count: int, destroyed_count: int, goal_count: int) -> void:
@@ -906,30 +899,71 @@ func _wrap_weapon_card(inner: Control, accent_col: Color) -> PanelContainer:
 	return card
 
 
-func _build_aligned_mag_row(title: String, col: Color, font_res: Font, out_pips: Array[ColorRect], pip_count: int = 6) -> HBoxContainer:
+func _make_mag_holder(row: HBoxContainer, col: Color) -> Control:
+	var holder := Control.new()
+	holder.clip_contents = true
+	holder.visible = false
+	var card := _wrap_weapon_card(row, col)
+	holder.add_child(card)
+	holder.custom_minimum_size.x = card.get_combined_minimum_size().x
+	return holder
+
+
+func _build_lives_row(col: Color, font_res: Font, out_pips: Array[TrianglePip]) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 
+	var pips_box := HBoxContainer.new()
+	pips_box.custom_minimum_size.x = HUD_GAUGE_WIDTH
+	pips_box.add_theme_constant_override("separation", int(HUD_PIP_GAP))
+	row.add_child(pips_box)
+
+	out_pips.clear()
+	for i in range(GameData.PLAYER_MAX_LIVES):
+		var pip := TrianglePip.new()
+		pip.custom_minimum_size = Vector2(HUD_PIP_WIDTH, HUD_PIP_HEIGHT)
+		pip.fill_color = col
+		pips_box.add_child(pip)
+		out_pips.append(pip)
+
 	var lbl := Label.new()
-	lbl.text = title
+	lbl.text = "LIVES"
 	lbl.custom_minimum_size = Vector2(82, 0)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_override("font", font_res)
 	lbl.add_theme_color_override("font_color", col)
 	row.add_child(lbl)
 
+	return row
+
+
+func _build_aligned_mag_row(title: String, col: Color, font_res: Font, out_pips: Array[ColorRect], pip_count: int = HUD_GAUGE_SLOTS) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+
 	var pips_box := HBoxContainer.new()
-	pips_box.add_theme_constant_override("separation", 4)
+	pips_box.custom_minimum_size.x = HUD_GAUGE_WIDTH
+	pips_box.add_theme_constant_override("separation", int(HUD_PIP_GAP))
 	row.add_child(pips_box)
 
-	var pip_w := (184.0 - float(pip_count - 1) * 4.0) / float(maxi(pip_count, 1))
+	var pip_w := (HUD_GAUGE_WIDTH - float(pip_count - 1) * HUD_PIP_GAP) / float(maxi(pip_count, 1))
 	out_pips.clear()
 	for i in range(pip_count):
 		var pip := ColorRect.new()
-		pip.custom_minimum_size = Vector2(pip_w, 12)
+		pip.custom_minimum_size = Vector2(pip_w, HUD_PIP_HEIGHT)
 		pip.color = col
 		pips_box.add_child(pip)
 		out_pips.append(pip)
+
+	var lbl := Label.new()
+	lbl.text = title
+	lbl.custom_minimum_size = Vector2(82, 0)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_override("font", font_res)
+	lbl.add_theme_color_override("font_color", col)
+	row.add_child(lbl)
 
 	return row
 
@@ -969,14 +1003,11 @@ func update_missile_magazines(
 ) -> void:
 	_ensure_built()
 
-	var newly_revealed := false
-
 	if reg_unlocked and is_instance_valid(_reg_mag_holder):
 		_refresh_mag_pips(_reg_mag_pips, reg_count, COLOR_REG_MISSILE)
 		if not _reg_mag_revealed:
 			_reg_mag_revealed = true
-			newly_revealed = true
-			_animate_mag_slide_in(_reg_mag_holder, _reg_mag_row, _reg_mag_pips, COLOR_REG_MISSILE)
+			_animate_mag_slide_in(_reg_mag_holder, _reg_mag_pips, COLOR_REG_MISSILE)
 		elif just_collected and reg_count == reg_max:
 			_animate_mag_reload(_reg_mag_row, _reg_mag_pips, COLOR_REG_MISSILE)
 
@@ -984,52 +1015,43 @@ func update_missile_magazines(
 		_refresh_mag_pips(_homing_mag_pips, homing_count, COLOR_HOMING_MISSILE)
 		if not _homing_mag_revealed:
 			_homing_mag_revealed = true
-			newly_revealed = true
-			_animate_mag_slide_in(_homing_mag_holder, _homing_mag_row, _homing_mag_pips, COLOR_HOMING_MISSILE)
+			_animate_mag_slide_in(_homing_mag_holder, _homing_mag_pips, COLOR_HOMING_MISSILE)
 		elif just_collected and homing_count == homing_max:
 			_animate_mag_reload(_homing_mag_row, _homing_mag_pips, COLOR_HOMING_MISSILE)
 
-	if newly_revealed:
-		_reposition_weapons_stack()
-
-
-func _reposition_weapons_stack() -> void:
-	pass
-
-
-func _animate_mag_slide_in(holder: Control, row: Control, pips: Array[ColorRect], base_col: Color) -> void:
+func _animate_mag_slide_in(holder: Control, pips: Array[ColorRect], _base_col: Color) -> void:
+	_weapons_stack.move_child(holder, 0)
+	holder.custom_minimum_size.y = 0.0
 	holder.visible = true
-	row.position = Vector2(-180.0, 0.0)
-	row.modulate.a = 0.0
-
-	var green_flash := Color(0.25, 1.0, 0.45, 1.0)
-	for pip in pips:
-		pip.color = green_flash
+	var card := holder.get_child(0) as PanelContainer
+	card.position.x = -180.0
+	card.modulate.a = 0.0
 
 	var tw := create_tween().set_parallel(true)
-	tw.tween_property(row, "position:x", 0.0, 0.36).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(row, "modulate:a", 1.0, 0.22)
+	tw.tween_property(holder, "custom_minimum_size:y", 32.0, 0.36).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(card, "position:x", 0.0, 0.36).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(card, "modulate:a", 1.0, 0.22)
 	for pip in pips:
-		tw.tween_property(pip, "color", base_col, 0.55).set_delay(0.12).set_trans(Tween.TRANS_SINE)
+		var target_color := pip.color
+		pip.color = Color(0.25, 1.0, 0.45, 1.0)
+		tw.tween_property(pip, "color", target_color, 0.55).set_delay(0.12).set_trans(Tween.TRANS_SINE)
 
 
 func _animate_mag_reload(row: Control, pips: Array[ColorRect], base_col: Color) -> void:
 	row.pivot_offset = row.size * 0.5
-	var green_flash := Color(0.25, 1.0, 0.45, 1.0)
-	for pip in pips:
-		pip.color = green_flash
-
 	var tw := create_tween().set_parallel(true)
 	tw.tween_property(row, "scale", Vector2(1.08, 1.15), 0.1)
 	tw.tween_property(row, "scale", Vector2.ONE, 0.16).set_delay(0.1)
 	for pip in pips:
-		tw.tween_property(pip, "color", base_col, 0.45).set_trans(Tween.TRANS_SINE)
+		var target_color := pip.color
+		pip.color = Color(0.25, 1.0, 0.45, 1.0)
+		tw.tween_property(pip, "color", target_color, 0.45).set_trans(Tween.TRANS_SINE)
 
 
 func _refresh_mag_pips(pips: Array[ColorRect], current: int, active_col: Color) -> void:
 	var empty_col := Color(active_col.r * 0.22, active_col.g * 0.22, active_col.b * 0.22, 0.45)
 	for i in range(pips.size()):
-		pips[i].color = active_col if i < current else empty_col
+		pips[i].color = active_col if i >= pips.size() - current else empty_col
 
 func _format_mag_pips(title: String, current: int, capacity: int) -> String:
 	var pips := ""
@@ -1041,24 +1063,23 @@ func _format_mag_pips(title: String, current: int, capacity: int) -> String:
 func update_laser_heat(heat_ratio: float, overheated: bool) -> void:
 	_ensure_built()
 	var pct := clampf(heat_ratio, 0.0, 1.0)
-	_heat_bar.size.x = 276.0 * pct
+	_heat_bar.offset_left = -HUD_GAUGE_WIDTH * pct
 
 	if overheated:
 		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.02)
 		var warn_col := Color(1.0, 0.15, 0.25).lerp(Color(1.0, 0.85, 0.85), pulse * 0.5)
 		_heat_bar.color = warn_col
-		_overheat_label.text = "LASER OVERHEAT"
+		_overheat_label.text = "OVERHEAT"
 		_overheat_label.add_theme_color_override("font_color", warn_col)
 	else:
 		var bar_col := Color(0.2, 0.95, 1.0).lerp(Color(1.0, 0.45, 0.1), pow(pct, 2.0))
 		_heat_bar.color = bar_col
-		_overheat_label.text = "PULSE LASER"
+		_overheat_label.text = "LASER"
 		_overheat_label.add_theme_color_override("font_color", Color(0.2, 0.95, 1.0))
 
 
 func add_score(points: int) -> void:
 	score += points
-	_score_label.text = "SCORE: %06d" % score
 
 
 func trigger_flash(col: Color = Color(1.0, 0.15, 0.25, 0.55)) -> void:
@@ -1629,8 +1650,7 @@ func update_blast_magazine(count: int, max_charges: int, just_unlocked: bool = f
 	_refresh_mag_pips(_blast_mag_pips, count, COLOR_BLAST)
 	if not _blast_mag_revealed:
 		_blast_mag_revealed = true
-		_animate_mag_slide_in(_blast_mag_holder, _blast_mag_row, _blast_mag_pips, COLOR_BLAST)
-		_reposition_weapons_stack()
+		_animate_mag_slide_in(_blast_mag_holder, _blast_mag_pips, COLOR_BLAST)
 	elif just_unlocked or count > 0:
 		_animate_mag_reload(_blast_mag_row, _blast_mag_pips, COLOR_BLAST)
 

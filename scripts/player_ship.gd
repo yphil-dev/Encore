@@ -24,7 +24,7 @@ var _mouse_look_delta := Vector2.ZERO
 
 @export var fire_cooldown: float = 0.14
 
-@export var max_missiles: int = 6
+var max_missiles: int = GameData.MISSILE_MAG_CAPACITY
 @export var missile_reload_time: float = 2.8
 @export var missile_turn_rate: float = 3.2
 
@@ -34,9 +34,9 @@ var _mouse_look_delta := Vector2.ZERO
 @onready var left_gun: Marker3D = $player_ship/LeftGun
 @onready var right_gun: Marker3D = $player_ship/RightGun
 
-@export var max_lives: int = 3
+var max_lives: int = GameData.PLAYER_MAX_LIVES
 @export var max_hull: int = 8
-var lives: int = 3
+var lives: int = GameData.PLAYER_STARTING_LIVES
 var hull: int = 8
 @export var heat_per_shot: float = 0.09       # ~11 rapid shots before overheat
 @export var cool_rate: float = 0.32           # Normal cooling speed per second
@@ -71,7 +71,7 @@ var _locked_target: Area3D = null
 var _lock_marker: MeshInstance3D
 var _idle_timer: float = 2.0
 
-var missiles_loaded: int = 6
+var missiles_loaded: int = GameData.MISSILE_MAG_CAPACITY
 var _reload_timer: float = 0.0
 var _missiles: Array[Dictionary] = []
 var _next_wing_left: bool = true
@@ -106,7 +106,7 @@ var _blast_was_pressed: bool = false
 
 func _ready() -> void:
 
-	lives = GameData.saved_lives if GameData.saved_lives > 0 else max_lives
+	lives = GameData.saved_lives if GameData.saved_lives > 0 else GameData.PLAYER_STARTING_LIVES
 	hull = GameData.saved_hull if GameData.saved_hull > 0 else max_hull
 	GameData.saved_lives = lives
 	GameData.saved_hull = hull
