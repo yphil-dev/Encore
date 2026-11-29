@@ -1,0 +1,5 @@
+[gd_scene format=3 uid="uid://b447hrbip5p6i"]
+
+[ext_resource type="PackedScene" uid="uid://b8uysgr7gkb2" path="res://models/two.glb" id="1_wxf2s"]
+
+[node name="two" unique_id=1497981099 instance=ExtResource("1_wxf2s")]
