@@ -67,17 +67,19 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="TitleLabel" type="Label" parent="MainView" unique_id=985340253]
+[node name="Title" type="Control" parent="MainView" unique_id=374779313]
 layout_mode = 1
-anchors_preset = 5
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -855.0
-offset_top = 220.0
-offset_right = 855.0
-offset_bottom = 596.0004
+anchors_preset = 10
+anchor_right = 1.0
 grow_horizontal = 2
-theme_override_colors/font_color = Color(0.85, 1, 0.95, 1)
+
+[node name="TitleLabel" type="Label" parent="MainView/Title" unique_id=985340253]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 376.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(0.8509804, 1, 0.9490196, 1)
 theme_override_colors/font_outline_color = Color(0.1, 0.95, 1, 0.85)
 theme_override_constants/outline_size = 6
 theme_override_fonts/font = ExtResource("5_font_title")
@@ -85,6 +87,80 @@ theme_override_font_sizes/font_size = 352
 text = "ENCOREAGAIN"
 horizontal_alignment = 1
 vertical_alignment = 1
+
+[node name="TitleLabel2" type="Label" parent="MainView/Title" unique_id=1458011332]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 190.0
+offset_bottom = 566.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(0.8509804, 1, 0.9490196, 0.6431373)
+theme_override_fonts/font = ExtResource("5_font_title")
+theme_override_font_sizes/font_size = 352
+text = "ENCOREAGAIN"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="TitleLabel3" type="Label" parent="MainView/Title" unique_id=474415613]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 376.0
+offset_bottom = 752.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(0.8509804, 1, 0.9490196, 0.44313726)
+theme_override_fonts/font = ExtResource("5_font_title")
+theme_override_font_sizes/font_size = 352
+text = "ENCOREAGAIN"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="TitleLabel4" type="Label" parent="MainView/Title" unique_id=1971288269]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 566.0
+offset_bottom = 942.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(0.8509804, 1, 0.9490196, 0.24313726)
+theme_override_fonts/font = ExtResource("5_font_title")
+theme_override_font_sizes/font_size = 352
+text = "ENCOREAGAIN"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="TitleLabel5" type="Label" parent="MainView/Title" unique_id=1758638141]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 752.0
+offset_bottom = 1128.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(0.8509804, 1, 0.9490196, 0.043137256)
+theme_override_fonts/font = ExtResource("5_font_title")
+theme_override_font_sizes/font_size = 352
+text = "ENCOREAGAIN"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="TWO" type="Label" parent="MainView" unique_id=919863782]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+scale = Vector2(1.92, 1)
+pivot_offset = Vector2(960, 540)
+theme_override_colors/font_color = Color(0.85, 1, 0.95, 1)
+theme_override_colors/font_outline_color = Color(0.1, 0.95, 1, 0.85)
+theme_override_constants/outline_size = 6
+theme_override_fonts/font = ExtResource("5_font_title")
+theme_override_font_sizes/font_size = 852
+text = "2"
+horizontal_alignment = 1
+vertical_alignment = 2
 
 [node name="MenuBox" type="VBoxContainer" parent="MainView" unique_id=1831550721]
 layout_mode = 1
@@ -103,7 +179,7 @@ theme_override_constants/separation = 18
 
 [node name="HBoxContainer" type="HBoxContainer" parent="MainView/MenuBox" unique_id=248074240]
 layout_mode = 2
-theme_override_constants/separation = 0
+theme_override_constants/separation = 18
 
 [node name="OptionsBtn" type="Button" parent="MainView/MenuBox/HBoxContainer" unique_id=512211231]
 custom_minimum_size = Vector2(160, 54)

@@ -6,7 +6,7 @@ signal play_pressed
 @onready var _main_view: Control = $MainView
 @onready var _options_view: Control = $OptionsView
 
-@onready var _title_lbl: Label = $MainView/TitleLabel
+@onready var _title_lbl: Label = $MainView/Title/TitleLabel
 
 @onready var _play_btn: Button = $MainView/MenuBox/HBoxContainer/PlayBtn
 @onready var _options_btn: Button = $MainView/MenuBox/HBoxContainer/OptionsBtn
@@ -67,16 +67,6 @@ func _ready() -> void:
 		return
 
 	process_mode = Node.PROCESS_MODE_ALWAYS
-
-	# Single-line huge "ENCORE AGAIN" banner at the top, leaving center clear for the 3D ship
-	if is_instance_valid(_title_lbl):
-		_title_lbl.text = "ENCORE AGAIN"
-		_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		# _title_lbl.add_theme_font_size_override("font_size", 112)
-		_title_lbl.offset_left = -560.0
-		_title_lbl.offset_right = 560.0
-		_title_lbl.offset_top = 26.0
-		_title_lbl.offset_bottom = 26.0
 
 	var credits_row := get_node_or_null("MainView/CreditsRow") as Control
 	if is_instance_valid(credits_row):
@@ -143,7 +133,6 @@ func _process(delta: float) -> void:
 		return
 
 	if is_instance_valid(_title_lbl) and _title_lbl.is_visible_in_tree():
-		var idle_power := 0.5 + 0.5 * sin(_t * 0.72 + sin(_t * 0.19) * 0.8)
 		if _arc_active_timer > 0.0:
 			_arc_active_timer -= delta
 			_arc_flicker_timer -= delta
@@ -163,7 +152,7 @@ func _process(delta: float) -> void:
 				_title_flicker = randf_range(0.72, 1.0)
 				SFX.play("electric_buzz", -14.0, 0.14)
 				_title_lbl.queue_redraw()
-		_update_title_electric_style(idle_power)
+		_update_title_electric_style()
 
 	if is_instance_valid(_diagram_canvas) and _diagram_canvas.is_visible_in_tree():
 		_diagram_canvas.queue_redraw()
@@ -412,8 +401,8 @@ func _marker_color(m: Marker2D) -> Color:
 	return m.self_modulate
 
 
-func _update_title_electric_style(idle_power: float) -> void:
-	var power := clampf(0.10 + idle_power * 0.12 + _title_flicker * 0.72, 0.0, 1.0)
+func _update_title_electric_style() -> void:
+	var power := clampf(_title_flicker, 0.0, 1.0) if _arc_active_timer > 0.0 else 1.0
 	var fill := Color(0.56, 0.68, 0.70, 1.0).lerp(Color(0.92, 1.0, 0.98, 1.0), power)
 	var outline := Color(0.03, 0.24, 0.29, 0.72).lerp(Color(0.12, 0.82, 0.92, 0.96), power)
 	var glow := Color(0.02, 0.34, 0.40, 0.06).lerp(Color(0.08, 0.82, 0.94, 0.30), power)
