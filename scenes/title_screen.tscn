@@ -93,32 +93,20 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -180.0
-offset_top = -30.0
-offset_right = 180.0
-offset_bottom = 110.0
+offset_left = -160.0
+offset_top = 360.0
+offset_right = 160.0
+offset_bottom = 456.00195
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_constants/separation = 18
 
-[node name="PlayBtn" type="Button" parent="MainView/MenuBox" unique_id=1979119623]
-custom_minimum_size = Vector2(0, 54)
+[node name="HBoxContainer" type="HBoxContainer" parent="MainView/MenuBox" unique_id=248074240]
 layout_mode = 2
-focus_neighbor_top = NodePath("../OptionsBtn")
-focus_neighbor_bottom = NodePath("../OptionsBtn")
-theme_override_colors/font_color = Color(0.75, 0.95, 1, 1)
-theme_override_colors/font_focus_color = Color(0.25, 1, 0.78, 1)
-theme_override_colors/font_hover_color = Color(0.25, 1, 0.78, 1)
-theme_override_fonts/font = ExtResource("2_font_big")
-theme_override_font_sizes/font_size = 24
-theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_focus")
-theme_override_styles/hover = SubResource("StyleBoxFlat_btn_focus")
-theme_override_styles/focus = SubResource("StyleBoxFlat_btn_focus")
-text = "PLAY"
+theme_override_constants/separation = 0
 
-[node name="OptionsBtn" type="Button" parent="MainView/MenuBox" unique_id=512211231]
-custom_minimum_size = Vector2(0, 54)
+[node name="OptionsBtn" type="Button" parent="MainView/MenuBox/HBoxContainer" unique_id=512211231]
+custom_minimum_size = Vector2(160, 54)
 layout_mode = 2
 focus_neighbor_top = NodePath("../PlayBtn")
 focus_neighbor_bottom = NodePath("../PlayBtn")
@@ -133,19 +121,24 @@ theme_override_styles/hover = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/focus = SubResource("StyleBoxFlat_btn_focus")
 text = "OPTIONS"
 
-[node name="HighScoreLabel" type="Label" parent="MainView" unique_id=1124808435]
-layout_mode = 1
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -220.0
-offset_top = 150.0
-offset_right = 220.0
-offset_bottom = 185.0
-grow_horizontal = 2
-grow_vertical = 2
+[node name="PlayBtn" type="Button" parent="MainView/MenuBox/HBoxContainer" unique_id=1979119623]
+custom_minimum_size = Vector2(160, 54)
+layout_mode = 2
+focus_neighbor_top = NodePath("../OptionsBtn")
+focus_neighbor_bottom = NodePath("../OptionsBtn")
+theme_override_colors/font_color = Color(0.75, 0.95, 1, 1)
+theme_override_colors/font_focus_color = Color(0.25, 1, 0.78, 1)
+theme_override_colors/font_hover_color = Color(0.25, 1, 0.78, 1)
+theme_override_fonts/font = ExtResource("2_font_big")
+theme_override_font_sizes/font_size = 24
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_focus")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_focus")
+theme_override_styles/focus = SubResource("StyleBoxFlat_btn_focus")
+text = "PLAY"
+
+[node name="HighScoreLabel" type="Label" parent="MainView/MenuBox" unique_id=1124808435]
+layout_mode = 2
 theme_override_colors/font_color = Color(0.68, 0.88, 0.96, 0.95)
 theme_override_fonts/font = ExtResource("2_font_big")
 theme_override_font_sizes/font_size = 20

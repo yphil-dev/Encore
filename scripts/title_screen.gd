@@ -7,9 +7,10 @@ signal play_pressed
 @onready var _options_view: Control = $OptionsView
 
 @onready var _title_lbl: Label = $MainView/TitleLabel
-@onready var _play_btn: Button = $MainView/MenuBox/PlayBtn
-@onready var _options_btn: Button = $MainView/MenuBox/OptionsBtn
-@onready var _high_score_lbl: Label = $MainView/HighScoreLabel
+
+@onready var _play_btn: Button = $MainView/MenuBox/HBoxContainer/PlayBtn
+@onready var _options_btn: Button = $MainView/MenuBox/HBoxContainer/OptionsBtn
+@onready var _high_score_lbl: Label = $MainView/MenuBox/HighScoreLabel
 
 @onready var _music_slider: HSlider = $OptionsView/Panel/Margin/VBox/AudioGrid/MusicSlider
 @onready var _music_val_lbl: Label = $OptionsView/Panel/Margin/VBox/AudioGrid/MusicVal
@@ -76,15 +77,6 @@ func _ready() -> void:
 		_title_lbl.offset_right = 560.0
 		_title_lbl.offset_top = 26.0
 		_title_lbl.offset_bottom = 26.0
-
-	var menu_box := get_node_or_null("MainView/MenuBox") as Control
-	if is_instance_valid(menu_box):
-		menu_box.offset_top = 188.0
-		menu_box.offset_bottom = 306.0
-
-	if is_instance_valid(_high_score_lbl):
-		_high_score_lbl.offset_top = 322.0
-		_high_score_lbl.offset_bottom = 354.0
 
 	var credits_row := get_node_or_null("MainView/CreditsRow") as Control
 	if is_instance_valid(credits_row):
