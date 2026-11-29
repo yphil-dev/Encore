@@ -22,6 +22,9 @@ signal play_pressed
 
 @onready var _reset_btn: Button = $OptionsView/Panel/Margin/VBox/HeaderRow/ResetBtn
 @onready var _back_btn: Button = $OptionsView/Panel/Margin/VBox/HeaderRow/BackBtn
+@onready var _reset_confirmation: Control = $ResetConfirmation
+@onready var _reset_cancel_btn: Button = $ResetConfirmation/Center/Panel/Margin/VBox/Buttons/CancelBtn
+@onready var _reset_confirm_btn: Button = $ResetConfirmation/Center/Panel/Margin/VBox/Buttons/ConfirmBtn
 
 @onready var _diagram_canvas: Control = $OptionsView/Panel/Margin/VBox/DiagramCanvas
 @onready var _center_actions: VBoxContainer = $OptionsView/Panel/Margin/VBox/DiagramCanvas/MouseCol/CenterActions
@@ -106,7 +109,9 @@ func _ready() -> void:
 		play_pressed.emit()
 	)
 	_options_btn.pressed.connect(_show_options_view)
-	_reset_btn.pressed.connect(_on_reset_pressed)
+	_reset_btn.pressed.connect(_on_reset_requested)
+	_reset_cancel_btn.pressed.connect(_hide_reset_confirmation)
+	_reset_confirm_btn.pressed.connect(_on_reset_pressed)
 	_back_btn.pressed.connect(_show_main_view)
 
 	_music_slider.value_changed.connect(_on_music_changed)
@@ -115,10 +120,10 @@ func _ready() -> void:
 	_invert_btn.pressed.connect(_on_invert_pressed)
 	_stabilize_btn.pressed.connect(_on_stabilize_pressed)
 
-	$MainView/CreditsRow/YPhilBtn.pressed.connect(func() -> void:
+	$MainView/MenuBox/CreditsRow/YPhilBtn.pressed.connect(func() -> void:
 		OS.shell_open("https://gitlab.io")
 	)
-	$MainView/CreditsRow/StudioBtn.pressed.connect(func() -> void:
+	$MainView/MenuBox/CreditsRow/StudioBtn.pressed.connect(func() -> void:
 		OS.shell_open("https://itch.io")
 	)
 
@@ -193,19 +198,25 @@ func _unhandled_input(event: InputEvent) -> void:
 	if Engine.is_editor_hint() or not visible or _rebinding_btn != null:
 		return
 
-	# Allow ESC or Circle/B in Options to return to Main Title view
-	if _options_view.visible:
-		var esc: bool = event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE
-		var joy_back: bool = event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_B
+	var esc: bool = event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE
+	var joy_back: bool = event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_B
+	if _reset_confirmation.visible:
 		if esc or joy_back or event.is_action_pressed("ui_cancel"):
-			_show_main_view()
+			_hide_reset_confirmation()
 			get_viewport().set_input_as_handled()
+		return
+
+	# Allow ESC or Circle/B in Options to return to Main Title view
+	if _options_view.visible and (esc or joy_back or event.is_action_pressed("ui_cancel")):
+		_show_main_view()
+		get_viewport().set_input_as_handled()
 
 
 func _show_main_view() -> void:
 	if GameData.show_splash:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		_update_title_for_display()
+	_hide_reset_confirmation(false)
 	_cancel_rebind()
 	_arc_burst_timer = randf_range(2.0, 5.6)
 	_arc_active_timer = 0.0
@@ -638,8 +649,28 @@ func _joy_axis_to_marker_name(axis: JoyAxis) -> String:
 		_: return ""
 
 
-func _on_reset_pressed() -> void:
+func _on_reset_requested() -> void:
+	if GameData.are_settings_default():
+		_on_reset_pressed()
+	else:
+		_show_reset_confirmation()
+
+
+func _show_reset_confirmation() -> void:
 	_cancel_rebind()
+	_reset_confirmation.visible = true
+	_reset_cancel_btn.grab_focus()
+	SFX.play("lock_on", -4.0, 0.0)
+
+
+func _hide_reset_confirmation(restore_focus: bool = true) -> void:
+	_reset_confirmation.visible = false
+	if restore_focus and _options_view.visible:
+		_reset_btn.grab_focus()
+
+
+func _on_reset_pressed() -> void:
+	_hide_reset_confirmation(false)
 	GameData.reset_to_defaults()
 
 	_music_slider.value = GameData.music_volume

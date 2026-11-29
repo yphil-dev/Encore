@@ -41,6 +41,44 @@ border_width_right = 2
 border_width_bottom = 2
 border_color = Color(0.2, 0.95, 1, 0.65)
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_confirm_panel"]
+bg_color = Color(0.015, 0.045, 0.085, 0.98)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.25, 1, 0.78, 0.9)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+shadow_color = Color(0, 0, 0, 0.65)
+shadow_size = 18
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_reset_normal"]
+content_margin_left = 18.0
+content_margin_top = 10.0
+content_margin_right = 18.0
+content_margin_bottom = 10.0
+bg_color = Color(0.16, 0.045, 0.035, 0.9)
+border_width_left = 2
+border_width_top = 1
+border_width_right = 2
+border_width_bottom = 1
+border_color = Color(1, 0.38, 0.24, 0.7)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_reset_focus"]
+content_margin_left = 18.0
+content_margin_top = 10.0
+content_margin_right = 18.0
+content_margin_bottom = 10.0
+bg_color = Color(1, 0.24, 0.12, 0.2)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 0.48, 0.28, 1)
+
 [node name="TitleScreen" type="Control" unique_id=1823219841]
 layout_mode = 3
 anchors_preset = 15
@@ -95,7 +133,7 @@ anchor_right = 1.0
 offset_top = 190.0
 offset_bottom = 566.0
 grow_horizontal = 2
-theme_override_colors/font_color = Color(0.8509804, 1, 0.9490196, 0.6431373)
+theme_override_colors/font_color = Color(0.8509804, 1, 0.9490196, 0.12156863)
 theme_override_fonts/font = ExtResource("5_font_title")
 theme_override_font_sizes/font_size = 352
 text = "ENCOREAGAIN"
@@ -109,7 +147,7 @@ anchor_right = 1.0
 offset_top = 376.0
 offset_bottom = 752.0
 grow_horizontal = 2
-theme_override_colors/font_color = Color(0.8509804, 1, 0.9490196, 0.44313726)
+theme_override_colors/font_color = Color(0.8509804, 1, 0.9490196, 0.05490196)
 theme_override_fonts/font = ExtResource("5_font_title")
 theme_override_font_sizes/font_size = 352
 text = "ENCOREAGAIN"
@@ -123,7 +161,7 @@ anchor_right = 1.0
 offset_top = 566.0
 offset_bottom = 942.0
 grow_horizontal = 2
-theme_override_colors/font_color = Color(0.8509804, 1, 0.9490196, 0.24313726)
+theme_override_colors/font_color = Color(0.8509804, 1, 0.9490196, 0.023529412)
 theme_override_fonts/font = ExtResource("5_font_title")
 theme_override_font_sizes/font_size = 352
 text = "ENCOREAGAIN"
@@ -137,7 +175,7 @@ anchor_right = 1.0
 offset_top = 752.0
 offset_bottom = 1128.0
 grow_horizontal = 2
-theme_override_colors/font_color = Color(0.8509804, 1, 0.9490196, 0.043137256)
+theme_override_colors/font_color = Color(0.8509804, 1, 0.9490196, 0.011764706)
 theme_override_fonts/font = ExtResource("5_font_title")
 theme_override_font_sizes/font_size = 352
 text = "ENCOREAGAIN"
@@ -146,11 +184,13 @@ vertical_alignment = 1
 
 [node name="TWO" type="Label" parent="MainView" unique_id=919863782]
 layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
+anchors_preset = -1
+anchor_left = 0.78489584
+anchor_top = 0.16111112
+anchor_right = 0.78489584
+anchor_bottom = 0.16111112
+offset_right = 399.0
+offset_bottom = 907.0
 scale = Vector2(1.92, 1)
 pivot_offset = Vector2(960, 540)
 theme_override_colors/font_color = Color(0.85, 1, 0.95, 1)
@@ -164,17 +204,17 @@ vertical_alignment = 2
 
 [node name="MenuBox" type="VBoxContainer" parent="MainView" unique_id=1831550721]
 layout_mode = 1
-anchors_preset = 8
+anchors_preset = 7
 anchor_left = 0.5
-anchor_top = 0.5
+anchor_top = 1.0
 anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -160.0
-offset_top = 360.0
-offset_right = 160.0
-offset_bottom = 456.00195
+anchor_bottom = 1.0
+offset_left = -189.0
+offset_top = -150.0
+offset_right = 189.0
+offset_bottom = -1.0
 grow_horizontal = 2
-grow_vertical = 2
+grow_vertical = 0
 theme_override_constants/separation = 18
 
 [node name="HBoxContainer" type="HBoxContainer" parent="MainView/MenuBox" unique_id=248074240]
@@ -221,30 +261,19 @@ theme_override_font_sizes/font_size = 20
 text = "HIGH SCORE  0000000"
 horizontal_alignment = 1
 
-[node name="CreditsRow" type="HBoxContainer" parent="MainView" unique_id=1048495756]
-layout_mode = 1
-anchors_preset = 7
-anchor_left = 0.5
-anchor_top = 1.0
-anchor_right = 0.5
-anchor_bottom = 1.0
-offset_left = -260.0
-offset_top = -110.0
-offset_right = 260.0
-offset_bottom = -70.0
-grow_horizontal = 2
-grow_vertical = 0
+[node name="CreditsRow" type="HBoxContainer" parent="MainView/MenuBox" unique_id=1048495756]
+layout_mode = 2
 theme_override_constants/separation = 4
 alignment = 1
 
-[node name="PreLabel" type="Label" parent="MainView/CreditsRow" unique_id=1768404665]
+[node name="PreLabel" type="Label" parent="MainView/MenuBox/CreditsRow" unique_id=1768404665]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.68, 0.88, 0.96, 0.92)
 theme_override_fonts/font = ExtResource("2_font_big")
 theme_override_font_sizes/font_size = 18
 text = "A Game by "
 
-[node name="YPhilBtn" type="Button" parent="MainView/CreditsRow" unique_id=295214510]
+[node name="YPhilBtn" type="Button" parent="MainView/MenuBox/CreditsRow" unique_id=295214510]
 layout_mode = 2
 mouse_default_cursor_shape = 2
 theme_override_colors/font_color = Color(0.2, 0.95, 1, 1)
@@ -254,14 +283,14 @@ theme_override_font_sizes/font_size = 18
 text = "yPhil"
 flat = true
 
-[node name="SlashLabel" type="Label" parent="MainView/CreditsRow" unique_id=1746105558]
+[node name="SlashLabel" type="Label" parent="MainView/MenuBox/CreditsRow" unique_id=1746105558]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.68, 0.88, 0.96, 0.92)
 theme_override_fonts/font = ExtResource("2_font_big")
 theme_override_font_sizes/font_size = 18
 text = " / "
 
-[node name="StudioBtn" type="Button" parent="MainView/CreditsRow" unique_id=388822804]
+[node name="StudioBtn" type="Button" parent="MainView/MenuBox/CreditsRow" unique_id=388822804]
 layout_mode = 2
 mouse_default_cursor_shape = 2
 theme_override_colors/font_color = Color(0.95, 0.99, 1, 1)
@@ -271,7 +300,7 @@ theme_override_font_sizes/font_size = 21
 text = "Potato ROCK"
 flat = true
 
-[node name="PostLabel" type="Label" parent="MainView/CreditsRow" unique_id=1416318915]
+[node name="PostLabel" type="Label" parent="MainView/MenuBox/CreditsRow" unique_id=1416318915]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.68, 0.88, 0.96, 0.92)
 theme_override_fonts/font = ExtResource("2_font_big")
@@ -867,3 +896,108 @@ position = Vector2(289, 49)
 
 [node name="JOY_AXIS_RIGHT" type="Marker2D" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/PadCol/PadHolder/Pad/PadMarkers" unique_id=1982071849]
 position = Vector2(165, 51)
+
+[node name="ResetConfirmation" type="Control" parent="."]
+visible = false
+z_index = 20
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+
+[node name="Dimmer" type="ColorRect" parent="ResetConfirmation"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.005, 0.015, 0.03, 0.82)
+
+[node name="Center" type="CenterContainer" parent="ResetConfirmation"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Panel" type="PanelContainer" parent="ResetConfirmation/Center"]
+custom_minimum_size = Vector2(680, 280)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_confirm_panel")
+
+[node name="Margin" type="MarginContainer" parent="ResetConfirmation/Center/Panel"]
+layout_mode = 2
+theme_override_constants/margin_left = 42
+theme_override_constants/margin_top = 30
+theme_override_constants/margin_right = 42
+theme_override_constants/margin_bottom = 30
+
+[node name="VBox" type="VBoxContainer" parent="ResetConfirmation/Center/Panel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Kicker" type="Label" parent="ResetConfirmation/Center/Panel/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.2, 0.95, 1, 1)
+theme_override_fonts/font = ExtResource("3_font_small")
+theme_override_font_sizes/font_size = 16
+text = "SYSTEM CONFIGURATION"
+horizontal_alignment = 1
+
+[node name="Prompt" type="Label" parent="ResetConfirmation/Center/Panel/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 1, 0.97, 1)
+theme_override_fonts/font = ExtResource("2_font_big")
+theme_override_font_sizes/font_size = 28
+text = "RESET ALL SETTINGS TO DEFAULTS?"
+horizontal_alignment = 1
+
+[node name="Warning" type="Label" parent="ResetConfirmation/Center/Panel/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.68, 0.82, 0.88, 1)
+theme_override_fonts/font = ExtResource("3_font_small")
+theme_override_font_sizes/font_size = 18
+text = "CUSTOM BINDINGS, AUDIO LEVELS, AND CONTROL OPTIONS\nWILL BE RESTORED TO THEIR ORIGINAL VALUES."
+horizontal_alignment = 1
+
+[node name="Buttons" type="HBoxContainer" parent="ResetConfirmation/Center/Panel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 18
+alignment = 1
+
+[node name="CancelBtn" type="Button" parent="ResetConfirmation/Center/Panel/Margin/VBox/Buttons"]
+custom_minimum_size = Vector2(190, 50)
+layout_mode = 2
+focus_neighbor_right = NodePath("../ConfirmBtn")
+theme_override_colors/font_color = Color(0.75, 0.95, 1, 1)
+theme_override_colors/font_focus_color = Color(0.25, 1, 0.78, 1)
+theme_override_colors/font_hover_color = Color(0.25, 1, 0.78, 1)
+theme_override_fonts/font = ExtResource("3_font_small")
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_focus")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_focus")
+theme_override_styles/focus = SubResource("StyleBoxFlat_btn_focus")
+text = "CANCEL"
+
+[node name="ConfirmBtn" type="Button" parent="ResetConfirmation/Center/Panel/Margin/VBox/Buttons"]
+custom_minimum_size = Vector2(190, 50)
+layout_mode = 2
+focus_neighbor_left = NodePath("../CancelBtn")
+theme_override_colors/font_color = Color(1, 0.68, 0.58, 1)
+theme_override_colors/font_focus_color = Color(1, 0.84, 0.76, 1)
+theme_override_colors/font_hover_color = Color(1, 0.84, 0.76, 1)
+theme_override_fonts/font = ExtResource("3_font_small")
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBoxFlat_reset_normal")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_reset_focus")
+theme_override_styles/hover = SubResource("StyleBoxFlat_reset_focus")
+theme_override_styles/focus = SubResource("StyleBoxFlat_reset_focus")
+text = "RESET ALL"

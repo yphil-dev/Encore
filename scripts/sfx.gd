@@ -179,7 +179,6 @@ func _ready() -> void:
 	_engine_player.volume_db = -14.0
 	add_child(_engine_player)
 	_engine_player.volume_db = ENGINE_HUM_MAX_VOLUME_DB - 6.0
-	_engine_player.play()
 	play_level_music(GameData.current_level)
 	GameData.apply_audio_prefs()
 

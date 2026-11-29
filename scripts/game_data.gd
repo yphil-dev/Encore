@@ -159,6 +159,33 @@ func load_prefs() -> void:
 				InputMap.action_add_event(action, ev)
 
 
+func are_settings_default() -> bool:
+	if not is_equal_approx(music_volume, 0.8) or not is_equal_approx(sfx_volume, 0.8):
+		return false
+	if voice_muted or invert_pitch or not auto_stabilize:
+		return false
+
+	for action: StringName in _factory_bindings:
+		if not InputMap.has_action(action):
+			return false
+		var current := InputMap.action_get_events(action)
+		var defaults: Array[InputEvent] = _factory_bindings[action]
+		if current.size() != defaults.size():
+			return false
+		var matched := PackedByteArray()
+		matched.resize(current.size())
+		for default_event: InputEvent in defaults:
+			var found := false
+			for i in range(current.size()):
+				if matched[i] == 0 and default_event.is_match(current[i], true):
+					matched[i] = 1
+					found = true
+					break
+			if not found:
+				return false
+	return true
+
+
 func reset_to_defaults() -> void:
 	for path in [PREFS_PATH, CONTROLS_SAVE_PATH]:
 		if FileAccess.file_exists(path):
