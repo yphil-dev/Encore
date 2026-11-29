@@ -42,7 +42,6 @@ var hull: int = 8
 @export var cool_rate: float = 0.32           # Normal cooling speed per second
 @export var overheat_cool_rate: float = 0.24  # Locked-out cooling recovery speed
 @onready var _hud := get_tree().current_scene.get_node_or_null("GameHUD")
-@export var invert_y: bool = true
 
 var _gun_pod_mat: StandardMaterial3D
 var _exhaust_mat: StandardMaterial3D
@@ -165,8 +164,6 @@ func _ready() -> void:
 
 	missiles_loaded = max_missiles
 	_build_reticle()
-	if is_instance_valid(_hud) and _hud.has_method("update_invert_y"):
-		_hud.update_invert_y(invert_y)
 	if is_instance_valid(exhaust):
 		exhaust.emitting = false
 	var hurtbox := Area3D.new()
@@ -200,29 +197,6 @@ func _get_pad_stick_axes() -> Vector2:
 	if absf(stick_y) < 0.15:
 		stick_y = 0.0
 	return Vector2(-stick_x, -stick_y)
-
-
-# Returns Vector2(bank_roll, forward_minus_brake) from either WASD/ZQSD or Arrow Keys
-func _get_kbd_flight_input() -> Vector2:
-	var use_wasd := false
-	for ev in InputMap.action_get_events(&"flight_control"):
-		if ev is InputEventKey:
-			var code: Key = ev.physical_keycode if ev.physical_keycode != KEY_NONE else ev.keycode
-			if code in [KEY_W, KEY_A, KEY_S, KEY_D]:
-				use_wasd = true
-				break
-
-	var bank := 0.0
-	var throttle := 0.0
-	if use_wasd:
-		# Physical W/A/S/D automatically maps to Z/Q/S/D on AZERTY and W/A/S/D on QWERTY
-		bank = float(Input.is_physical_key_pressed(KEY_A)) - float(Input.is_physical_key_pressed(KEY_D))
-		throttle = float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S))
-	else:
-		bank = float(Input.is_key_pressed(KEY_LEFT)) - float(Input.is_key_pressed(KEY_RIGHT))
-		throttle = float(Input.is_key_pressed(KEY_UP)) - float(Input.is_key_pressed(KEY_DOWN))
-
-	return Vector2(bank, throttle)
 
 
 func _physics_process(delta: float) -> void:
@@ -289,20 +263,14 @@ func _physics_process(delta: float) -> void:
 			ship_mesh.visible = true
 
 	var pad_axes := _get_pad_stick_axes()
-	var kbd_flight := _get_kbd_flight_input()
 
 	var raw_pitch := pad_axes.y
-	var use_invert := GameData.invert_pitch if "invert_pitch" in GameData else invert_y
+	var use_invert := GameData.invert_pitch
 	var target_pitch := (-raw_pitch if use_invert else raw_pitch) * pitch_speed
 	var target_yaw := pad_axes.x * yaw_speed
 
-	# Support both legacy kbd_flight.x and your new rebindable bank_left / bank_right actions
-	var action_bank := Input.get_action_strength("bank_left") - Input.get_action_strength("bank_right")
-	var net_bank := clampf(action_bank if not is_zero_approx(action_bank) else kbd_flight.x, -1.0, 1.0)
+	var net_bank := clampf(Input.get_action_strength("bank_left") - Input.get_action_strength("bank_right"), -1.0, 1.0)
 	var target_roll := net_bank * roll_speed
-
-	if Input.is_key_pressed(KEY_E):
-		target_roll -= roll_speed
 
 	_exhaust_cut_timer = maxf(0.0, _exhaust_cut_timer - delta)
 
@@ -335,13 +303,8 @@ func _physics_process(delta: float) -> void:
 
 	var forward_dir := -transform.basis.z
 
-	# Forward Thrust: W/Z or Up Arrow (from flight_control) OR Space / R1 / R2 (from thrust action)
-	var kbd_fwd := maxf(0.0, kbd_flight.y)
-	var kbd_brk := maxf(0.0, -kbd_flight.y)
-	var forward_throttle := clampf(maxf(Input.get_action_strength("thrust"), kbd_fwd), 0.0, 1.0)
-
-	# Brake / Reverse Thrust: S or Down Arrow (from flight_control) OR Alt / L1 / L2 (from airbrake action)
-	var brake_throttle := clampf(maxf(Input.get_action_strength("airbrake"), kbd_brk), 0.0, 1.0)
+	var forward_throttle := clampf(Input.get_action_strength("thrust"), 0.0, 1.0)
+	var brake_throttle := clampf(Input.get_action_strength("airbrake"), 0.0, 1.0)
 
 	var net_throttle := forward_throttle - brake_throttle
 	var thrusting := forward_throttle > 0.08
@@ -491,13 +454,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_I:
-			invert_y = not invert_y
-			SFX.play("lock_on", -6.0, 0.0)
-			if is_instance_valid(_hud) and _hud.has_method("update_invert_y"):
-				_hud.update_invert_y(invert_y)
-			return
-
 		if OS.has_feature("release"):
 			return
 

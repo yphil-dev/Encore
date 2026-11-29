@@ -33,7 +33,6 @@ var _pause_sfx_val_lbl: Label
 
 var _final_score_label: Label
 var _flash_rect: ColorRect
-var _pitch_label: Label
 var score: int = 0
 
 const COLOR_REG_MISSILE := Color(0.2, 0.72, 1.0, 1.0)
@@ -245,21 +244,6 @@ func _build_hud() -> void:
 
 	_blast_mag_row = _build_aligned_mag_row("BLAST", COLOR_BLAST, font_small, _blast_mag_pips, GameData.MAX_BLAST_CHARGES)
 	_blast_mag_holder.add_child(_wrap_weapon_card(_blast_mag_row, COLOR_BLAST))
-
-	# TOP-RIGHT: Pitch Mode Indicator
-	_pitch_label = Label.new()
-	_pitch_label.anchor_left = 1.0
-	_pitch_label.anchor_right = 1.0
-	_pitch_label.offset_left = -280
-	_pitch_label.offset_right = -24
-	_pitch_label.offset_top = 20
-	_pitch_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_pitch_label.text = "PITCH [I]: INVERTED"
-	_pitch_label.add_theme_font_override("font", font_small)
-
-	_pitch_label.add_theme_color_override("font_color", Color(0.2, 0.95, 1.0))
-	_pitch_label.visible = not GameData.show_splash
-	add_child(_pitch_label)
 
 	# TOP-CENTER: Lattice Density Counter + Danger Warning
 	var top_center := VBoxContainer.new()
@@ -1128,16 +1112,6 @@ func _return_to_main_menu() -> void:
 	get_tree().reload_current_scene()
 
 
-func update_invert_y(inverted: bool) -> void:
-	_ensure_built()
-	if is_instance_valid(_pitch_label):
-		_pitch_label.text = "PITCH [I]: " + ("INVERTED" if inverted else "NORMAL")
-		_pitch_label.add_theme_color_override(
-			"font_color",
-			Color(0.2, 0.95, 1.0) if inverted else Color(1.0, 0.85, 0.2)
-		)
-
-
 func show_structural_collapse() -> void:
 	_ensure_built()
 	show_game_over()
@@ -1675,8 +1649,6 @@ func _on_splash_play_pressed() -> void:
 		_top_left_bar.visible = true
 	if is_instance_valid(_top_center_bar):
 		_top_center_bar.visible = true
-	if is_instance_valid(_pitch_label):
-		_pitch_label.visible = true
 
 	if is_instance_valid(_splash_panel):
 		var focused := get_viewport().gui_get_focus_owner()

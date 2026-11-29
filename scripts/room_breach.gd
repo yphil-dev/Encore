@@ -37,8 +37,8 @@ const CELL_DIRECTIONS: Array[Vector2i] = [
 ]
 
 const MAX_ACTIVE_ARC_CHAINS: int = 8
-const MAX_SHATTER_FRAGMENTS: int = 180
 const BREACH_EXPLOSION_DURATION: float = 2.769
+const SPARK_DISCHARGE_DURATION: float = 0.175
 const BLUE_ARC_COLORS: Array[Color] = [
 	Color(0.02, 0.08, 0.85, 1.0),
 	Color(0.03, 0.25, 1.0, 1.0),
@@ -728,21 +728,17 @@ func _begin_opening() -> void:
 	SFX.play("pillar_shatter", 1.5, 0.04)
 	_opening = true
 	remove_from_group("target")
-	for tile in _tiles:
-		if is_instance_valid(tile):
-			tile.queue_free()
-	_tiles.clear()
-	_tile_materials.clear()
 	_cleanup_electric_arcs()
 	if _active_arc_chains.is_empty():
 		var emergency_runner_count := randi_range(1, 2)
 		for i in range(emergency_runner_count):
 			_spawn_electric_arc(true)
 
-	_shatter_electric_runners(BREACH_EXPLOSION_DURATION)
-	await get_tree().create_timer(BREACH_EXPLOSION_DURATION, false).timeout
-	if is_instance_valid(self):
-		_complete_opening()
+	await _blink_and_fade_electric_runners()
+	if not is_instance_valid(self):
+		return
+	_eject_breach_tiles()
+	_complete_opening()
 
 
 func _collect_runner_meshes(node: Node, meshes: Array[MeshInstance3D]) -> void:
@@ -752,47 +748,61 @@ func _collect_runner_meshes(node: Node, meshes: Array[MeshInstance3D]) -> void:
 		_collect_runner_meshes(child, meshes)
 
 
-func _shatter_electric_runners(duration: float) -> void:
-	var source_meshes: Array[MeshInstance3D] = []
-	for arc_root in _active_arc_chains:
-		if is_instance_valid(arc_root):
-			_collect_runner_meshes(arc_root, source_meshes)
-	source_meshes.shuffle()
-	var fragment_count := mini(source_meshes.size(), MAX_SHATTER_FRAGMENTS)
+func _blink_and_fade_electric_runners() -> void:
+	var runners := _active_arc_chains.duplicate()
+	var meshes: Array[MeshInstance3D] = []
+	for runner in runners:
+		if is_instance_valid(runner):
+			_collect_runner_meshes(runner, meshes)
 
-	for i in range(fragment_count):
-		var source := source_meshes[i]
-		if not is_instance_valid(source) or source.mesh == null:
-			continue
-		var fragment := MeshInstance3D.new()
-		fragment.mesh = source.mesh
-		fragment.material_override = source.material_override
-		add_child(fragment)
-		fragment.global_transform = source.global_transform
-		fragment.visible = true
-
-		var direction := Vector3(
-			randf_range(-1.0, 1.0),
-			randf_range(-1.0, 1.0),
-			randf_range(-1.0, 1.0)
-		).normalized()
-		if direction.length_squared() < 0.01:
-			direction = Vector3.FORWARD
-		var target_position := fragment.position + direction * randf_range(16.0, 42.0)
-		var target_rotation := fragment.rotation + Vector3(
-			randf_range(-TAU * 2.0, TAU * 2.0),
-			randf_range(-TAU * 2.0, TAU * 2.0),
-			randf_range(-TAU * 2.0, TAU * 2.0)
+	var blink := create_tween()
+	for i in range(3):
+		blink.tween_callback(func() -> void:
+			for runner in runners:
+				if is_instance_valid(runner):
+					runner.visible = true
 		)
-		var fragment_tw := fragment.create_tween().set_parallel(true)
-		fragment_tw.tween_property(fragment, "position", target_position, duration).set_trans(Tween.TRANS_LINEAR)
-		fragment_tw.tween_property(fragment, "rotation", target_rotation, duration).set_trans(Tween.TRANS_LINEAR)
-		fragment_tw.chain().tween_callback(fragment.queue_free)
-
-	for arc_root in _active_arc_chains:
-		if is_instance_valid(arc_root):
-			arc_root.queue_free()
+		blink.tween_interval(0.03)
+		blink.tween_callback(func() -> void:
+			for runner in runners:
+				if is_instance_valid(runner):
+					runner.visible = false
+		)
+		blink.tween_interval(0.015)
+	blink.tween_callback(func() -> void:
+		for runner in runners:
+			if is_instance_valid(runner):
+				runner.visible = true
+	)
+	blink.tween_method(func(alpha: float) -> void:
+		for mesh in meshes:
+			if is_instance_valid(mesh):
+				mesh.transparency = alpha
+	, 0.0, 1.0, SPARK_DISCHARGE_DURATION - 0.135)
+	await blink.finished
+	for runner in runners:
+		if is_instance_valid(runner):
+			runner.queue_free()
 	_active_arc_chains.clear()
+
+
+func _eject_breach_tiles() -> void:
+	for tile in _tiles:
+		if not is_instance_valid(tile):
+			continue
+		var speed := randf_range(75.0, 110.0)
+		var destination := tile.position + Vector3.FORWARD * speed * BREACH_EXPLOSION_DURATION
+		var rotation_target := tile.rotation + Vector3(
+			randf_range(-PI, PI),
+			randf_range(-PI, PI),
+			randf_range(-PI, PI)
+		)
+		var motion := tile.create_tween().set_parallel(true)
+		motion.tween_property(tile, "position", destination, BREACH_EXPLOSION_DURATION).set_trans(Tween.TRANS_LINEAR)
+		motion.tween_property(tile, "rotation", rotation_target, BREACH_EXPLOSION_DURATION).set_trans(Tween.TRANS_LINEAR)
+		motion.chain().tween_callback(tile.queue_free)
+	_tiles.clear()
+	_tile_materials.clear()
 
 
 func _complete_opening() -> void:
