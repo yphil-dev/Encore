@@ -223,9 +223,6 @@ func _show_main_view() -> void:
 	_title_flicker = 0.0
 	_main_view.visible = true
 	_options_view.visible = false
-	var hud := get_parent()
-	if is_instance_valid(hud) and hud.has_method("set_shared_logo_visible"):
-		hud.set_shared_logo_visible(false)
 	if not Engine.is_editor_hint() and is_instance_valid(_play_btn):
 		_play_btn.grab_focus()
 
@@ -243,9 +240,6 @@ func _update_title_for_display() -> void:
 func _show_options_view() -> void:
 	_main_view.visible = false
 	_options_view.visible = true
-	var hud := get_parent()
-	if is_instance_valid(hud) and hud.has_method("set_shared_logo_visible"):
-		hud.set_shared_logo_visible(false)
 	if not Engine.is_editor_hint() and is_instance_valid(_back_btn):
 		_back_btn.grab_focus()
 	await get_tree().process_frame

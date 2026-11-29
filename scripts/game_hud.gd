@@ -94,15 +94,6 @@ var _active_banner_tween: Tween
 var _active_banner_is_priority: bool = false
 var _room_transitioning: bool = false
 
-var _briefing_panel: CenterContainer
-var _briefing_title_lbl: Label
-var _briefing_hints_lbl: Label
-
-var _shared_logo_holder: CenterContainer
-var _shared_logo: Node3D
-
-const LOGO_3D_SCENE := preload("res://scenes/logo.tscn")
-
 var font_big: Font = preload("res://fonts/MeromSans-Medium.ttf")
 var font_reg: Font = preload("res://fonts/MeromSans-Regular.ttf")
 var font_small: Font = preload("res://fonts/MeromSans-Italic.ttf")
@@ -298,11 +289,6 @@ func _build_hud() -> void:
 	p_vbox.add_theme_constant_override("separation", 12)
 	p_bg.add_child(p_vbox)
 
-	var pause_logo_spacer := Control.new()
-	pause_logo_spacer.custom_minimum_size = Vector2(460, 240)
-	pause_logo_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p_vbox.add_child(pause_logo_spacer)
-
 	var p_title := Label.new()
 	p_title.text = "SYSTEM PAUSED"
 	p_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -336,26 +322,6 @@ func _build_hud() -> void:
 	var p_menu_btn := _create_menu_button("BACK TO MENU", font_small)
 	p_menu_btn.pressed.connect(_return_to_main_menu)
 	p_vbox.add_child(p_menu_btn)
-
-	for child in p_vbox.get_children():
-		if child is Button:
-			var btn := child as Button
-			btn.mouse_entered.connect(func() -> void:
-				if is_instance_valid(_shared_logo) and _shared_logo.has_method("set_excited"):
-					_shared_logo.set_excited(true)
-			)
-			btn.focus_entered.connect(func() -> void:
-				if is_instance_valid(_shared_logo) and _shared_logo.has_method("set_excited"):
-					_shared_logo.set_excited(true)
-			)
-			btn.mouse_exited.connect(func() -> void:
-				if is_instance_valid(_shared_logo) and _shared_logo.has_method("set_excited"):
-					_shared_logo.set_excited(false)
-			)
-			btn.focus_exited.connect(func() -> void:
-				if is_instance_valid(_shared_logo) and _shared_logo.has_method("set_excited"):
-					_shared_logo.set_excited(false)
-			)
 
 	_bind_vertical_focus_loop([
 		resume_btn,
@@ -428,11 +394,6 @@ func _build_hud() -> void:
 	v_vbox.add_theme_constant_override("separation", 12)
 	v_bg.add_child(v_vbox)
 
-	var victory_logo_spacer := Control.new()
-	victory_logo_spacer.custom_minimum_size = Vector2(460, 240)
-	victory_logo_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v_vbox.add_child(victory_logo_spacer)
-
 	var v_title := Label.new()
 	v_title.text = "OMEGA SINGULARITY LIBERATED"
 	v_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -471,24 +432,6 @@ func _build_hud() -> void:
 	_victory_menu_btn.pressed.connect(_return_to_main_menu)
 	v_vbox.add_child(_victory_menu_btn)
 
-	for btn in [_victory_replay_btn, _victory_menu_btn]:
-		btn.mouse_entered.connect(func() -> void:
-			if is_instance_valid(_shared_logo) and _shared_logo.has_method("set_excited"):
-				_shared_logo.set_excited(true)
-		)
-		btn.focus_entered.connect(func() -> void:
-			if is_instance_valid(_shared_logo) and _shared_logo.has_method("set_excited"):
-				_shared_logo.set_excited(true)
-		)
-		btn.mouse_exited.connect(func() -> void:
-			if is_instance_valid(_shared_logo) and _shared_logo.has_method("set_excited"):
-				_shared_logo.set_excited(false)
-		)
-		btn.focus_exited.connect(func() -> void:
-			if is_instance_valid(_shared_logo) and _shared_logo.has_method("set_excited"):
-				_shared_logo.set_excited(false)
-		)
-
 	_bind_vertical_focus_loop([_victory_replay_btn, _victory_menu_btn])
 
 	# SPLASH SCREEN OVERLAY (Electric Vector Wireframe Title & Credits)
@@ -496,89 +439,6 @@ func _build_hud() -> void:
 	_splash_panel.visible = GameData.show_splash
 	_splash_panel.play_pressed.connect(_on_splash_play_pressed)
 	add_child(_splash_panel)
-
-	# SECTOR BRIEFING OVERLAY (Harmonized Electric Cyan / Ice-Mint Vector Style)
-	_briefing_panel = CenterContainer.new()
-	_briefing_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_briefing_panel.visible = false
-	add_child(_briefing_panel)
-
-	var b_bg := PanelContainer.new()
-	b_bg.custom_minimum_size = Vector2(660, 290)
-	var b_style := StyleBoxFlat.new()
-	b_style.bg_color = Color(0.02, 0.06, 0.11, 0.52)
-	b_style.border_color = Color(0.2, 0.95, 1.0, 0.65)
-	b_style.set_border_width_all(2)
-	b_style.content_margin_top = 20
-	b_style.content_margin_bottom = 24
-	b_style.content_margin_left = 24
-	b_style.content_margin_right = 24
-	b_bg.add_theme_stylebox_override("panel", b_style)
-	_briefing_panel.add_child(b_bg)
-
-	var b_box := VBoxContainer.new()
-	b_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	b_box.add_theme_constant_override("separation", 12)
-	b_bg.add_child(b_box)
-
-	var logo_vp_box := SubViewportContainer.new()
-	logo_vp_box.custom_minimum_size = Vector2(620, 360)
-	logo_vp_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	logo_vp_box.stretch = true
-	logo_vp_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	logo_vp_box.process_mode = Node.PROCESS_MODE_ALWAYS
-	b_box.add_child(logo_vp_box)
-
-	var logo_vp := SubViewport.new()
-	logo_vp.size = Vector2i(620, 360)
-	logo_vp.transparent_bg = true
-	logo_vp.own_world_3d = true
-	logo_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	logo_vp.process_mode = Node.PROCESS_MODE_ALWAYS
-	logo_vp_box.add_child(logo_vp)
-
-	var logo_cam := Camera3D.new()
-	logo_cam.position = Vector3(0.0, 0.55, 1.55)
-	logo_cam.rotation_degrees = Vector3(-12.0, 0.0, 0.0)
-	logo_cam.current = true
-	logo_vp.add_child(logo_cam)
-
-	_shared_logo = LOGO_3D_SCENE.instantiate()
-	_shared_logo.rotation_degrees = Vector3(-15.3, -136.4, -7.6)
-	_shared_logo.process_mode = Node.PROCESS_MODE_ALWAYS
-	logo_vp.add_child(_shared_logo)
-
-	var lvl_data: Dictionary = GameData.get_level_data()
-	_briefing_title_lbl = Label.new()
-	_briefing_title_lbl.text = str(lvl_data.get("name", "SECTOR 01 // EMERALD GRID"))
-	_briefing_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_briefing_title_lbl.add_theme_font_override("font", font_big)
-	_briefing_title_lbl.add_theme_font_size_override("font_size", 32)
-	_briefing_title_lbl.add_theme_color_override("font_color", Color(0.2, 0.95, 1.0))
-	b_box.add_child(_briefing_title_lbl)
-
-	_briefing_hints_lbl = Label.new()
-	_briefing_hints_lbl.text = _build_briefing_hints_text(int(lvl_data.get("exo_density", 20)))
-	_briefing_hints_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_briefing_hints_lbl.add_theme_font_override("font", font_small)
-	_briefing_hints_lbl.add_theme_font_size_override("font_size", 17)
-	_briefing_hints_lbl.add_theme_color_override("font_color", Color(0.75, 0.91, 0.98))
-	_briefing_hints_lbl.add_theme_color_override("font_outline_color", Color(0.01, 0.05, 0.08, 0.95))
-	_briefing_hints_lbl.add_theme_constant_override("outline_size", 3)
-	b_box.add_child(_briefing_hints_lbl)
-
-	var b_prompt := Label.new()
-	b_prompt.text = "ENTER %s" % str(lvl_data.get("name"))
-	b_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	b_prompt.add_theme_font_override("font", font_big)
-	b_prompt.add_theme_font_size_override("font_size", 22)
-	b_prompt.add_theme_color_override("font_color", Color(0.25, 1.0, 0.78))
-	b_box.add_child(b_prompt)
-
-	_shared_logo_holder = CenterContainer.new()
-	_shared_logo_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_shared_logo_holder.visible = false
-	add_child(_shared_logo_holder)
 
 	if GameData.show_splash:
 		get_tree().paused = true
@@ -620,22 +480,7 @@ func _build_hud() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	# Step 2: Dismiss the Pre-Mission Briefing Screen on any key confirm, joypad accept, or ANY mouse button
-	if is_instance_valid(_briefing_panel) and _briefing_panel.visible:
-		var key_enter: bool = event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER or event.keycode == KEY_SPACE)
-		var joy_accept: bool = event is InputEventJoypadButton and event.pressed and (event.button_index == JOY_BUTTON_A or event.button_index == JOY_BUTTON_START)
-		var any_mouse_btn: bool = event is InputEventMouseButton and event.pressed
-		if key_enter or joy_accept or any_mouse_btn or event.is_action_pressed("ui_accept"):
-			_briefing_panel.visible = false
-			set_shared_logo_visible(false)
-			get_tree().paused = false
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-			SFX.play("lock_on", 2.5, 0.0)
-			if is_instance_valid(get_viewport()):
-				get_viewport().set_input_as_handled()
-		return
-
-	# Step 3: Advance to Next Sector when Level Clear screen is showing
+	# Advance to Next Sector when Level Clear screen is showing
 	if is_instance_valid(_level_clear_panel) and _level_clear_panel.visible:
 		var any_mouse_btn: bool = event is InputEventMouseButton and event.pressed
 		if any_mouse_btn or event.is_action_pressed("ui_accept"):
@@ -651,14 +496,13 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	# ESC Behavior:
 	# - Already on Title Screen -> ignore
-	# - On Pause Menu, Briefing, Level Clear, or Game Over -> return to Main Menu
+	# - On Pause Menu, Level Clear, or Game Over -> return to Main Menu
 	# - During active gameplay -> open Pause Menu
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		if is_instance_valid(_splash_panel) and _splash_panel.visible:
 			return
 		var in_overlay: bool = (
 			(is_instance_valid(_pause_panel) and _pause_panel.visible)
-			or (is_instance_valid(_briefing_panel) and _briefing_panel.visible)
 			or (is_instance_valid(_level_clear_panel) and _level_clear_panel.visible)
 			or (is_instance_valid(_game_over_panel) and _game_over_panel.visible)
 		)
@@ -731,7 +575,6 @@ func _toggle_pause() -> void:
 		return
 	var will_pause := not _pause_panel.visible
 	_pause_panel.visible = will_pause
-	set_shared_logo_visible(will_pause)
 	get_tree().paused = will_pause
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if will_pause else Input.MOUSE_MODE_CAPTURED
 	SFX.play("lock_on", -2.0 if will_pause else 0.0, 0.0)
@@ -840,7 +683,6 @@ func show_level_clear(completed_level: int, next_level_name: String) -> void:
 		if is_instance_valid(_victory_best_lbl):
 			_victory_best_lbl.text = "NEW HIGH SCORE!  BEST: %06d" % GameData.high_score if is_new_best else "HIGH SCORE: %06d" % GameData.high_score
 
-		set_shared_logo_visible(true)
 		_victory_panel.modulate.a = 0.0
 		_victory_panel.visible = true
 		var v_tw := create_tween()
@@ -1117,8 +959,6 @@ func _set_exos_visible(vis: bool) -> void:
 		var scr: Script = node.get_script()
 		var scr_path := scr.resource_path.to_lower() if scr != null else ""
 		var n := node.name.to_lower()
-		if "logo" in n:
-			continue
 		if "exo" in n or "core" in n or "exo" in scr_path or (node is OmniLight3D and "room" not in n and "arena" not in n):
 			node.visible = vis
 
@@ -1655,11 +1495,6 @@ func update_blast_magazine(count: int, max_charges: int, just_unlocked: bool = f
 		_animate_mag_reload(_blast_mag_row, _blast_mag_pips, COLOR_BLAST)
 
 
-func set_shared_logo_visible(vis: bool) -> void:
-	if is_instance_valid(_shared_logo):
-		_shared_logo.visible = vis
-
-
 func _on_splash_play_pressed() -> void:
 	GameData.show_splash = false
 	_set_exos_visible(true)
@@ -1674,46 +1509,12 @@ func _on_splash_play_pressed() -> void:
 		var focused := get_viewport().gui_get_focus_owner()
 		if focused:
 			focused.release_focus()
+		_splash_panel.visible = false
+		_splash_panel.modulate.a = 1.0
 
-	if is_instance_valid(_briefing_hints_lbl):
-		var lvl_data: Dictionary = GameData.get_level_data()
-		_briefing_hints_lbl.text = _build_briefing_hints_text(int(lvl_data.get("exo_density", 20)))
-
-	set_shared_logo_visible(true)
-
-	if is_instance_valid(_briefing_panel):
-		_briefing_panel.modulate.a = 0.0
-		_briefing_panel.visible = true
-
-	var tw := create_tween()
-	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	if is_instance_valid(_splash_panel):
-		tw.tween_property(_splash_panel, "modulate:a", 0.0, 0.22)
-		tw.tween_callback(func() -> void:
-			if is_instance_valid(_splash_panel):
-				_splash_panel.visible = false
-				_splash_panel.modulate.a = 1.0
-		)
-	if is_instance_valid(_briefing_panel):
-		tw.tween_property(_briefing_panel, "modulate:a", 1.0, 0.26)
-		tw.tween_interval(0.32)
-
-	tw.tween_callback(func() -> void:
-		if is_instance_valid(_shared_logo) and _shared_logo.has_method("reveal_pillar"):
-			_shared_logo.reveal_pillar()
-	)
-
-
-func _build_briefing_hints_text(goal_count: int) -> String:
-	var thrust_txt := _get_binding_text(&"thrust")
-	var brake_txt := _get_binding_text(&"airbrake")
-	var laser_txt := _get_binding_text(&"fire_laser")
-	var missile_txt := _get_binding_text(&"fire_missile")
-	var lock_txt := _get_binding_text(&"target_lock")
-	var blast_txt := _get_binding_text(&"nova_blast")
-	return (
-		"DESTROY ALL %d EXO CORES TO CLEAR THE SECTOR\n\n" % goal_count
-	)
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	SFX.play("lock_on", 2.5, 0.0)
 
 
 func _get_binding_text(action: StringName) -> String:
