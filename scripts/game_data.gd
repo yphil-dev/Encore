@@ -79,6 +79,16 @@ const LEVEL_ENEMY_ADJUST := {
 	},
 }
 
+# Level-specific Exo presentation and durability. Colors are applied to the generated wire/core shaders.
+const EXO_PROFILES := {
+	1: { "base_wire_color": Color(0.03, 0.28, 0.42, 1.0), "pulse_color": Color(0.28, 0.85, 1.0, 1.0), "void_fog_color": Color(0.01, 0.04, 0.06, 1.0), "core_color": Color(1.0, 0.94, 0.82, 1.0), "halo_color": Color(1.0, 0.24, 0.05, 1.0), "hit_points": 1 },
+	2: { "base_wire_color": Color(0.03, 0.28, 0.42, 1.0), "pulse_color": Color(0.28, 0.85, 1.0, 1.0), "void_fog_color": Color(0.01, 0.04, 0.06, 1.0), "core_color": Color(1.0, 0.94, 0.82, 1.0), "halo_color": Color(1.0, 0.24, 0.05, 1.0), "hit_points": 1 },
+	3: { "base_wire_color": Color(0.03, 0.28, 0.42, 1.0), "pulse_color": Color(0.28, 0.85, 1.0, 1.0), "void_fog_color": Color(0.01, 0.04, 0.06, 1.0), "core_color": Color(1.0, 0.94, 0.82, 1.0), "halo_color": Color(1.0, 0.24, 0.05, 1.0), "hit_points": 1 },
+	4: { "base_wire_color": Color(0.03, 0.28, 0.42, 1.0), "pulse_color": Color(0.28, 0.85, 1.0, 1.0), "void_fog_color": Color(0.01, 0.04, 0.06, 1.0), "core_color": Color(1.0, 0.94, 0.82, 1.0), "halo_color": Color(1.0, 0.24, 0.05, 1.0), "hit_points": 1 },
+	5: { "base_wire_color": Color(0.03, 0.28, 0.42, 1.0), "pulse_color": Color(0.28, 0.85, 1.0, 1.0), "void_fog_color": Color(0.01, 0.04, 0.06, 1.0), "core_color": Color(1.0, 0.94, 0.82, 1.0), "halo_color": Color(1.0, 0.24, 0.05, 1.0), "hit_points": 1 },
+	6: { "base_wire_color": Color(0.03, 0.28, 0.42, 1.0), "pulse_color": Color(0.28, 0.85, 1.0, 1.0), "void_fog_color": Color(0.01, 0.04, 0.06, 1.0), "core_color": Color(1.0, 0.94, 0.82, 1.0), "halo_color": Color(1.0, 0.24, 0.05, 1.0), "hit_points": 1 },
+}
+
 # Persistent run state across levels
 var unlocked_weapons: Array[String] = []
 var regular_missiles: int = 0
@@ -340,6 +350,11 @@ func get_enemy_profile(enemy_name: String, level: int = current_level) -> Dictio
 			TYPE_FLOAT:
 				profile[field] = float(profile[field]) + float(adjustment)
 	return profile
+
+
+func get_exo_profile(level: int = current_level) -> Dictionary:
+	var level_num := clampi(level, 1, LEVELS.size())
+	return EXO_PROFILES.get(level_num, EXO_PROFILES[1])
 
 
 func load_high_score() -> void:

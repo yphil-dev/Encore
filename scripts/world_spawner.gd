@@ -1,6 +1,15 @@
 extends Node3D
 
-const EXO_GLB := preload("res://models/Exo.glb")
+const EXO_TARGET_SCRIPT := preload("res://scripts/exo_target.gd")
+
+const EXO_GLBS := [
+	preload("res://models/exos/Exo1.glb"),
+	preload("res://models/exos/Exo2.glb"),
+	preload("res://models/exos/Exo3.glb"),
+	preload("res://models/exos/Exo4.glb"),
+	preload("res://models/exos/Exo5.glb"),
+	preload("res://models/exos/Exo6.glb"),
+]
 
 const EXO_WIRE_SHADER_CODE := """
 shader_type spatial;
@@ -230,6 +239,9 @@ func _spawn_asteroids() -> void:
 	orb_shader.code = CORE_ORB_SHADER_CODE
 
 	var lvl_data: Dictionary = GameData.get_level_data()
+	var exo_profile: Dictionary = GameData.get_exo_profile()
+	var exo_scene: PackedScene = EXO_GLBS[clampi(GameData.current_level - 1, 0, EXO_GLBS.size() - 1)]
+	var exo_hit_points := int(exo_profile.get("hit_points", 1))
 	var total_to_spawn: int = int(lvl_data.get("exo_density", asteroid_count))
 	_exos_total = total_to_spawn
 	_exos_destroyed = 0
@@ -248,7 +260,8 @@ func _spawn_asteroids() -> void:
 	var min_exo_spacing := 16.0
 
 	for i in range(total_to_spawn):
-		var rock := Area3D.new()
+		var rock := EXO_TARGET_SCRIPT.new() as Area3D
+		rock.call("setup", self, exo_hit_points)
 		rock.add_to_group("target")
 		rock.add_to_group("asteroid")
 
@@ -286,10 +299,14 @@ func _spawn_asteroids() -> void:
 		var phase := _rng.randf_range(0.0, TAU)
 
 		# 1. Outer Wireframe Exo Cage (animated energy surges)
-		var exo_inst := EXO_GLB.instantiate() as Node3D
+		var exo_inst := exo_scene.instantiate() as Node3D
+		exo_inst.position = Vector3.ZERO
 		exo_inst.scale = Vector3.ONE * size
 		var wire_mat := ShaderMaterial.new()
 		wire_mat.shader = wire_shader
+		wire_mat.set_shader_parameter("base_wire_color", exo_profile.get("base_wire_color", Color(0.03, 0.28, 0.42, 1.0)))
+		wire_mat.set_shader_parameter("pulse_color", exo_profile.get("pulse_color", Color(0.28, 0.85, 1.0, 1.0)))
+		wire_mat.set_shader_parameter("void_fog_color", exo_profile.get("void_fog_color", Color(0.01, 0.04, 0.06, 1.0)))
 		wire_mat.set_shader_parameter("phase_offset", phase)
 		for child in exo_inst.find_children("*", "MeshInstance3D", true, false):
 			(child as MeshInstance3D).material_override = wire_mat
@@ -301,9 +318,12 @@ func _spawn_asteroids() -> void:
 		quad.size = Vector2.ONE * (size * 1.65)
 		var orb_mat := ShaderMaterial.new()
 		orb_mat.shader = orb_shader
+		orb_mat.set_shader_parameter("core_color", exo_profile.get("core_color", Color(1.0, 0.94, 0.82, 1.0)))
+		orb_mat.set_shader_parameter("halo_color", exo_profile.get("halo_color", Color(1.0, 0.24, 0.05, 1.0)))
 		orb_mat.set_shader_parameter("phase_offset", phase)
 		core_mi.mesh = quad
 		core_mi.material_override = orb_mat
+		core_mi.position = Vector3.ZERO
 		rock.add_child(core_mi)
 
 		var col := CollisionShape3D.new()
