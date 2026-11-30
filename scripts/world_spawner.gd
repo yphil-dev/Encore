@@ -1,6 +1,7 @@
 extends Node3D
 
 const EXO_TARGET_SCRIPT := preload("res://scripts/exo_target.gd")
+const EXO_METABALL_SHADER := preload("res://shaders/exo_metaballs.gdshader")
 
 const EXO_GLBS := [
 	preload("res://models/exos/Exo1.glb"),
@@ -298,19 +299,23 @@ func _spawn_asteroids() -> void:
 		var size := _rng.randf_range(2.2, 6.0)
 		var phase := _rng.randf_range(0.0, TAU)
 
-		# 1. Outer Wireframe Exo Cage (animated energy surges)
-		var exo_inst := exo_scene.instantiate() as Node3D
-		exo_inst.position = Vector3.ZERO
-		exo_inst.scale = Vector3.ONE * size
-		var wire_mat := ShaderMaterial.new()
-		wire_mat.shader = wire_shader
-		wire_mat.set_shader_parameter("base_wire_color", exo_profile.get("base_wire_color", Color(0.03, 0.28, 0.42, 1.0)))
-		wire_mat.set_shader_parameter("pulse_color", exo_profile.get("pulse_color", Color(0.28, 0.85, 1.0, 1.0)))
-		wire_mat.set_shader_parameter("void_fog_color", exo_profile.get("void_fog_color", Color(0.01, 0.04, 0.06, 1.0)))
-		wire_mat.set_shader_parameter("phase_offset", phase)
-		for child in exo_inst.find_children("*", "MeshInstance3D", true, false):
-			(child as MeshInstance3D).material_override = wire_mat
-		rock.add_child(exo_inst)
+		# 1. Level-specific outer Exo visual.
+		var visual_type := str(exo_profile.get("visual_type", "model"))
+		if visual_type == "metaballs_cube":
+			rock.add_child(_create_metaballs_cube(size, phase, exo_profile))
+		else:
+			var exo_inst := exo_scene.instantiate() as Node3D
+			exo_inst.position = Vector3.ZERO
+			exo_inst.scale = Vector3.ONE * size
+			var wire_mat := ShaderMaterial.new()
+			wire_mat.shader = wire_shader
+			wire_mat.set_shader_parameter("base_wire_color", exo_profile.get("base_wire_color", Color(0.03, 0.28, 0.42, 1.0)))
+			wire_mat.set_shader_parameter("pulse_color", exo_profile.get("pulse_color", Color(0.28, 0.85, 1.0, 1.0)))
+			wire_mat.set_shader_parameter("void_fog_color", exo_profile.get("void_fog_color", Color(0.01, 0.04, 0.06, 1.0)))
+			wire_mat.set_shader_parameter("phase_offset", phase)
+			for child in exo_inst.find_children("*", "MeshInstance3D", true, false):
+				(child as MeshInstance3D).material_override = wire_mat
+			rock.add_child(exo_inst)
 
 		# 2. Inner "Ball of Light" (2-triangle camera-facing procedural glow quad)
 		var core_mi := MeshInstance3D.new()
@@ -337,6 +342,36 @@ func _spawn_asteroids() -> void:
 			"node": rock,
 			"spin": Vector3(_rng.randf_range(-0.5, 0.5), _rng.randf_range(-0.5, 0.5), 0.0)
 		})
+
+
+func _create_metaballs_cube(size: float, phase: float, exo_profile: Dictionary) -> MeshInstance3D:
+	var cube := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3.ONE
+	cube.mesh = box
+	var visual_scale := float(exo_profile.get("visual_scale", 1.0))
+	cube.scale = Vector3.ONE * size * visual_scale
+
+	var base_color: Color = exo_profile.get("base_wire_color", Color(0.03, 0.28, 0.42, 1.0))
+	var fresnel_color: Color = exo_profile.get("pulse_color", Color(0.28, 0.85, 1.0, 1.0))
+	var material := ShaderMaterial.new()
+	material.shader = EXO_METABALL_SHADER
+	material.set_shader_parameter("base_color", Vector3(base_color.r, base_color.g, base_color.b))
+	material.set_shader_parameter("fresnel_color", Vector3(fresnel_color.r, fresnel_color.g, fresnel_color.b))
+	material.set_shader_parameter("phase_offset", phase)
+	material.set_shader_parameter("ball_pos", PackedVector3Array([
+		Vector3.ZERO,
+		Vector3(0.20, 0.02, 0.00),
+		Vector3(-0.20, -0.02, 0.00),
+		Vector3(0.00, 0.19, 0.04),
+		Vector3(0.00, -0.19, -0.04),
+		Vector3(0.03, 0.00, 0.20),
+		Vector3(-0.03, 0.00, -0.20),
+		Vector3(0.14, -0.12, 0.13),
+	]))
+	material.set_shader_parameter("radi", PackedFloat32Array([0.18, 0.15, 0.15, 0.14, 0.14, 0.15, 0.15, 0.13]))
+	cube.material_override = material
+	return cube
 
 
 func _spawn_pop(pos: Vector3, col: Color, radius: float) -> void:
