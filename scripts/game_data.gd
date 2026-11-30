@@ -28,42 +28,54 @@ const LEVELS := [
 # hit_retreat_duration: seconds spent retreating after surviving a hit.
 # Wing-only patrol_radius, approach_distance, and post_attack_evasion_duration tune patrol_and_defend.
 # Tank-only missile_cadence is seconds between missile launches.
-const LEVEL_PROFILES := {
+# ENEMY_PROFILES contains the unmodified default values for each enemy model.
+const ENEMY_PROFILES := {
+	"quad": { "hit_points": 1, "movement_speed": 40.0, "steering_response": 3.4, "aim_evasion_strength": 2.0, "score_value": 100, "projectile_speed": 62.0, "attack_cadence": 1.1765, "burst_shot_count": 1, "shots_per_second": 5.0, "squad_size": 3, "friendly_fire_vulnerable": true, "radar_blip_radius": 3.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.05 },
+	"eye":  { "hit_points": 2, "movement_speed": 36.0, "steering_response": 26.4, "aim_evasion_strength": 6.0, "score_value": 150, "projectile_speed": 80.0, "attack_cadence": 0.4167, "burst_shot_count": 1, "shots_per_second": 5.0, "squad_size": 2, "friendly_fire_vulnerable": true, "radar_blip_radius": 3.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.05 },
+	"wing": { "hit_points": 3, "movement_speed": 50.0, "steering_response": 1.4, "aim_evasion_strength": 1.0, "score_value": 100, "projectile_speed": 74.0, "attack_cadence": 2.6, "burst_shot_count": 2, "shots_per_second": 6.0, "squad_size": 0, "friendly_fire_vulnerable": true, "radar_blip_radius": 3.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.05, "patrol_radius": 120.0, "approach_distance": 14.0, "post_attack_evasion_duration": 1.1 },
+	"tank": { "hit_points": 10, "movement_speed": 12.0, "steering_response": 3.4, "aim_evasion_strength": 0.0, "score_value": 100, "projectile_speed": 68.0, "attack_cadence": 2.3810, "burst_shot_count": 2, "shots_per_second": 20.0, "squad_size": 0, "friendly_fire_vulnerable": true, "radar_blip_radius": 3.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.05, "missile_cadence": 4.5455, "missile_speed": 58.0, "missile_damage": 2, "missile_is_homing": true },
+}
+
+# LEVEL_ENEMY_ADJUST contains additive changes relative to ENEMY_PROFILES.
+# Missing fields retain their default. An empty enemy dictionary applies no changes.
+# Numeric fields use ordinary signed deltas. Boolean fields use -1 = false, 0 = unchanged, 1 = true.
+# Level 1 quad is intentionally expanded as a complete zero-adjustment reference.
+const LEVEL_ENEMY_ADJUST := {
 	1: {
-		"quad": { "hit_points": 1, "movement_speed": 40.0, "steering_response": 3.4, "aim_evasion_strength": 2.0, "score_value": 100, "projectile_speed": 62.0, "attack_cadence": 1.1765, "burst_shot_count": 1, "shots_per_second": 5.0, "squad_size": 3, "friendly_fire_vulnerable": true, "radar_blip_radius": 3.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.05 },
-		"eye":  { "hit_points": 2, "movement_speed": 36.0, "steering_response": 26.4, "aim_evasion_strength": 6.0, "score_value": 150, "projectile_speed": 80.0, "attack_cadence": 0.4167, "burst_shot_count": 1, "shots_per_second": 5.0, "squad_size": 2, "friendly_fire_vulnerable": true, "radar_blip_radius": 3.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.05 },
-		"wing": { "hit_points": 3, "movement_speed": 50.0, "steering_response": 1.4, "aim_evasion_strength": 1.0, "score_value": 100, "projectile_speed": 74.0, "attack_cadence": 2.6, "burst_shot_count": 2, "shots_per_second": 6.0, "squad_size": 0, "friendly_fire_vulnerable": true, "radar_blip_radius": 3.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.05, "patrol_radius": 120.0, "approach_distance": 14.0, "post_attack_evasion_duration": 1.1 },
-		"tank": { "hit_points": 10, "movement_speed": 12.0, "steering_response": 3.4, "aim_evasion_strength": 0.0, "score_value": 100, "projectile_speed": 68.0, "attack_cadence": 2.3810, "burst_shot_count": 2, "shots_per_second": 20.0, "squad_size": 0, "friendly_fire_vulnerable": true, "radar_blip_radius": 3.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.05, "missile_cadence": 4.5455, "missile_speed": 58.0, "missile_damage": 2, "missile_is_homing": true },
+		"quad": {},
+		"eye": {},
+		"wing": {},
+		"tank": {},
 	},
 	2: {
-		"quad": { "hit_points": 4, "movement_speed": 40.0, "steering_response": 3.52, "aim_evasion_strength": 3.63, "score_value": 145, "projectile_speed": 62.0, "attack_cadence": 1.1765, "burst_shot_count": 1, "shots_per_second": 5.0, "squad_size": 2, "friendly_fire_vulnerable": false, "radar_blip_radius": 4.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.25 },
-		"eye":  { "hit_points": 3, "movement_speed": 28.0, "steering_response": 3.52, "aim_evasion_strength": 3.63, "score_value": 145, "projectile_speed": 68.0, "attack_cadence": 2.5, "burst_shot_count": 1, "shots_per_second": 5.0, "squad_size": 0, "friendly_fire_vulnerable": false, "radar_blip_radius": 4.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.25 },
-		"wing": { "hit_points": 4, "movement_speed": 162.0, "steering_response": 2.0, "aim_evasion_strength": 3.63, "score_value": 200, "projectile_speed": 94.0, "attack_cadence": 2.6316, "burst_shot_count": 2, "shots_per_second": 5.0, "squad_size": 2, "friendly_fire_vulnerable": true, "radar_blip_radius": 3.2, "aim_evasion_enabled": true, "hit_retreat_duration": 1.05, "patrol_radius": 120.0, "approach_distance": 14.0, "post_attack_evasion_duration": 1.1 },
-		"tank": { "hit_points": 10, "movement_speed": 14.0, "steering_response": 3.52, "aim_evasion_strength": 3.63, "score_value": 145, "projectile_speed": 68.0, "attack_cadence": 2.3810, "burst_shot_count": 2, "shots_per_second": 20.0, "squad_size": 0, "friendly_fire_vulnerable": true, "radar_blip_radius": 3.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.05, "missile_cadence": 4.5455, "missile_speed": 58.0, "missile_damage": 2, "missile_is_homing": true },
+		"quad": {},
+		"eye":  {},
+		"wing": { "squad_size": +1, "hit_points": +1, "movement_speed": +5.0 },
+		"tank": {},
 	},
 	3: {
-		"quad": { "hit_points": 4, "movement_speed": 40.0, "steering_response": 3.64, "aim_evasion_strength": 7.26, "score_value": 190, "projectile_speed": 62.0, "attack_cadence": 1.1765, "burst_shot_count": 1, "shots_per_second": 5.0, "squad_size": 3, "friendly_fire_vulnerable": false, "radar_blip_radius": 4.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.25 },
-		"eye":  { "hit_points": 3, "movement_speed": 70.0, "steering_response": 3.64, "aim_evasion_strength": 7.26, "score_value": 190, "projectile_speed": 68.0, "attack_cadence": 2.5, "burst_shot_count": 1, "shots_per_second": 5.0, "squad_size": 3, "friendly_fire_vulnerable": false, "radar_blip_radius": 4.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.25 },
-		"wing": { "hit_points": 3, "movement_speed": 36.0, "steering_response": 3.64, "aim_evasion_strength": 7.26, "score_value": 190, "projectile_speed": 74.0, "attack_cadence": 2.6316, "burst_shot_count": 2, "shots_per_second": 5.0, "squad_size": 2, "friendly_fire_vulnerable": true, "radar_blip_radius": 3.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.05, "patrol_radius": 120.0, "approach_distance": 14.0, "post_attack_evasion_duration": 1.1 },
-		"tank": { "hit_points": 10, "movement_speed": 16.0, "steering_response": 3.64, "aim_evasion_strength": 7.26, "score_value": 190, "projectile_speed": 68.0, "attack_cadence": 2.3810, "burst_shot_count": 2, "shots_per_second": 20.0, "squad_size": 0, "friendly_fire_vulnerable": true, "radar_blip_radius": 3.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.05, "missile_cadence": 4.5455, "missile_speed": 58.0, "missile_damage": 2, "missile_is_homing": true },
+		"quad": { "hit_points": 3, "steering_response": 0.24, "aim_evasion_strength": 5.26, "score_value": 90, "friendly_fire_vulnerable": -1, "radar_blip_radius": 1.0, "hit_retreat_duration": 0.2 },
+		"eye":  { "hit_points": 1, "movement_speed": 34.0, "steering_response": -22.76, "aim_evasion_strength": 1.26, "score_value": 40, "projectile_speed": -12.0, "attack_cadence": 2.0833, "squad_size": 1, "friendly_fire_vulnerable": -1, "radar_blip_radius": 1.0, "hit_retreat_duration": 0.2 },
+		"wing": { "movement_speed": -14.0, "steering_response": 2.24, "aim_evasion_strength": 6.26, "score_value": 90, "attack_cadence": 0.0316, "shots_per_second": -1.0, "squad_size": 2 },
+		"tank": { "movement_speed": 4.0, "steering_response": 0.24, "aim_evasion_strength": 7.26, "score_value": 90 },
 	},
 	4: {
-		"quad": { "hit_points": 4, "movement_speed": 32.0, "steering_response": 3.88, "aim_evasion_strength": 12.54, "score_value": 270, "projectile_speed": 62.0, "attack_cadence": 1.1765, "burst_shot_count": 1, "shots_per_second": 5.0, "squad_size": 4, "friendly_fire_vulnerable": false, "radar_blip_radius": 4.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.25 },
-		"eye":  { "hit_points": 3, "movement_speed": 36.0, "steering_response": 3.88, "aim_evasion_strength": 12.54, "score_value": 270, "projectile_speed": 68.0, "attack_cadence": 2.5, "burst_shot_count": 1, "shots_per_second": 5.0, "squad_size": 3, "friendly_fire_vulnerable": false, "radar_blip_radius": 4.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.25 },
-		"wing": { "hit_points": 3, "movement_speed": 40.0, "steering_response": 3.88, "aim_evasion_strength": 12.54, "score_value": 270, "projectile_speed": 74.0, "attack_cadence": 2.6316, "burst_shot_count": 2, "shots_per_second": 5.0, "squad_size": 3, "friendly_fire_vulnerable": false, "radar_blip_radius": 4.2, "aim_evasion_enabled": true, "hit_retreat_duration": 1.05, "patrol_radius": 120.0, "approach_distance": 14.0, "post_attack_evasion_duration": 1.1 },
-		"tank": { "hit_points": 10, "movement_speed": 18.0, "steering_response": 3.88, "aim_evasion_strength": 12.54, "score_value": 270, "projectile_speed": 68.0, "attack_cadence": 2.3810, "burst_shot_count": 2, "shots_per_second": 20.0, "squad_size": 1, "friendly_fire_vulnerable": false, "radar_blip_radius": 4.2, "aim_evasion_enabled": true, "hit_retreat_duration": 1.05, "missile_cadence": 4.5455, "missile_speed": 58.0, "missile_damage": 2, "missile_is_homing": true },
+		"quad": { "hit_points": 3, "movement_speed": -8.0, "steering_response": 0.48, "aim_evasion_strength": 10.54, "score_value": 170, "squad_size": 1, "friendly_fire_vulnerable": -1, "radar_blip_radius": 1.0, "hit_retreat_duration": 0.2 },
+		"eye":  { "hit_points": 1, "steering_response": -22.52, "aim_evasion_strength": 6.54, "score_value": 120, "projectile_speed": -12.0, "attack_cadence": 2.0833, "squad_size": 1, "friendly_fire_vulnerable": -1, "radar_blip_radius": 1.0, "hit_retreat_duration": 0.2 },
+		"wing": { "movement_speed": -10.0, "steering_response": 2.48, "aim_evasion_strength": 11.54, "score_value": 170, "attack_cadence": 0.0316, "shots_per_second": -1.0, "squad_size": 3, "friendly_fire_vulnerable": -1, "radar_blip_radius": 1.0, "aim_evasion_enabled": 1 },
+		"tank": { "movement_speed": 6.0, "steering_response": 0.48, "aim_evasion_strength": 12.54, "score_value": 170, "squad_size": 1, "friendly_fire_vulnerable": -1, "radar_blip_radius": 1.0, "aim_evasion_enabled": 1 },
 	},
 	5: {
-		"quad": { "hit_points": 4, "movement_speed": 36.0, "steering_response": 4.28, "aim_evasion_strength": 20.68, "score_value": 400, "projectile_speed": 62.0, "attack_cadence": 1.1765, "burst_shot_count": 1, "shots_per_second": 5.0, "squad_size": 5, "friendly_fire_vulnerable": false, "radar_blip_radius": 4.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.25 },
-		"eye":  { "hit_points": 3, "movement_speed": 40.0, "steering_response": 4.28, "aim_evasion_strength": 20.68, "score_value": 400, "projectile_speed": 68.0, "attack_cadence": 2.5, "burst_shot_count": 1, "shots_per_second": 5.0, "squad_size": 4, "friendly_fire_vulnerable": false, "radar_blip_radius": 4.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.25 },
-		"wing": { "hit_points": 3, "movement_speed": 44.0, "steering_response": 4.28, "aim_evasion_strength": 20.68, "score_value": 400, "projectile_speed": 74.0, "attack_cadence": 2.6316, "burst_shot_count": 2, "shots_per_second": 5.0, "squad_size": 4, "friendly_fire_vulnerable": false, "radar_blip_radius": 4.2, "aim_evasion_enabled": true, "hit_retreat_duration": 1.05, "patrol_radius": 120.0, "approach_distance": 14.0, "post_attack_evasion_duration": 1.1 },
-		"tank": { "hit_points": 10, "movement_speed": 20.0, "steering_response": 4.28, "aim_evasion_strength": 20.68, "score_value": 400, "projectile_speed": 68.0, "attack_cadence": 2.3810, "burst_shot_count": 2, "shots_per_second": 20.0, "squad_size": 2, "friendly_fire_vulnerable": false, "radar_blip_radius": 4.2, "aim_evasion_enabled": true, "hit_retreat_duration": 1.05, "missile_cadence": 4.5455, "missile_speed": 58.0, "missile_damage": 2, "missile_is_homing": true },
+		"quad": { "hit_points": 3, "movement_speed": -4.0, "steering_response": 0.88, "aim_evasion_strength": 18.68, "score_value": 300, "squad_size": 2, "friendly_fire_vulnerable": -1, "radar_blip_radius": 1.0, "hit_retreat_duration": 0.2 },
+		"eye":  { "hit_points": 1, "movement_speed": 4.0, "steering_response": -22.12, "aim_evasion_strength": 14.68, "score_value": 250, "projectile_speed": -12.0, "attack_cadence": 2.0833, "squad_size": 2, "friendly_fire_vulnerable": -1, "radar_blip_radius": 1.0, "hit_retreat_duration": 0.2 },
+		"wing": { "movement_speed": -6.0, "steering_response": 2.88, "aim_evasion_strength": 19.68, "score_value": 300, "attack_cadence": 0.0316, "shots_per_second": -1.0, "squad_size": 4, "friendly_fire_vulnerable": -1, "radar_blip_radius": 1.0, "aim_evasion_enabled": 1 },
+		"tank": { "movement_speed": 8.0, "steering_response": 0.88, "aim_evasion_strength": 20.68, "score_value": 300, "squad_size": 2, "friendly_fire_vulnerable": -1, "radar_blip_radius": 1.0, "aim_evasion_enabled": 1 },
 	},
 	6: {
-		"quad": { "hit_points": 4, "movement_speed": 40.0, "steering_response": 4.6, "aim_evasion_strength": 26.4, "score_value": 500, "projectile_speed": 62.0, "attack_cadence": 1.1765, "burst_shot_count": 1, "shots_per_second": 5.0, "squad_size": 5, "friendly_fire_vulnerable": false, "radar_blip_radius": 4.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.25 },
-		"eye":  { "hit_points": 3, "movement_speed": 44.0, "steering_response": 4.6, "aim_evasion_strength": 26.4, "score_value": 500, "projectile_speed": 68.0, "attack_cadence": 2.5, "burst_shot_count": 1, "shots_per_second": 5.0, "squad_size": 5, "friendly_fire_vulnerable": false, "radar_blip_radius": 4.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.25 },
-		"wing": { "hit_points": 3, "movement_speed": 48.0, "steering_response": 4.6, "aim_evasion_strength": 26.4, "score_value": 500, "projectile_speed": 74.0, "attack_cadence": 2.6316, "burst_shot_count": 2, "shots_per_second": 5.0, "squad_size": 4, "friendly_fire_vulnerable": false, "radar_blip_radius": 4.2, "aim_evasion_enabled": true, "hit_retreat_duration": 1.05, "patrol_radius": 120.0, "approach_distance": 14.0, "post_attack_evasion_duration": 1.1 },
-		"tank": { "hit_points": 10, "movement_speed": 22.0, "steering_response": 4.6, "aim_evasion_strength": 26.4, "score_value": 500, "projectile_speed": 68.0, "attack_cadence": 2.3810, "burst_shot_count": 2, "shots_per_second": 20.0, "squad_size": 3, "friendly_fire_vulnerable": false, "radar_blip_radius": 4.2, "aim_evasion_enabled": true, "hit_retreat_duration": 1.05, "missile_cadence": 4.5455, "missile_speed": 58.0, "missile_damage": 2, "missile_is_homing": true },
+		"quad": { "hit_points": 3, "steering_response": 1.2, "aim_evasion_strength": 24.4, "score_value": 400, "squad_size": 2, "friendly_fire_vulnerable": -1, "radar_blip_radius": 1.0, "hit_retreat_duration": 0.2 },
+		"eye":  { "hit_points": 1, "movement_speed": 8.0, "steering_response": -21.8, "aim_evasion_strength": 20.4, "score_value": 350, "projectile_speed": -12.0, "attack_cadence": 2.0833, "squad_size": 3, "friendly_fire_vulnerable": -1, "radar_blip_radius": 1.0, "hit_retreat_duration": 0.2 },
+		"wing": { "movement_speed": -2.0, "steering_response": 3.2, "aim_evasion_strength": 25.4, "score_value": 400, "attack_cadence": 0.0316, "shots_per_second": -1.0, "squad_size": 4, "friendly_fire_vulnerable": -1, "radar_blip_radius": 1.0, "aim_evasion_enabled": 1 },
+		"tank": { "movement_speed": 10.0, "steering_response": 1.2, "aim_evasion_strength": 26.4, "score_value": 400, "squad_size": 3, "friendly_fire_vulnerable": -1, "radar_blip_radius": 1.0, "aim_evasion_enabled": 1 }
 	},
 }
 
@@ -304,9 +316,30 @@ func get_level_data() -> Dictionary:
 
 
 func get_enemy_profile(enemy_name: String, level: int = current_level) -> Dictionary:
+	var enemy_key := enemy_name.to_lower()
+	var defaults: Dictionary = ENEMY_PROFILES.get(enemy_key, {})
+	if defaults.is_empty():
+		return {}
+	var profile := defaults.duplicate(true)
 	var level_num := clampi(level, 1, LEVELS.size())
-	var level_profiles: Dictionary = LEVEL_PROFILES.get(level_num, {})
-	return level_profiles.get(enemy_name.to_lower(), {})
+	var level_adjustments: Dictionary = LEVEL_ENEMY_ADJUST.get(level_num, {})
+	var enemy_adjustments: Dictionary = level_adjustments.get(enemy_key, {})
+	for field in enemy_adjustments:
+		if not profile.has(field):
+			continue
+		var adjustment: Variant = enemy_adjustments[field]
+		match typeof(profile[field]):
+			TYPE_BOOL:
+				match int(adjustment):
+					-1:
+						profile[field] = false
+					1:
+						profile[field] = true
+			TYPE_INT:
+				profile[field] = int(profile[field]) + int(adjustment)
+			TYPE_FLOAT:
+				profile[field] = float(profile[field]) + float(adjustment)
+	return profile
 
 
 func load_high_score() -> void:

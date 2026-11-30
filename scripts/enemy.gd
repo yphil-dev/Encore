@@ -10,7 +10,7 @@ extends Area3D
 const ENEMY_CATALOG := [
 	{ "name": "quad", "wireframe": false, "attack_mode": "orbit_shot", "scene": preload("res://scenes/enemies/quad.tscn"), "color": Color("#38b000"), "is_ship": true, "scale": 1.6 },
 	{ "name": "eye", "wireframe": false, "attack_mode": "flank_burst", "scene": preload("res://scenes/enemies/eye.tscn"), "color": Color("#00bbf9"), "is_ship": true, "scale": 2.2 },
-	{ "name": "wing", "wireframe": false, "attack_mode": "patrol_and_defend", "scene": preload("res://scenes/enemies/wing.tscn"), "color": Color("#ff2a55"), "is_ship": true, "scale": 2.4 },
+	{ "name": "wing", "wireframe": false, "attack_mode": "patrol_and_defend", "scene": preload("res://scenes/enemies/wing.tscn"), "color": Color("#ff2a55"), "is_ship": true, "scale": 2.4, "hitbox_scale": 1.9 },
 	{ "name": "tank", "wireframe": false, "attack_mode": "tank_heavy", "scene": preload("res://scenes/enemies/tank.tscn"), "color": Color("#ff5500"), "is_tank": true, "scale": 4.4, "has_missile_cannon": true },
 ]
 
@@ -43,6 +43,7 @@ var aim_evasion_strength: float = 0.0
 var score_value: int = 100
 var friendly_fire_vulnerable: bool = false
 var radar_blip_radius: float = 4.2
+var _hitbox_scale: float = 1.0
 var _aim_evasion_enabled: bool = false
 var _hit_retreat_duration: float = 1.05
 
@@ -54,6 +55,7 @@ var _player: Node3D
 var _retreat_timer: float = 0.0
 var _hit_cooldown: float = 0.0
 var _strafe_sign: float = 1.0
+var _horizon_up: Vector3 = Vector3.UP
 
 var enemy_name: String = "DRONE"
 var attack_mode: String = "ram"
@@ -66,6 +68,7 @@ var _preferred_range: float = 65.0
 
 const HIT_COOLDOWN: float = 0.05
 const DEPLOYMENT_RAMP_TIME: float = 3.0
+const HORIZON_ALIGNMENT_RATE: float = 2.4
 
 var _deployment_timer: float = 0.0
 var _deployment_direction: Vector3 = Vector3.ZERO
@@ -89,6 +92,7 @@ func _ready() -> void:
 	add_to_group("target")
 	add_to_group("enemy_drone")
 	_player = get_tree().current_scene.get_node_or_null("PlayerShip")
+	_horizon_up = global_transform.basis.y.normalized()
 	_strafe_sign = 1.0 if randf() > 0.5 else -1.0
 
 	_preferred_range = randf_range(36.0, 52.0)
@@ -137,6 +141,7 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(_player):
 		return
 
+	_update_player_horizon(delta)
 	var to_player := _player.global_position - global_position
 	var dist := to_player.length()
 	if dist < 0.01:
@@ -337,14 +342,40 @@ func _update_patrol_and_defend(delta: float, to_player: Vector3, dist: float, pr
 	_clamp_to_arena()
 
 
-func _apply_wing_orientation(delta: float, look_vector: Vector3, prev_vel: Vector3, aiming: bool, forced_roll: float = 0.0) -> void:
-	if look_vector.length_squared() < 0.01 or absf(look_vector.normalized().dot(Vector3.UP)) >= 0.98:
+func _update_player_horizon(delta: float) -> void:
+	var player_up := _player.global_transform.basis.y.normalized()
+	var alignment := clampf(_horizon_up.dot(player_up), -1.0, 1.0)
+	var angle := acos(alignment)
+	if angle <= 0.0001:
+		_horizon_up = player_up
 		return
-	var target_basis := Transform3D().looking_at(look_vector.normalized(), Vector3.UP).basis
+	var rotation_axis := _horizon_up.cross(player_up)
+	if rotation_axis.length_squared() < 0.0001:
+		rotation_axis = _player.global_transform.basis.x.normalized()
+	else:
+		rotation_axis = rotation_axis.normalized()
+	_horizon_up = _horizon_up.rotated(rotation_axis, minf(angle, HORIZON_ALIGNMENT_RATE * delta)).normalized()
+
+
+func _get_horizon_up_for(forward: Vector3) -> Vector3:
+	var normalized_forward := forward.normalized()
+	var projected_up := _horizon_up - normalized_forward * _horizon_up.dot(normalized_forward)
+	if projected_up.length_squared() < 0.0001:
+		projected_up = Vector3.UP - normalized_forward * Vector3.UP.dot(normalized_forward)
+	if projected_up.length_squared() < 0.0001:
+		projected_up = Vector3.RIGHT - normalized_forward * Vector3.RIGHT.dot(normalized_forward)
+	return projected_up.normalized()
+
+
+func _apply_wing_orientation(delta: float, look_vector: Vector3, prev_vel: Vector3, aiming: bool, forced_roll: float = 0.0) -> void:
+	if look_vector.length_squared() < 0.01:
+		return
+	var forward := look_vector.normalized()
+	var target_basis := Transform3D().looking_at(forward, _get_horizon_up_for(forward)).basis
 	if absf(forced_roll) > 0.001:
 		target_basis *= Basis(Vector3.FORWARD, forced_roll)
 	elif not aiming and prev_vel.length_squared() > 0.01 and _vel.length_squared() > 0.01:
-		var turn_amount := prev_vel.normalized().cross(_vel.normalized()).y
+		var turn_amount := prev_vel.normalized().cross(_vel.normalized()).dot(_horizon_up)
 		var bank_angle := clampf(turn_amount * 18.0, -0.8, 0.8)
 		target_basis *= Basis(Vector3.FORWARD, bank_angle)
 	var saved_scale := scale
@@ -357,20 +388,24 @@ func _apply_orientation(delta: float, to_player: Vector3, prev_vel: Vector3) -> 
 	if _is_tank:
 		var flat_aim := Vector3(to_player.x, 0.0, to_player.z)
 		if flat_aim.length_squared() > 0.01:
-			var target_yaw := atan2(-flat_aim.x, -flat_aim.z)
-			rotation.y = lerp_angle(rotation.y, target_yaw, clampf(2.4 * delta, 0.0, 1.0))
-		var target_pitch := clampf(-_vel.y * 0.005, -0.06, 0.06)
-		var lateral_speed := _vel.dot(global_transform.basis.x)
-		var target_roll := clampf(-lateral_speed * 0.006, -0.07, 0.07)
-		rotation.x = lerpf(rotation.x, target_pitch, clampf(1.6 * delta, 0.0, 1.0))
-		rotation.z = lerpf(rotation.z, target_roll, clampf(1.6 * delta, 0.0, 1.0))
+			var forward := flat_aim.normalized()
+			var target_basis := Transform3D().looking_at(forward, _get_horizon_up_for(forward)).basis
+			var target_pitch := clampf(-_vel.y * 0.005, -0.06, 0.06)
+			var lateral_speed := _vel.dot(global_transform.basis.x)
+			var target_roll := clampf(-lateral_speed * 0.006, -0.07, 0.07)
+			target_basis *= Basis(Vector3.RIGHT, target_pitch)
+			target_basis *= Basis(Vector3.FORWARD, target_roll)
+			var saved_scale := scale
+			global_transform.basis = global_transform.basis.orthonormalized().slerp(target_basis, clampf(2.4 * delta, 0.0, 1.0))
+			scale = saved_scale
 	elif _is_ship:
-		# Aim -Z nose at the player when hovering or within 0.45s of firing; otherwise bank along velocity
+		# Aim -Z nose at the player when hovering or within 0.45s of firing; otherwise bank along velocity.
 		var aiming_shot := (_hover_timer > 0.0) or (_fire_timer <= 0.45)
 		var look_vec := to_player.normalized() if aiming_shot else _vel.normalized()
-		if look_vec.length() > 0.2 and absf(look_vec.dot(Vector3.UP)) < 0.98:
-			var target_basis := Transform3D().looking_at(look_vec, Vector3.UP).basis
-			var bank_angle := 0.0 if aiming_shot else clampf(_vel.cross(prev_vel).y * 0.08, -0.45, 0.45)
+		if look_vec.length() > 0.2:
+			var target_basis := Transform3D().looking_at(look_vec, _get_horizon_up_for(look_vec)).basis
+			var bank_amount := _vel.cross(prev_vel).dot(_horizon_up)
+			var bank_angle := 0.0 if aiming_shot else clampf(bank_amount * 0.08, -0.45, 0.45)
 			var bank_basis := Basis(Vector3.FORWARD, bank_angle)
 			var saved_scale := scale
 			var turn_speed := 9.5 if aiming_shot else 6.5
@@ -492,6 +527,10 @@ func _build_enemy_visual() -> void:
 	_color = entry.get("color", Color.WHITE)
 	_is_ship = entry.get("is_ship", false)
 	_is_tank = entry.get("is_tank", false)
+	_hitbox_scale = maxf(0.01, float(entry.get("hitbox_scale", 1.0)))
+	var collision_shape := get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if is_instance_valid(collision_shape):
+		collision_shape.scale = Vector3.ONE * _hitbox_scale
 
 	enemy_name = str(entry.get("name", "DRONE")).to_upper()
 	hp = int(profile.get("hit_points", 1))
@@ -704,6 +743,10 @@ func _get_aim_evasion_vector(dir_to_player: Vector3) -> Vector3:
 		side = Vector3.RIGHT
 	var weave := sin(Time.get_ticks_msec() * 0.009 + get_instance_id()) * _strafe_sign
 	return side * weave + Vector3.UP * cos(Time.get_ticks_msec() * 0.007) * 0.5
+
+func get_hitbox_scale() -> float:
+	return _hitbox_scale
+
 
 func register_hit(impact_from: Vector3, amount: int = 1) -> void:
 	if _hit_cooldown > 0.0:

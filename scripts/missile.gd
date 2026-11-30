@@ -126,6 +126,8 @@ func _check_player_hits(old_pos: Vector3, new_pos: Vector3) -> bool:
 		var r := 10.5 if area.is_in_group("enemy_drone") else 4.8
 		if area.has_method("get_hit_radius"):
 			r = float(area.call("get_hit_radius"))
+		if area.is_in_group("enemy_drone") and area.has_method("get_hitbox_scale"):
+			r *= float(area.call("get_hitbox_scale"))
 		if Geometry3D.get_closest_point_to_segment(area.global_position, old_pos, new_pos).distance_to(area.global_position) <= r:
 			if area.has_method("register_hit"):
 				area.register_hit(old_pos, damage)

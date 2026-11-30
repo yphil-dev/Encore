@@ -701,6 +701,8 @@ func _handle_weapons(delta: float) -> void:
 			var hit_radius := laser_enemy_hit_radius if target_area.is_in_group("enemy_drone") else 4.8
 			if target_area.has_method("get_hit_radius"):
 				hit_radius = float(target_area.call("get_hit_radius"))
+			if target_area.is_in_group("enemy_drone") and target_area.has_method("get_hitbox_scale"):
+				hit_radius *= float(target_area.call("get_hitbox_scale"))
 			if closest.distance_to(target_area.global_position) <= hit_radius:
 				hit_pos = closest
 				hit_target = target_area
