@@ -459,12 +459,34 @@ func _unhandled_input(event: InputEvent) -> void:
 
 		if event.keycode == KEY_G:
 			god_mode = not god_mode
+			if god_mode:
+				_activate_god_mode_loadout()
 			SFX.play("lock_on", -2.0, 0.0)
 			if is_instance_valid(_hud) and _hud.has_method("show_banner"):
 				_hud.show_banner(
 					"DEBUG: GOD MODE ON" if god_mode else "DEBUG: GOD MODE OFF",
 					Color(1.0, 0.85, 0.2)
 				)
+
+
+func _activate_god_mode_loadout() -> void:
+	grant_weapon_bonus("laser", false)
+	_laser_heat = 0.0
+	_laser_overheated = false
+	if is_instance_valid(_hud) and _hud.has_method("update_laser_heat"):
+		_hud.update_laser_heat(_laser_heat, _laser_overheated)
+
+	for child in get_children():
+		if child.has_method("fill_all_magazines"):
+			child.fill_all_magazines()
+			break
+
+	var blast_was_locked := not ("blast" in GameData.unlocked_weapons)
+	if blast_was_locked:
+		GameData.unlocked_weapons.append("blast")
+	GameData.blast_charges = GameData.MAX_BLAST_CHARGES
+	if is_instance_valid(_hud) and _hud.has_method("update_blast_magazine"):
+		_hud.update_blast_magazine(GameData.blast_charges, GameData.MAX_BLAST_CHARGES, blast_was_locked)
 
 
 func _build_reticle() -> void:
@@ -1372,10 +1394,6 @@ func trigger_nova_blast() -> void:
 
 	if total_blast_points > 0 and is_instance_valid(_hud) and _hud.has_method("add_score"):
 		_hud.add_score(total_blast_points)
-
-	for breach in get_tree().get_nodes_in_group("room_breach").duplicate():
-		if is_instance_valid(breach) and breach.has_method("apply_bomb_damage"):
-			breach.apply_bomb_damage(blast_damage)
 
 	var projectiles := get_tree().get_nodes_in_group("enemy_projectile").duplicate()
 	for proj in projectiles:

@@ -172,7 +172,6 @@ func _input(event: InputEvent) -> void:
 		if not _get_kb_markers_for_key(code, event.location).is_empty():
 			var clean_key := InputEventKey.new()
 			clean_key.physical_keycode = code
-			clean_key.keycode = code
 			clean_key.location = event.location
 			_apply_device_binding(clean_key, "kb")
 			get_viewport().set_input_as_handled()

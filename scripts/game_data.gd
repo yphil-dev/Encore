@@ -18,7 +18,7 @@ var homing_missiles: int = 0
 var saved_lives: int = -1 # -1 = use ship's max_lives on fresh run
 var saved_hull: int = -1  # -1 = use ship's max_hull on fresh run
 var voice_muted: bool = false
-var auto_stabilize: bool = true
+var auto_stabilize: bool = false
 
 # Player weapon damage balance
 const PLAYER_LASER_DAMAGE: int = 1
@@ -38,7 +38,7 @@ var blast_charges: int = 0
 # Persistent user preferences & bindings
 const PREFS_PATH := "user://prefs.cfg"
 const CONTROLS_SAVE_PATH := "user://controls.cfg"
-var invert_pitch: bool = false
+var invert_pitch: bool = true
 var music_volume: float = 0.8
 var sfx_volume: float = 0.8
 var _factory_bindings: Dictionary = {}
@@ -85,7 +85,6 @@ func _ensure_default_kb_bindings() -> void:
 			for pair in defaults[action]:
 				var kev := InputEventKey.new()
 				kev.physical_keycode = pair[0]
-				kev.keycode = pair[0]
 				kev.location = pair[1]
 				InputMap.action_add_event(action, kev)
 
@@ -133,8 +132,8 @@ func load_prefs() -> void:
 	sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", 0.8)), 0.0, 1.0)
 	voice_muted = bool(cfg.get_value("audio", "voice_muted", false))
 	SFX.voice_muted = voice_muted
-	invert_pitch = bool(cfg.get_value("controls", "invert_pitch", false))
-	auto_stabilize = bool(cfg.get_value("controls", "auto_stabilize", true))
+	invert_pitch = bool(cfg.get_value("controls", "invert_pitch", true))
+	auto_stabilize = bool(cfg.get_value("controls", "auto_stabilize", false))
 
 	if cfg.has_section("kb_bindings"):
 		for action_str: String in cfg.get_section_keys("kb_bindings"):
@@ -145,7 +144,14 @@ func load_prefs() -> void:
 				if existing is InputEventKey:
 					InputMap.action_erase_event(action, existing)
 			for ev: InputEvent in cfg.get_value("kb_bindings", action_str, []):
-				InputMap.action_add_event(action, ev)
+				if ev is InputEventKey:
+					var key_event := (ev as InputEventKey).duplicate() as InputEventKey
+					if key_event.physical_keycode == KEY_NONE:
+						key_event.physical_keycode = key_event.keycode
+					key_event.keycode = KEY_NONE
+					key_event.key_label = KEY_NONE
+					key_event.unicode = 0
+					InputMap.action_add_event(action, key_event)
 
 	if cfg.has_section("pad_bindings"):
 		for action_str: String in cfg.get_section_keys("pad_bindings"):
@@ -162,7 +168,7 @@ func load_prefs() -> void:
 func are_settings_default() -> bool:
 	if not is_equal_approx(music_volume, 0.8) or not is_equal_approx(sfx_volume, 0.8):
 		return false
-	if voice_muted or invert_pitch or not auto_stabilize:
+	if voice_muted or not invert_pitch or auto_stabilize:
 		return false
 
 	for action: StringName in _factory_bindings:
@@ -202,8 +208,8 @@ func reset_to_defaults() -> void:
 	sfx_volume = 0.8
 	voice_muted = false
 	SFX.voice_muted = false
-	invert_pitch = false
-	auto_stabilize = true
+	invert_pitch = true
+	auto_stabilize = false
 	apply_audio_prefs()
 
 

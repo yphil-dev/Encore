@@ -175,10 +175,6 @@ func register_hit(_impact_from: Vector3, amount: int = 1) -> void:
 		_begin_opening()
 
 
-func apply_bomb_damage(amount: int) -> void:
-	register_hit(global_position, amount)
-
-
 func _physics_process(delta: float) -> void:
 	if _opening:
 		return

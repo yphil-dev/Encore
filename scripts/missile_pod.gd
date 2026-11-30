@@ -137,6 +137,20 @@ func reload_missiles(homing: bool) -> void:
 	SFX.play("lock_on", 3.5 if homing else 2.0, 0.0)
 
 
+func fill_all_magazines() -> void:
+	if not ("missiles" in GameData.unlocked_weapons):
+		GameData.unlocked_weapons.append("missiles")
+	if not ("homing_missiles" in GameData.unlocked_weapons):
+		GameData.unlocked_weapons.append("homing_missiles")
+	has_regular_mag = true
+	has_homing_mag = true
+	regular_missiles = max_missiles
+	homing_missiles = max_missiles
+	GameData.regular_missiles = regular_missiles
+	GameData.homing_missiles = homing_missiles
+	_sync_hud(true)
+
+
 func _sync_hud(just_collected: bool) -> void:
 	if is_instance_valid(_hud) and _hud.has_method("update_missile_magazines"):
 		_hud.update_missile_magazines(
