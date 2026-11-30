@@ -219,6 +219,7 @@ func _physics_process(delta: float) -> void:
 		if _intro_timer <= 0.0:
 			_mouse_look_delta = Vector2.ZERO
 			if GameData.current_level == 1:
+				SFX.play_radio_sequence(["shoot_the_brains"])
 				get_tree().create_timer(1.0).timeout.connect(func() -> void:
 					if is_instance_valid(self) and not _is_dead:
 						grant_weapon_bonus("laser", true)

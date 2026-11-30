@@ -24,10 +24,8 @@ var hidden_pos: Vector3 = Vector3.ZERO
 
 var player: Node3D
 var enemy_scene: PackedScene
-var spit_interval: float = 3.5
-var branch_interval: float = 7.5
+var enemy_deploy_interval: float = 4.5
 var on_freed: Callable
-var on_branch_request: Callable
 
 const WOBBLE_SEGMENTS: int = 8
 
@@ -39,19 +37,18 @@ var _wobble_base_ys: Array[float] = []
 var _age: float = 0.0
 var _hit_flash: float = 0.0
 
-var _spit_timer: float = 1.5
-var _branch_timer: float = 4.0
+var _enemy_deploy_timer: float = 1.5
 
 var _launched: bool = false
 var _dying: bool = false
-var _spitting: bool = false
+var _deploying_enemy: bool = false
 
 var _enemies_spawned: int = 0
 var max_enemies_per_pillar: int = 1
 var wobble_enabled: bool = false
 var _wobble_phase: float = 0.0
 
-func setup_beam(p_key: String, p_target_pos: Vector3, p_axis: Vector3, p_length: float, p_cell: float, p_player: Node3D, p_enemy: PackedScene, p_spit_interval: float, p_branch_interval: float, p_on_freed: Callable, p_on_branch: Callable, p_wobble: bool = false, p_is_first: bool = false) -> void:
+func setup_beam(p_key: String, p_target_pos: Vector3, p_axis: Vector3, p_length: float, p_cell: float, p_player: Node3D, p_enemy: PackedScene, p_enemy_deploy_interval: float, p_on_freed: Callable, p_wobble: bool = false, p_is_first: bool = false) -> void:
 	cell_key = p_key
 	target_pos = p_target_pos
 	axis = p_axis.normalized()
@@ -60,10 +57,8 @@ func setup_beam(p_key: String, p_target_pos: Vector3, p_axis: Vector3, p_length:
 	player = p_player
 	enemy_scene = p_enemy
 
-	spit_interval = p_spit_interval
-	branch_interval = p_branch_interval
+	enemy_deploy_interval = maxf(p_enemy_deploy_interval, 0.1)
 	on_freed = p_on_freed
-	on_branch_request = p_on_branch
 
 	_settled_color = GameData.get_level_data().get("pillar_color", _settled_color)
 
@@ -72,13 +67,12 @@ func setup_beam(p_key: String, p_target_pos: Vector3, p_axis: Vector3, p_length:
 	_max_hp = lvl.get("pillar_hp", 2)
 	_hp = _max_hp
 
-	var lvl_num: int = GameData.current_level
-	spit_interval = 14.0 if lvl_num == 1 else maxf(4.5, p_spit_interval)
 	if p_is_first:
-		_spit_timer = 0.5
+		_enemy_deploy_timer = 0.5
+	elif GameData.current_level == 1:
+		_enemy_deploy_timer = randf_range(enemy_deploy_interval, enemy_deploy_interval + 4.0)
 	else:
-		_spit_timer = randf_range(14.0, 18.0) if lvl_num == 1 else randf_range(3.0, spit_interval)
-	_branch_timer = randf_range(branch_interval * 0.6, branch_interval * 1.3)
+		_enemy_deploy_timer = randf_range(minf(3.0, enemy_deploy_interval), enemy_deploy_interval)
 
 	hidden_pos = target_pos - (axis * pillar_length)
 
@@ -270,14 +264,14 @@ func _process(delta: float) -> void:
 	_update_active_state(delta)
 
 func _update_active_state(delta: float) -> void:
-	if not _spitting and _enemies_spawned < max_enemies_per_pillar:
-		_spit_timer -= delta
-		if _spit_timer <= 0.0:
-			_spit_timer = spit_interval
+	if not _deploying_enemy and _enemies_spawned < max_enemies_per_pillar:
+		_enemy_deploy_timer -= delta
+		if _enemy_deploy_timer <= 0.0:
+			_enemy_deploy_timer = enemy_deploy_interval
 			var level_cap := 4 if GameData.current_level == 1 else mini(MAX_ACTIVE_ENEMIES, 4 + GameData.current_level * 2)
 			if get_tree().get_nodes_in_group("enemy_drone").size() < level_cap:
 				_enemies_spawned += 1
-				_spit_enemy()
+				_deploy_enemy()
 
 
 func take_laser_hit(hit_pos: Vector3) -> void:
@@ -393,14 +387,14 @@ func _shatter_pillar(hit_pos: Vector3) -> void:
 	)
 
 
-func _spit_enemy() -> void:
+func _deploy_enemy() -> void:
 	if _dying or enemy_scene == null:
 		return
 
 	if get_parent().get("_lattice_collapsed") == true:
 		return
 
-	_spitting = true
+	_deploying_enemy = true
 	var hw := cell_size * 0.5
 	var max_cell := mini(6, int(pillar_length / cell_size) - 2)
 	var cell_idx := randi_range(1, maxi(1, max_cell))
@@ -528,7 +522,7 @@ void fragment() {
 	, 0.0, 1.0, PORT_OPEN_TIME)
 	tw.chain().tween_interval(SPIT_CHARGE_TIME)
 	tw.chain().tween_callback(func() -> void:
-		_spitting = false
+		_deploying_enemy = false
 		var world_port_pos := port_root.global_position if is_instance_valid(port_root) else (global_position + axis * local_dist)
 		var world_normal := (global_transform.basis * local_normal).normalized()
 		if _dying:
@@ -540,12 +534,9 @@ void fragment() {
 
 		# Pick a valid squadron type for the current level
 		var enemy_script: GDScript = load("res://scripts/enemy.gd")
-		var lvl_idx := clampi(GameData.current_level - 1, 0, 99)
 		var valid_entries: Array[Dictionary] = []
-		for item in enemy_script.ENEMY_CATALOG:
-			var sq_arr: Array = item.get("level_squad_nums", [])
-			var sq_num := int(sq_arr[mini(lvl_idx, sq_arr.size() - 1)]) if not sq_arr.is_empty() else 1
-			if sq_num > 0:
+		for item: Dictionary in enemy_script.ENEMY_CATALOG:
+			if enemy_script.is_available_for_current_level(item):
 				valid_entries.append(item)
 
 		var chosen_entry: Dictionary = valid_entries.pick_random() if not valid_entries.is_empty() else enemy_script.ENEMY_CATALOG[0]

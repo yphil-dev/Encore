@@ -9,12 +9,9 @@ extends MeshInstance3D
 @export var wall_color: Color = Color(1.0, 0.2, 0.55, 1.0)
 
 @export_group("Level 1 Lattice Loop")
-@export_range(0.5, 15.0, 0.25) var enemy_spit_interval: float = 3.5
-@export_range(2.0, 30.0, 0.5) var pillar_branch_interval: float = 13.0
 @export_range(1, 40, 1) var max_total_pillars: int = 18
 @export var initial_seed_interval: float = 9.0
 
-const SPAWN_INTERVAL: float = 5.5
 const SPAWN_CHANCE: float = 0.45
 const MAX_PILLARS: int = 4
 const SAFE_RADIUS: float = 44.0
@@ -33,6 +30,8 @@ var _lattice_collapsed: bool = false
 
 var _enemy_scene: PackedScene
 var _player: Node3D
+var enemy_deploy_interval: float = 4.5
+var pillar_spawn_interval: float = 7.5
 var _timer: float = 2.5
 var _occupied: Dictionary = {}
 
@@ -68,6 +67,8 @@ func _ready() -> void:
 		var lvl: Dictionary = GameData.get_level_data()
 		_room_shape = str(lvl.get("room_shape", "cube"))
 		var theme: Color = lvl.get("pillar_color", line_color)
+		enemy_deploy_interval = maxf(float(lvl.get("enemy_deploy_interval", 4.5)), 0.1)
+		pillar_spawn_interval = maxf(float(lvl.get("pillar_spawn_interval", 7.5)), 0.1)
 		line_color = theme
 		wall_color = Color.from_hsv(fmod(theme.h + 0.12, 1.0), clampf(theme.s * 1.05, 0.0, 1.0), theme.v)
 		SFX.play_level_music(GameData.current_level)
@@ -104,7 +105,6 @@ func _process(delta: float) -> void:
 		return
 
 	var effective_delta := delta
-	var level_rhythm: float = maxf(lvl.get("branch_interval", 7.5), 1.0)
 
 	if _pillar_spawning_enabled:
 		# 1. If the player cleared all pillars, seed a fresh vertical root pillar
@@ -118,7 +118,7 @@ func _process(delta: float) -> void:
 
 		# 2. Steady per-level rhythm: pick 1 existing pillar to sprout 1 orthogonal branch
 		_branch_rhythm_timer += effective_delta
-		if _branch_rhythm_timer >= level_rhythm:
+		if _branch_rhythm_timer >= pillar_spawn_interval:
 			_branch_rhythm_timer = 0.0
 			var active_pillars := get_tree().get_nodes_in_group("pillar")
 			if not active_pillars.is_empty():
@@ -256,10 +256,8 @@ func _spawn_lattice_beam(key: String, start_pos: Vector3, beam_axis: Vector3, be
 		cell_size,
 		_player,
 		_enemy_scene,
-		enemy_spit_interval,
-		pillar_branch_interval,
+		enemy_deploy_interval,
 		func(k: String) -> void: _occupied.erase(k),
-		_spawn_orthogonal_branch,
 		_room_shape == "wobbly_cube",
 		is_first
 	)

@@ -1,20 +1,27 @@
 extends Area3D
 
-const PROFILES := {
-	"dumb": { "hp": 1, "speed": 46.0, "turn": 3.4, "dodge": 0.0, "score": 100 },
-	"smart": { "hp": 2, "speed": 50.0, "turn": 3.8, "dodge": 22.0, "score": 250 },
-	"genius": { "hp": 4, "speed": 56.0, "turn": 4.6, "dodge": 48.0, "score": 500 },
-}
-
+# Attack modes:
+# ram: direct collision course toward the player.
+# orbit_shot: maintains a medium orbit and fires aimed bursts.
+# flank_burst: alternates aggressive side approaches and fires while flanking.
+# lead_volley: maintains long range and fires alternating spread bursts.
+# tank_heavy: slow lateral pressure with spread bursts and an independent missile cannon.
+# patrol_and_defend: distant fast patrol, brake/pivot, short approach, burst, then rolling side/rear evasion.
 const ENEMY_CATALOG := [
-	{ "name": "quad",  "health": 4, "wireframe": false, "attack_mode": "orbit_shot",  "scene": preload("res://scenes/enemies/quad.tscn"),  "color": Color("#38b000"), "type": "smart",  "is_ship": true, "scale": 1.6, "shot_speed": 62.0, "shot_frequency": 0.85, "level_speeds": [20.0, 24.0, 28.0, 32.0, 36.0, 40.0], "level_squad_nums": [2, 2, 3, 4, 5, 5] },
-	{ "name": "eye",   "health": 3, "wireframe": false, "attack_mode": "flank_burst", "scene": preload("res://scenes/enemies/eye.tscn"),   "color": Color("#00bbf9"), "type": "smart",  "is_ship": true, "scale": 2.2, "shot_speed": 68.0, "shot_frequency": 0.40, "level_speeds": [24.0, 28.0, 32.0, 36.0, 40.0, 44.0], "level_squad_nums": [0, 0, 2, 3, 4, 5] },
-	{ "name": "wing",  "health": 3, "wireframe": false, "attack_mode": "flank_burst", "scene": preload("res://scenes/enemies/wing.tscn"),  "color": Color("#ff2a55"), "type": "genius", "is_ship": true, "scale": 2.4, "shot_speed": 74.0, "shot_frequency": 0.38, "level_speeds": [28.0, 32.0, 36.0, 40.0, 44.0, 48.0], "level_squad_nums": [0, 1, 2, 3, 4, 4] },
-	{ "name": "tank",  "health": 10, "wireframe": false, "attack_mode": "tank_heavy", "scene": preload("res://scenes/enemies/tank.tscn"), "color": Color("#ff5500"), "type": "genius", "is_ship": false, "is_tank": true, "scale": 4.4, "shot_speed": 68.0, "shot_frequency": 0.42, "has_missile_cannon": true, "missile_rate": 0.22, "missile_speed": 58.0, "missile_damage": 2, "missile_homing": true, "level_speeds": [12.0, 14.0, 16.0, 18.0, 20.0, 22.0], "level_squad_nums": [0, 0, 0, 1, 2, 3] }
+	{ "name": "quad", "wireframe": false, "attack_mode": "orbit_shot", "scene": preload("res://scenes/enemies/quad.tscn"), "color": Color("#38b000"), "is_ship": true, "scale": 1.6 },
+	{ "name": "eye", "wireframe": false, "attack_mode": "flank_burst", "scene": preload("res://scenes/enemies/eye.tscn"), "color": Color("#00bbf9"), "is_ship": true, "scale": 2.2 },
+	{ "name": "wing", "wireframe": false, "attack_mode": "patrol_and_defend", "scene": preload("res://scenes/enemies/wing.tscn"), "color": Color("#ff2a55"), "is_ship": true, "scale": 2.4 },
+	{ "name": "tank", "wireframe": false, "attack_mode": "tank_heavy", "scene": preload("res://scenes/enemies/tank.tscn"), "color": Color("#ff5500"), "is_tank": true, "scale": 4.4, "has_missile_cannon": true },
 ]
 
-var _shot_speed: float = 65.0
-var _shot_frequency: float = 0.45
+var _projectile_speed: float = 65.0
+var _attack_cadence: float = 2.0
+var _burst_shot_count: int = 1
+var _shots_per_second: float = 5.0
+var _burst_shots_remaining: int = 0
+var _burst_shot_timer: float = 0.0
+var _burst_spread: float = 0.0
+var _burst_speed_multiplier: float = 1.0
 
 @export var _is_ship: bool = false
 @export var _is_tank: bool = false
@@ -31,10 +38,13 @@ var _rotor_audio: AudioStreamPlayer3D = null
 
 var hp: int = 1
 var speed: float = 16.0
-var turn_rate: float = 3.4
-var dodge_power: float = 0.0
+var steering_response: float = 3.4
+var aim_evasion_strength: float = 0.0
 var score_value: int = 100
-var enemy_type: String = "dumb"
+var friendly_fire_vulnerable: bool = false
+var radar_blip_radius: float = 4.2
+var _aim_evasion_enabled: bool = false
+var _hit_retreat_duration: float = 1.05
 
 var _vel: Vector3 = Vector3.ZERO
 var _color: Color
@@ -66,10 +76,10 @@ var _muzzle_mats: Array[StandardMaterial3D] = []
 var _center_muzzle: Marker3D = null
 var _center_muzzle_mat: StandardMaterial3D = null
 var _has_missile_cannon: bool = false
-var _missile_rate: float = 0.22
+var _missile_cadence: float = 4.5455
 var _missile_speed: float = 58.0
 var _missile_damage: int = 2
-var _missile_homing: bool = false
+var _missile_is_homing: bool = false
 var _missile_timer: float = 3.2
 
 var _muzzle_points: Array[Marker3D] = []
@@ -82,15 +92,11 @@ func _ready() -> void:
 	_strafe_sign = 1.0 if randf() > 0.5 else -1.0
 
 	_preferred_range = randf_range(36.0, 52.0)
-	var base_interval := 1.0 / maxf(_shot_frequency, 0.05)
-	_fire_timer = randf_range(base_interval * 0.7, base_interval * 1.3)
-
-
 	_build_enemy_visual()
-	if enemy_name == "WING":
-		_wing_orbit_radius = randf_range(90.0, 130.0)
+	_fire_timer = randf_range(_attack_cadence * 0.7, _attack_cadence * 1.3)
+	if attack_mode == "patrol_and_defend":
 		_wing_altitude_offset = randf_range(-12.0, 18.0)
-		_wing_attack_cooldown = randf_range(4.5, 6.5)
+		_wing_attack_cooldown = randf_range(_attack_cadence * 0.7, _attack_cadence * 1.3)
 	_spin_axis = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized()
 	if _spin_axis.length() < 0.1:
 		_spin_axis = Vector3.UP
@@ -105,11 +111,18 @@ var _hover_cooldown: float = 3.0
 
 var _flank_flip_timer: float = 2.2
 
-var _wing_orbit_radius: float = 110.0
+enum WingAttackState { PATROL, PIVOT, APPROACH, FIRE, EVADE }
+
+var _wing_state: WingAttackState = WingAttackState.PATROL
+var _wing_patrol_radius: float = 120.0
 var _wing_altitude_offset: float = 0.0
-var _wing_attack_cooldown: float = 5.0
-var _wing_attack_timer: float = 0.0
-var _wing_fired: bool = false
+var _wing_attack_cooldown: float = 3.0
+var _wing_state_timer: float = 0.0
+var _wing_approach_origin: Vector3 = Vector3.ZERO
+var _wing_approach_distance: float = 14.0
+var _wing_post_attack_evasion_duration: float = 1.1
+var _wing_burst_started: bool = false
+var _wing_evade_direction: Vector3 = Vector3.ZERO
 
 func _physics_process(delta: float) -> void:
 	if is_instance_valid(_halo):
@@ -144,6 +157,8 @@ func _physics_process(delta: float) -> void:
 		_clamp_to_arena()
 		return
 
+	_update_attack_burst(delta)
+
 	# 1. RAM mode: charges directly into player hull
 	if attack_mode == "ram" and dist <= 3.8 and _retreat_timer <= 0.0:
 		_collide_with_player()
@@ -160,8 +175,8 @@ func _physics_process(delta: float) -> void:
 		_clamp_to_arena()
 		return
 
-	if enemy_name == "WING":
-		_update_wing_flight(delta, to_player, dist, prev_vel)
+	if attack_mode == "patrol_and_defend":
+		_update_patrol_and_defend(delta, to_player, dist, prev_vel)
 		return
 
 	# Stationary hover / aim window (skip forced stop on heavy tanks)
@@ -234,11 +249,11 @@ func _physics_process(delta: float) -> void:
 
 	desired += _get_squad_steering()
 
-	if dodge_power > 0.0 and not _is_tank:
-		desired += _get_dodge_vector(dir) * dodge_power
+	if aim_evasion_strength > 0.0 and not _is_tank:
+		desired += _get_aim_evasion_vector(dir) * aim_evasion_strength
 		desired = desired.limit_length(speed)
 
-	var accel_rate := 2.2 if _is_tank else turn_rate
+	var accel_rate := 2.2 if _is_tank else steering_response
 	_vel = _vel.lerp(desired, clampf(accel_rate * delta, 0.0, 1.0))
 	global_position += _vel * delta
 	_apply_orientation(delta, to_player, prev_vel)
@@ -252,59 +267,88 @@ func _physics_process(delta: float) -> void:
 	_clamp_to_arena()
 
 
-func _update_wing_flight(delta: float, to_player: Vector3, dist: float, prev_vel: Vector3) -> void:
-	if _wing_attack_timer > 0.0:
-		_wing_attack_timer = maxf(0.0, _wing_attack_timer - delta)
-		_vel = _vel.move_toward(Vector3.ZERO, speed * 1.8 * delta)
-		global_position += _vel * delta
-		_apply_wing_orientation(delta, to_player, prev_vel, true)
-		if not _wing_fired and _vel.length() <= 1.5:
-			_execute_attack_volley(dist)
-			_wing_fired = true
-			_wing_attack_timer = minf(_wing_attack_timer, 0.65)
-		if _wing_attack_timer <= 0.0:
-			_wing_attack_cooldown = randf_range(4.5, 6.5)
-		_update_propulsion_trail()
-		_clamp_to_arena()
-		return
+func _update_patrol_and_defend(delta: float, to_player: Vector3, dist: float, prev_vel: Vector3) -> void:
+	match _wing_state:
+		WingAttackState.PATROL:
+			_wing_attack_cooldown -= delta
+			var flat_to_player := Vector3(to_player.x, 0.0, to_player.z)
+			var flat_dist := flat_to_player.length()
+			var inward := flat_to_player.normalized() if flat_dist > 0.1 else -global_transform.basis.z
+			var tangent := Vector3(-inward.z, 0.0, inward.x) * _strafe_sign
+			var radial_correction := clampf((flat_dist - _wing_patrol_radius) / 42.0, -0.55, 0.55)
+			var target_y := clampf(_player.global_position.y + _wing_altitude_offset, 12.0, 136.0)
+			var vertical_correction := clampf((target_y - global_position.y) / 38.0, -0.3, 0.3)
+			var patrol_direction := (tangent + inward * radial_correction + Vector3.UP * vertical_correction).normalized()
+			_vel = _vel.lerp(patrol_direction * speed, clampf(delta * steering_response, 0.0, 1.0))
+			global_position += _vel * delta
+			_apply_wing_orientation(delta, _vel, prev_vel, false)
+			if _wing_attack_cooldown <= 0.0:
+				_wing_state = WingAttackState.PIVOT
+				_wing_state_timer = 0.55
 
-	_wing_attack_cooldown -= delta
-	if _wing_attack_cooldown <= 0.0:
-		_wing_attack_timer = 2.0
-		_wing_fired = false
-		return
+		WingAttackState.PIVOT:
+			_wing_state_timer -= delta
+			_vel = _vel.move_toward(Vector3.ZERO, speed * 3.0 * delta)
+			global_position += _vel * delta
+			_apply_wing_orientation(delta, to_player, prev_vel, true)
+			if _wing_state_timer <= 0.0 or _vel.length() <= 2.0:
+				_wing_state = WingAttackState.APPROACH
+				_wing_approach_origin = global_position
 
-	var flat_to_player := Vector3(to_player.x, 0.0, to_player.z)
-	var flat_dist := flat_to_player.length()
-	var inward := flat_to_player.normalized() if flat_dist > 0.1 else -global_transform.basis.z
-	var tangent := Vector3(-inward.z, 0.0, inward.x) * _strafe_sign
-	var radial_correction := clampf((flat_dist - _wing_orbit_radius) / 42.0, -0.55, 0.55)
-	var target_y := clampf(_player.global_position.y + _wing_altitude_offset, 12.0, 136.0)
-	var vertical_correction := clampf((target_y - global_position.y) / 38.0, -0.3, 0.3)
-	var flight_direction := (tangent + inward * radial_correction + Vector3.UP * vertical_correction).normalized()
-	var desired_velocity := flight_direction * speed
-	_vel = _vel.lerp(desired_velocity, clampf(delta * 1.15, 0.0, 1.0))
-	global_position += _vel * delta
-	_apply_wing_orientation(delta, _vel, prev_vel, false)
+		WingAttackState.APPROACH:
+			var approach_dir := to_player.normalized()
+			_vel = _vel.lerp(approach_dir * speed * 0.72, clampf(delta * steering_response, 0.0, 1.0))
+			global_position += _vel * delta
+			_apply_wing_orientation(delta, to_player, prev_vel, true)
+			if global_position.distance_to(_wing_approach_origin) >= _wing_approach_distance or dist <= 18.0:
+				_wing_state = WingAttackState.FIRE
+				_wing_burst_started = false
+
+		WingAttackState.FIRE:
+			_vel = _vel.move_toward(Vector3.ZERO, speed * 3.4 * delta)
+			global_position += _vel * delta
+			_apply_wing_orientation(delta, to_player, prev_vel, true)
+			if not _wing_burst_started and _vel.length() <= maxf(2.0, speed * 0.08):
+				_execute_attack_volley(dist)
+				_wing_burst_started = true
+			if _wing_burst_started and _burst_shots_remaining <= 0:
+				var away := -to_player.normalized()
+				var side := to_player.normalized().cross(Vector3.UP).normalized()
+				if side.length_squared() < 0.01:
+					side = Vector3.RIGHT
+				_wing_evade_direction = (away * 0.78 + side * _strafe_sign + Vector3.UP * 0.18).normalized()
+				_wing_state = WingAttackState.EVADE
+				_wing_state_timer = _wing_post_attack_evasion_duration
+
+		WingAttackState.EVADE:
+			_wing_state_timer -= delta
+			_vel = _vel.lerp(_wing_evade_direction * speed, clampf(delta * steering_response * 1.4, 0.0, 1.0))
+			global_position += _vel * delta
+			_apply_wing_orientation(delta, _vel, prev_vel, false, _strafe_sign * 1.15)
+			if _wing_state_timer <= 0.0:
+				_strafe_sign *= -1.0
+				_wing_state = WingAttackState.PATROL
+				_wing_attack_cooldown = _attack_cadence
+
 	_update_propulsion_trail()
-
 	if is_instance_valid(_rotor_audio):
 		var spd_ratio := clampf(_vel.length() / maxf(speed, 1.0), 0.0, 1.3)
 		_rotor_audio.pitch_scale = lerpf(_rotor_audio.pitch_scale, 0.94 + spd_ratio * 0.16, clampf(delta * 5.0, 0.0, 1.0))
-
 	_clamp_to_arena()
 
 
-func _apply_wing_orientation(delta: float, look_vector: Vector3, prev_vel: Vector3, aiming: bool) -> void:
+func _apply_wing_orientation(delta: float, look_vector: Vector3, prev_vel: Vector3, aiming: bool, forced_roll: float = 0.0) -> void:
 	if look_vector.length_squared() < 0.01 or absf(look_vector.normalized().dot(Vector3.UP)) >= 0.98:
 		return
 	var target_basis := Transform3D().looking_at(look_vector.normalized(), Vector3.UP).basis
-	if not aiming and prev_vel.length_squared() > 0.01 and _vel.length_squared() > 0.01:
+	if absf(forced_roll) > 0.001:
+		target_basis *= Basis(Vector3.FORWARD, forced_roll)
+	elif not aiming and prev_vel.length_squared() > 0.01 and _vel.length_squared() > 0.01:
 		var turn_amount := prev_vel.normalized().cross(_vel.normalized()).y
 		var bank_angle := clampf(turn_amount * 18.0, -0.8, 0.8)
 		target_basis *= Basis(Vector3.FORWARD, bank_angle)
 	var saved_scale := scale
-	var orientation_rate := 2.6 if aiming else 1.9
+	var orientation_rate := 3.4 if aiming else 2.6
 	global_transform.basis = global_transform.basis.orthonormalized().slerp(target_basis, clampf(orientation_rate * delta, 0.0, 1.0))
 	scale = saved_scale
 
@@ -334,42 +378,62 @@ func _apply_orientation(delta: float, to_player: Vector3, prev_vel: Vector3) -> 
 			scale = saved_scale
 
 
+static func is_available_for_current_level(entry: Dictionary) -> bool:
+	var profile := GameData.get_enemy_profile(str(entry.get("name", "")))
+	return int(profile.get("squad_size", 0)) > 0
+
+
 static func get_squad_count(entry: Dictionary) -> int:
-	var lvl_idx := clampi(GameData.current_level - 1, 0, 99)
-	var squad_table: Array = entry.get("level_squad_nums", [1])
-	if squad_table.is_empty():
-		return 1
-	return maxi(1, int(squad_table[mini(lvl_idx, squad_table.size() - 1)]))
+	var profile := GameData.get_enemy_profile(str(entry.get("name", "")))
+	return maxi(1, int(profile.get("squad_size", 1)))
 
 
-func _execute_attack_volley(dist: float) -> void:
-	var base_interval := 1.0 / maxf(_shot_frequency, 0.05)
-	match attack_mode:
-		"orbit_shot":
-			_fire_enemy_bolt(_shot_speed, 0.25, 0.0)
-			_fire_timer = base_interval * randf_range(0.9, 1.25)
-		"flank_burst":
-			_fire_enemy_bolt(_shot_speed, 0.35, 0.0)
-			_fire_timer = base_interval * randf_range(1.0, 1.35)
-		"lead_volley", "tank_heavy":
-			_fire_enemy_bolt(_shot_speed * 1.08, 0.65, -0.07)
-			_fire_enemy_bolt(_shot_speed * 1.08, 0.65, 0.07)
-			_fire_timer = base_interval * randf_range(1.1, 1.45)
-		_:
-			_fire_enemy_bolt(_shot_speed, 0.0, 0.0)
-			_fire_timer = base_interval
-
-
-func _fire_enemy_bolt(bolt_speed: float = 82.0, lead_factor: float = 0.0, yaw_spread_rad: float = 0.0) -> void:
-	if not is_instance_valid(_player):
+func _execute_attack_volley(_dist: float) -> void:
+	if _burst_shots_remaining > 0:
 		return
+	_burst_spread = 0.0
+	_burst_speed_multiplier = 1.0
+	match attack_mode:
+		"lead_volley", "tank_heavy":
+			_burst_spread = 0.07
+			_burst_speed_multiplier = 1.08
+	_burst_shots_remaining = maxi(1, _burst_shot_count)
+	_burst_shot_timer = 0.0
+	_fire_timer = _attack_cadence
+	_fire_next_burst_shot()
+
+
+func _update_attack_burst(delta: float) -> void:
+	if _burst_shots_remaining <= 0:
+		return
+	_burst_shot_timer -= delta
+	if _burst_shot_timer <= 0.0:
+		_fire_next_burst_shot()
+
+
+func _fire_next_burst_shot() -> void:
+	var shot_index := _burst_shot_count - _burst_shots_remaining
+	var yaw_spread := 0.0
+	if _burst_spread > 0.0:
+		yaw_spread = -_burst_spread if shot_index % 2 == 0 else _burst_spread
+	if not _fire_enemy_bolt(_projectile_speed * _burst_speed_multiplier, yaw_spread):
+		_burst_shot_timer = 0.05
+		return
+	_burst_shots_remaining -= 1
+	if _burst_shots_remaining > 0:
+		_burst_shot_timer = 1.0 / maxf(_shots_per_second, 0.01)
+
+
+func _fire_enemy_bolt(bolt_speed: float = 82.0, yaw_spread_rad: float = 0.0) -> bool:
+	if not is_instance_valid(_player):
+		return false
 
 	# Drone must orient its -Z forward axis toward the player before firing
 	var nose_fwd := -global_transform.basis.z.normalized()
 	var to_player_dir := (_player.global_position - global_position).normalized()
 	if nose_fwd.dot(to_player_dir) < 0.88:
 		_fire_timer = 0.08
-		return
+		return false
 
 	var valid_muzzles: Array[Marker3D] = []
 	for mp in _muzzle_points:
@@ -396,6 +460,7 @@ func _fire_enemy_bolt(bolt_speed: float = 82.0, lead_factor: float = 0.0, yaw_sp
 
 	_flash_muzzle()
 	SFX.play("enemy_laser", -5.0, 0.12)
+	return true
 
 
 func _clamp_to_arena() -> void:
@@ -411,73 +476,50 @@ func set_spit_velocity(vel: Vector3) -> void:
 	_deployment_timer = DEPLOYMENT_RAMP_TIME
 
 func _build_enemy_visual() -> void:
-	var lvl: Dictionary = GameData.get_level_data()
-	var lvl_idx := clampi(GameData.current_level - 1, 0, 99)
-	var r := randf()
-	var d_prob: float = lvl.get("dumb", 1.0)
-	var s_prob: float = lvl.get("smart", 0.0)
-	if r < d_prob:
-		enemy_type = "dumb"
-	elif r < d_prob + s_prob:
-		enemy_type = "smart"
-	else:
-		enemy_type = "genius"
+	var active_catalog: Array[Dictionary] = []
+	for item: Dictionary in ENEMY_CATALOG:
+		if is_available_for_current_level(item):
+			active_catalog.append(item)
 
-	var prof: Dictionary = PROFILES.get(enemy_type)
-	hp = prof.get("hp", 1)
-
-	speed = prof.get("speed", 34.0) * 0.72
-	turn_rate = prof.get("turn", 2.8)
-	dodge_power = prof.get("dodge", 0.0) * 0.55
-	score_value = prof.get("score", 100)
-
-	var matching := Array()
-	var active_catalog := Array()
-
-	for item in ENEMY_CATALOG:
-		var sq_arr: Array = item.get("level_squad_nums",)
-		var sq_num := int(sq_arr[mini(lvl_idx, sq_arr.size() - 1)]) if not sq_arr.is_empty() else 1
-		if sq_num <= 0:
-			continue
-		active_catalog.append(item)
-		if item.get("type") == enemy_type:
-			matching.append(item)
-
-	var entry: Dictionary = {}
-
+	var entry: Dictionary
 	if debug_catalog_index >= 0 and debug_catalog_index < ENEMY_CATALOG.size():
 		entry = ENEMY_CATALOG[debug_catalog_index]
-		enemy_type = str(entry.get("type", "dumb"))
-		prof = PROFILES.get(enemy_type)
-		turn_rate = prof.get("turn", 2.8)
-		dodge_power = prof.get("dodge", 0.0) * 0.55
-		score_value = prof.get("score", 100)
 	else:
-		var fallback := active_catalog if not active_catalog.is_empty() else ENEMY_CATALOG
-		entry = matching.pick_random() if not matching.is_empty() else fallback.pick_random()
+		var available := active_catalog if not active_catalog.is_empty() else ENEMY_CATALOG
+		entry = available.pick_random()
 
-	var speed_table: Array = entry.get("level_speeds", [])
-	if not speed_table.is_empty():
-		speed = float(speed_table[mini(lvl_idx, speed_table.size() - 1)])
-
+	var profile := GameData.get_enemy_profile(str(entry.get("name", "")))
 	_color = entry.get("color", Color.WHITE)
 	_is_ship = entry.get("is_ship", false)
 	_is_tank = entry.get("is_tank", false)
 
 	enemy_name = str(entry.get("name", "DRONE")).to_upper()
-	hp = int(entry.get("health", prof.get("hp", 1)))
+	hp = int(profile.get("hit_points", 1))
+	speed = float(profile.get("movement_speed", 16.0))
+	steering_response = float(profile.get("steering_response", 3.4))
+	aim_evasion_strength = float(profile.get("aim_evasion_strength", 0.0))
+	score_value = int(profile.get("score_value", 100))
+	friendly_fire_vulnerable = bool(profile.get("friendly_fire_vulnerable", false))
+	radar_blip_radius = float(profile.get("radar_blip_radius", 4.2))
+	_aim_evasion_enabled = bool(profile.get("aim_evasion_enabled", false))
+	_hit_retreat_duration = float(profile.get("hit_retreat_duration", 1.05))
+
 	var is_wireframe: bool = bool(entry.get("wireframe", false))
 	attack_mode = str(entry.get("attack_mode", "ram"))
-
-	_shot_speed = float(entry.get("shot_speed", 65.0))
-	_shot_frequency = float(entry.get("shot_frequency", 0.45))
+	_projectile_speed = float(profile.get("projectile_speed", 65.0))
+	_attack_cadence = float(profile.get("attack_cadence", 2.0))
+	_burst_shot_count = maxi(1, int(profile.get("burst_shot_count", 1)))
+	_shots_per_second = maxf(0.01, float(profile.get("shots_per_second", 5.0)))
+	_wing_patrol_radius = float(profile.get("patrol_radius", 120.0))
+	_wing_approach_distance = float(profile.get("approach_distance", 14.0))
+	_wing_post_attack_evasion_duration = float(profile.get("post_attack_evasion_duration", 1.1))
 
 	_has_missile_cannon = bool(entry.get("has_missile_cannon", false))
-	_missile_rate = float(entry.get("missile_rate", 0.22))
-	_missile_speed = float(entry.get("missile_speed", 58.0))
-	_missile_damage = int(entry.get("missile_damage", 2))
-	_missile_homing = bool(entry.get("missile_homing", false))
-	_missile_timer = (1.0 / maxf(_missile_rate, 0.05)) * randf_range(0.75, 1.15)
+	_missile_cadence = float(profile.get("missile_cadence", 4.5455))
+	_missile_speed = float(profile.get("missile_speed", 58.0))
+	_missile_damage = int(profile.get("missile_damage", 2))
+	_missile_is_homing = bool(profile.get("missile_is_homing", false))
+	_missile_timer = _missile_cadence * randf_range(0.75, 1.15)
 
 	var packed: PackedScene = entry.get("scene")
 	if packed:
@@ -650,29 +692,18 @@ func _build_wireframe_mesh(src_mesh: Mesh) -> ArrayMesh:
 	return src_mesh as ArrayMesh
 
 
-func _get_dodge_vector(dir_to_player: Vector3) -> Vector3:
-	var dodge := Vector3.ZERO
+func _get_aim_evasion_vector(dir_to_player: Vector3) -> Vector3:
+	if not _aim_evasion_enabled or not is_instance_valid(_player):
+		return Vector3.ZERO
+	var player_forward := -_player.global_transform.basis.z
+	var from_player := (global_position - _player.global_position).normalized()
+	if player_forward.dot(from_player) <= 0.92:
+		return Vector3.ZERO
 	var side := dir_to_player.cross(Vector3.UP).normalized()
 	if side.length_squared() < 0.01:
 		side = Vector3.RIGHT
-
-	for bolt in get_tree().get_nodes_in_group("player_laser"):
-		if not is_instance_valid(bolt) or not (bolt is Node3D):
-			continue
-		var bolt_node := bolt as Node3D
-		var offset: Vector3 = global_position - bolt_node.global_position
-		var b_dist := offset.length()
-		if b_dist < 42.0 and b_dist > 0.1:
-			var bolt_fwd := -bolt_node.global_transform.basis.z
-
-	if enemy_type == "genius" and is_instance_valid(_player):
-		var p_fwd := -_player.global_transform.basis.z
-		var from_p := (global_position - _player.global_position).normalized()
-		if p_fwd.dot(from_p) > 0.92:
-			var weave := sin(Time.get_ticks_msec() * 0.009 + get_instance_id()) * _strafe_sign
-			dodge += side * weave + Vector3.UP * cos(Time.get_ticks_msec() * 0.007) * 0.5
-
-	return dodge
+	var weave := sin(Time.get_ticks_msec() * 0.009 + get_instance_id()) * _strafe_sign
+	return side * weave + Vector3.UP * cos(Time.get_ticks_msec() * 0.007) * 0.5
 
 func register_hit(impact_from: Vector3, amount: int = 1) -> void:
 	if _hit_cooldown > 0.0:
@@ -698,7 +729,7 @@ func register_hit(impact_from: Vector3, amount: int = 1) -> void:
 	if bounce_dir.length_squared() < 0.01:
 		bounce_dir = Vector3.UP
 	_vel = (bounce_dir + Vector3(0.0, 0.3, 0.0)).normalized() * (speed * 1.35)
-	_retreat_timer = 1.25 if enemy_type == "smart" else 1.05
+	_retreat_timer = _hit_retreat_duration
 	_strafe_sign *= -1.0
 
 func take_damage(amount: float) -> void:
@@ -870,7 +901,7 @@ func _exit_tree() -> void:
 func _update_missile_cannon(delta: float, dist: float) -> void:
 	if not _has_missile_cannon:
 		return
-	var reload_duration := 1.0 / maxf(_missile_rate, 0.05)
+	var reload_duration := maxf(_missile_cadence, 0.05)
 	_missile_timer -= delta
 
 	# Visual charge-up pulse on Muzzle/Center during the final 1.4s before firing
@@ -896,14 +927,14 @@ func _update_missile_cannon(delta: float, dist: float) -> void:
 			_missile_timer = 0.05 # Hold fire at full charge until rotated into alignment
 			return
 
-		var homing_target: Node3D = _player if _missile_homing else null
+		var homing_target: Node3D = _player if _missile_is_homing else null
 		Missile.spawn(
 			get_tree().current_scene,
 			muzzle_node.global_position,
 			muzzle_fwd,
 			_missile_speed * 0.7,
 			_missile_speed,
-			1.8 if _missile_homing else 0.0,
+			1.8 if _missile_is_homing else 0.0,
 			_missile_damage,
 			Color("#ff5500"),
 			"enemy",

@@ -30,7 +30,7 @@ const BONUS_CATALOG := {
 			preload("res://materials/life/Side.tres"),
 		],
 		"audio": "life",
-		"levels": [1, 2, 3, 4, 5, 6],
+		"levels": [3, 4, 5, 6],
 		"frequency": 0.35, # Rare
 	},
 	"repair": {

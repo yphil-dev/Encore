@@ -15,7 +15,7 @@ var _stem_3: AudioStreamPlayer = null # Ship accelerating (3.wav)
 
 const RADIO_SOUNDS := [
 	"life", "repair", "missiles", "homing_missiles", "shield", "blast",
-	"voice_laser", "weapon_prefix", "voice_enemy_locked", "radio_squelch"
+	"voice_laser", "weapon_prefix", "voice_enemy_locked", "shoot_the_brains", "radio_squelch"
 ]
 
 const ENGINE_HUM_MAX_VOLUME_DB: float = -10.0 # Adjust engine hum loudness here (-40.0 = quiet, -12.0 = loud)
@@ -157,6 +157,9 @@ func _ready() -> void:
 
 	if ResourceLoader.exists("res://audio/locked.wav"):
 		_sounds["voice_enemy_locked"] = load("res://audio/locked.wav")
+
+	if ResourceLoader.exists("res://audio/shoot_the_brains.wav"):
+		_sounds["shoot_the_brains"] = load("res://audio/shoot_the_brains.wav")
 
 	_dry_fire_player = AudioStreamPlayer.new()
 	_dry_fire_player.bus = &"SFX"

@@ -61,7 +61,6 @@ func _draw() -> void:
 		if not is_instance_valid(e) or not (e is Node3D):
 			continue
 		var enemy_node := e as Node3D
-		var e_type: String = str(enemy_node.get("enemy_type"))
 		var raw_col = enemy_node.get("_color")
 		var col: Color = raw_col if raw_col is Color else Color(1.0, 0.9, 0.2)
 		# Keep radar blips crisp & saturated even if _color uses HDR values > 1.0
@@ -75,12 +74,11 @@ func _draw() -> void:
 			draw_line(blip.base, blip.pos, Color(col.r, col.g, col.b, 0.65), 1.5)
 			draw_circle(blip.base, 1.8, Color(col.r, col.g, col.b, 0.4))
 
-		# Enemy blip dot
-		var dot_r := 3.2 if e_type == "dumb" else 4.2
+		var dot_r := float(enemy_node.get("radar_blip_radius"))
 		draw_circle(blip.pos, dot_r, col)
 
-		# 4. Off-screen directional edge arrow
-		_draw_edge_arrow(vp_size, enemy_node.global_position, col, e_type != "dumb")
+		# 4. Every enemy receives an off-screen directional edge arrow.
+		_draw_edge_arrow(vp_size, enemy_node.global_position, col, true)
 
 	# Draw distinct diamond + crosshair markers for each active Bonus
 	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.012)

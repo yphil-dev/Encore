@@ -48,11 +48,11 @@ func _physics_process(delta: float) -> void:
 			queue_free()
 			return
 
-	# 2. Check friendly-fire hit against Dumb enemies
+	# 2. Check profile-controlled friendly-fire vulnerability.
 	for node in get_tree().get_nodes_in_group("enemies"):
 		if not is_instance_valid(node) or node == shooter or not (node is Node3D):
 			continue
-		if node.get("enemy_type") != "dumb":
+		if not bool(node.get("friendly_fire_vulnerable")):
 			continue
 		var enemy_node := node as Node3D
 		var closest_e := Geometry3D.get_closest_point_to_segment(enemy_node.global_position, old_pos, new_pos)
