@@ -10,9 +10,12 @@ var _hit_ripples: Array[Vector4] = []
 var _impact_visual: Node3D = null
 var _impact_material: ShaderMaterial = null
 var _impact_age: float = -1.0
+var _hit_flash_materials: Array[ShaderMaterial] = []
+var _hit_flash_age: float = -1.0
 var _pending_destruction: float = -1.0
 var _hit_radius: float = 4.8
 const IMPACT_DURATION: float = 0.48
+const HIT_FLASH_DURATION: float = 0.18
 
 
 func setup(spawner: Node, configured_hit_points: int) -> void:
@@ -30,6 +33,11 @@ func configure_hit_ripples(visual: Node3D, material: ShaderMaterial) -> void:
 func configure_impact_shader(visual: Node3D, material: ShaderMaterial) -> void:
 	_impact_visual = visual
 	_impact_material = material
+	set_process(true)
+
+
+func configure_hit_flash(materials: Array[ShaderMaterial]) -> void:
+	_hit_flash_materials = materials.duplicate()
 	set_process(true)
 
 
@@ -64,6 +72,16 @@ func _process(delta: float) -> void:
 			_impact_material.set_shader_parameter("_impact_blend", 0.0)
 			_impact_material.set_shader_parameter("_shield_size", 0.0)
 
+	if _hit_flash_age >= 0.0:
+		_hit_flash_age += delta
+		var flash_t := clampf(_hit_flash_age / HIT_FLASH_DURATION, 0.0, 1.0)
+		var flash_strength := pow(1.0 - flash_t, 2.0)
+		for material in _hit_flash_materials:
+			if is_instance_valid(material):
+				material.set_shader_parameter("hit_flash", flash_strength)
+		if flash_t >= 1.0:
+			_hit_flash_age = -1.0
+
 	if _pending_destruction >= 0.0:
 		_pending_destruction -= delta
 		if _pending_destruction <= 0.0:
@@ -81,6 +99,10 @@ func register_hit(impact_from: Vector3, amount: int = 1) -> void:
 		_hit_ripples.push_front(Vector4(local_hit.x, local_hit.y, local_hit.z, 0.0))
 		if _hit_ripples.size() > 4:
 			_hit_ripples.resize(4)
+	for material in _hit_flash_materials:
+		if is_instance_valid(material):
+			material.set_shader_parameter("hit_flash", 1.0)
+	_hit_flash_age = 0.0
 	if is_instance_valid(_impact_visual) and is_instance_valid(_impact_material):
 		var center := _impact_visual.global_position
 		var source_direction := (impact_from - center).normalized()
@@ -94,9 +116,10 @@ func register_hit(impact_from: Vector3, amount: int = 1) -> void:
 	if hit_points > 0:
 		return
 	_destroyed = true
-	if is_instance_valid(_impact_material):
+	var destruction_delay := IMPACT_DURATION if is_instance_valid(_impact_material) else HIT_FLASH_DURATION
+	if destruction_delay > 0.0:
 		remove_from_group("target")
-		_pending_destruction = IMPACT_DURATION
+		_pending_destruction = destruction_delay
 		set_process(true)
 	else:
 		_destroy_now()

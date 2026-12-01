@@ -16,6 +16,7 @@ uniform float fresnel_emission = 2.4;
 uniform float motion_radius = 0.11;
 uniform float motion_speed = 0.9;
 uniform float phase_offset = 0.0;
+uniform float hit_flash : hint_range(0.0, 1.0) = 0.0;
 
 
 bool ray_box_intersect(vec3 ray_origin, vec3 ray_dir, vec3 box_min, vec3 box_max, out float t_min, out float t_max) {
@@ -108,7 +109,8 @@ void fragment() {
 	vec3 object_normal = estimate_normal(hit_point);
 	vec3 view_direction = normalize(-ray_dir);
 	float fresnel = pow(max(0.0, 1.0 - dot(object_normal, view_direction)), fresnel_strength);
-	ALBEDO = base_color + fresnel_color * fresnel * fresnel_emission;
+	vec3 surface_color = base_color + fresnel_color * fresnel * fresnel_emission;
+	ALBEDO = mix(surface_color, vec3(1.0), hit_flash * 0.90) + vec3(hit_flash * 0.8);
 	ALPHA = 1.0;
 
 	vec4 world_hit = MODEL_MATRIX * vec4(hit_point, 1.0);

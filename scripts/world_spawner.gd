@@ -29,6 +29,7 @@ uniform float wave_frequency : hint_range(1.0, 15.0) = 3.5;
 uniform float fog_near : hint_range(5.0, 80.0) = 45.0;
 uniform float fog_far : hint_range(60.0, 360.0) = 260.0;
 uniform float phase_offset = 0.0;
+uniform float hit_flash : hint_range(0.0, 1.0) = 0.0;
 
 varying vec3 local_pos;
 varying float cam_dist;
@@ -48,7 +49,8 @@ void fragment() {
 
 	// Distance depth cue: far cages stay readable while close ones burn brightest
 	float fog_factor = smoothstep(fog_near, fog_far, cam_dist);
-	ALBEDO = mix(wire_col, void_fog_color.rgb, fog_factor * 0.45);
+	vec3 final_color = mix(wire_col, void_fog_color.rgb, fog_factor * 0.45);
+	ALBEDO = final_color + vec3(hit_flash * 2.2);
 }
 """
 
@@ -63,6 +65,7 @@ uniform float pulse_rate : hint_range(0.0, 8.0) = 2.4;
 uniform float fog_near : hint_range(5.0, 80.0) = 45.0;
 uniform float fog_far : hint_range(60.0, 360.0) = 260.0;
 uniform float phase_offset = 0.0;
+uniform float hit_flash : hint_range(0.0, 1.0) = 0.0;
 
 varying float cam_dist;
 
@@ -91,8 +94,8 @@ void fragment() {
 
 	// Close orbs burn bright; far orbs keep a strong beacon glow so distant Exos remain easy to spot
 	float depth_dim = mix(1.0, 0.65, smoothstep(fog_near, fog_far, cam_dist));
-	ALBEDO = mix(halo_color.rgb, core_color.rgb, hot_core) * glow_intensity * depth_dim;
-	ALPHA = halo * mix(1.0, 0.78, smoothstep(fog_near, fog_far, cam_dist));
+	ALBEDO = mix(halo_color.rgb, core_color.rgb, hot_core) * glow_intensity * depth_dim + vec3(hit_flash * 1.2);
+	ALPHA = halo * mix(1.0, 0.78, smoothstep(fog_near, fog_far, cam_dist)) * (1.0 + hit_flash * 0.18);
 }
 """
 
@@ -173,7 +176,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if OS.has_feature("release"):
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_Y:
-		spawn_squadron_by_name("wing")
+		spawn_squadron_by_name("tank")
 		get_viewport().set_input_as_handled()
 
 
@@ -303,14 +306,19 @@ func _spawn_asteroids() -> void:
 		var phase := _rng.randf_range(0.0, TAU)
 
 		# 1. Level-specific outer Exo visual.
+		var hit_flash_materials: Array[ShaderMaterial] = []
 		var visual_type := str(exo_profile.get("visual_type", "model"))
 		var visual_scale := float(exo_profile.get("visual_scale", 1.0))
 		rock.set_meta(&"exo_destruction_type", str(exo_profile.get("destruction_type", "wire_shatter")))
 		rock.set_meta(&"exo_visual_size", size * visual_scale)
 		if visual_type == "metaballs_cube":
-			rock.add_child(_create_metaballs_cube(size, phase, exo_profile))
+			var metaballs := _create_metaballs_cube(size, phase, exo_profile)
+			rock.add_child(metaballs)
+			hit_flash_materials.append(metaballs.material_override as ShaderMaterial)
 		elif visual_type == "swaying_model":
-			rock.add_child(_create_swaying_model(exo_scene, size, phase))
+			var swaying_model := _create_swaying_model(exo_scene, size, phase)
+			rock.add_child(swaying_model)
+			_collect_hit_flash_materials(swaying_model, hit_flash_materials)
 		elif visual_type == "energy_shield_sphere":
 			var shield_sphere := _create_energy_shield_sphere(size, phase, exo_profile)
 			rock.add_child(shield_sphere)
@@ -332,6 +340,7 @@ func _spawn_asteroids() -> void:
 			for child in exo_inst.find_children("*", "MeshInstance3D", true, false):
 				(child as MeshInstance3D).material_override = wire_mat
 			rock.add_child(exo_inst)
+			hit_flash_materials.append(wire_mat)
 
 		# 2. Inner "Ball of Light" (2-triangle camera-facing procedural glow quad)
 		var core_mi := MeshInstance3D.new()
@@ -346,6 +355,8 @@ func _spawn_asteroids() -> void:
 		core_mi.material_override = orb_mat
 		core_mi.position = Vector3.ZERO
 		rock.add_child(core_mi)
+		hit_flash_materials.append(orb_mat)
+		rock.call("configure_hit_flash", hit_flash_materials)
 
 		var col := CollisionShape3D.new()
 		var shape := SphereShape3D.new()
@@ -361,6 +372,13 @@ func _spawn_asteroids() -> void:
 			"node": rock,
 			"spin": Vector3(_rng.randf_range(-0.5, 0.5), _rng.randf_range(-0.5, 0.5), 0.0)
 		})
+
+
+func _collect_hit_flash_materials(root: Node3D, materials: Array[ShaderMaterial]) -> void:
+	for child in root.find_children("*", "MeshInstance3D", true, false):
+		var material := (child as MeshInstance3D).material_override as ShaderMaterial
+		if is_instance_valid(material) and not materials.has(material):
+			materials.append(material)
 
 
 func _create_metaballs_cube(size: float, phase: float, exo_profile: Dictionary) -> MeshInstance3D:

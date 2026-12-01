@@ -1014,7 +1014,7 @@ func replace_with_next_level() -> Array[Node]:
 	new_spawner.set_script(WORLD_SPAWNER_SCRIPT)
 	scene.add_child(new_spawner)
 
-	SFX.play("ship_intro", -14.0, 0.02)
+	# SFX.play("ship_intro", -14.0, 0.02)
 	if is_instance_valid(old_spawner):
 		old_spawner.queue_free()
 	queue_free()

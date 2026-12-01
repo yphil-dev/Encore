@@ -14,6 +14,7 @@ uniform float metallic : hint_range(0.0, 1.0) = 0.0;
 uniform float roughness : hint_range(0.0, 1.0) = 1.0;
 uniform float specular : hint_range(0.0, 1.0) = 0.5;
 uniform float opacity : hint_range(0.0, 1.0) = 1.0;
+uniform float hit_flash : hint_range(0.0, 1.0) = 0.0;
 
 
 void vertex() {
@@ -24,7 +25,8 @@ void vertex() {
 
 
 void fragment() {
-	ALBEDO = albedo_color.rgb;
+	ALBEDO = mix(albedo_color.rgb, vec3(1.0), hit_flash * 0.90);
+	EMISSION = vec3(hit_flash * 1.8);
 	METALLIC = metallic;
 	ROUGHNESS = roughness;
 	SPECULAR = specular;

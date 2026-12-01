@@ -1402,14 +1402,32 @@ func stop_adaptive_music() -> void:
 
 
 func update_music_intensity(speed_ratio: float, is_accelerating: bool, delta: float) -> void:
-	# Stem 2 fades in as soon as the ship moves (> 12% speed)
+	var full_mix_unlocked := _is_full_music_mix_unlocked()
+
 	if is_instance_valid(_stem_2):
 		var move_gain := clampf((speed_ratio - 0.10) / 0.22, 0.0, 1.0)
+		if not full_mix_unlocked:
+			move_gain = clampf((speed_ratio - 0.72) / 0.25, 0.0, 1.0)
 		var target_2_db := lerpf(-80.0, -2.5, move_gain) if move_gain > 0.01 else -80.0
 		_stem_2.volume_db = lerpf(_stem_2.volume_db, target_2_db, clampf(delta * 5.0, 0.0, 1.0))
 
-	# Stem 3 fades in when accelerating / boosting (> 65% speed or active thrust)
 	if is_instance_valid(_stem_3):
-		var boost_target := 1.0 if (is_accelerating and speed_ratio > 0.55) else clampf((speed_ratio - 0.72) / 0.25, 0.0, 1.0)
+		var boost_target := 0.0
+		if full_mix_unlocked:
+			boost_target = 1.0 if (is_accelerating and speed_ratio > 0.55) else clampf((speed_ratio - 0.72) / 0.25, 0.0, 1.0)
 		var target_3_db := lerpf(-80.0, -3.0, boost_target) if boost_target > 0.01 else -80.0
 		_stem_3.volume_db = lerpf(_stem_3.volume_db, target_3_db, clampf(delta * 4.5, 0.0, 1.0))
+
+
+func _is_full_music_mix_unlocked() -> bool:
+	var scene := get_tree().current_scene
+	if not is_instance_valid(scene):
+		return false
+	var spawner := scene.get_node_or_null("CourseSpawner")
+	if not is_instance_valid(spawner):
+		return false
+	var exos_total := int(spawner.get("_exos_total"))
+	if exos_total <= 0:
+		return false
+	var exos_destroyed := int(spawner.get("_exos_destroyed"))
+	return float(exos_destroyed) / float(exos_total) >= GameData.MUSIC_FULL_MIX_EXO_RATIO

@@ -1,7 +1,6 @@
 extends Area3D
 
 # Attack modes:
-# ram: direct collision course toward the player.
 # orbit_shot: maintains a medium orbit and fires aimed bursts.
 # flank_burst: alternates aggressive side approaches and fires while flanking.
 # lead_volley: maintains long range and fires alternating spread bursts.
@@ -38,6 +37,8 @@ var _rotor_audio: AudioStreamPlayer3D = null
 
 var hp: int = 1
 var speed: float = 16.0
+var ship_distance: float = 5.0
+var horiz_level_time: float = 0.65
 var steering_response: float = 3.4
 var aim_evasion_strength: float = 0.0
 var score_value: int = 100
@@ -58,7 +59,7 @@ var _strafe_sign: float = 1.0
 var _horizon_up: Vector3 = Vector3.UP
 
 var enemy_name: String = "DRONE"
-var attack_mode: String = "ram"
+var attack_mode: String = "orbit_shot"
 var debug_catalog_index: int = -1
 
 var _model_root: Node3D
@@ -68,7 +69,6 @@ var _preferred_range: float = 65.0
 
 const HIT_COOLDOWN: float = 0.05
 const DEPLOYMENT_RAMP_TIME: float = 3.0
-const HORIZON_ALIGNMENT_RATE: float = 2.4
 
 var _deployment_timer: float = 0.0
 var _deployment_direction: Vector3 = Vector3.ZERO
@@ -107,7 +107,6 @@ func _ready() -> void:
 	_spin_speed = randf_range(0.8, 2.2)
 
 
-	body_entered.connect(_on_body_entered)
 
 
 var _hover_timer: float = 0.0
@@ -144,9 +143,7 @@ func _physics_process(delta: float) -> void:
 	_update_player_horizon(delta)
 	var to_player := _player.global_position - global_position
 	var dist := to_player.length()
-	if dist < 0.01:
-		return
-	var dir := to_player / dist
+	var dir := to_player / dist if dist >= 0.01 else -global_transform.basis.z.normalized()
 	var prev_vel := _vel
 
 	if _deployment_timer > 0.0:
@@ -155,8 +152,10 @@ func _physics_process(delta: float) -> void:
 		var eased_progress := smoothstep(0.0, 1.0, deployment_progress)
 		var exit_speed := maxf(_deployment_start_speed, speed * 0.65)
 		var deployment_speed := lerpf(_deployment_start_speed, exit_speed, eased_progress)
-		_vel = _vel.lerp(_deployment_direction * deployment_speed, clampf(delta * 1.25, 0.0, 1.0))
+		var deployment_velocity := _apply_player_avoidance(_deployment_direction * deployment_speed, dir, dist)
+		_vel = _vel.lerp(deployment_velocity, clampf(delta * 1.25, 0.0, 1.0))
 		global_position += _vel * delta
+		_enforce_player_clearance()
 		_apply_orientation(delta, to_player, prev_vel)
 		_update_propulsion_trail()
 		_clamp_to_arena()
@@ -164,17 +163,13 @@ func _physics_process(delta: float) -> void:
 
 	_update_attack_burst(delta)
 
-	# 1. RAM mode: charges directly into player hull
-	if attack_mode == "ram" and dist <= 3.8 and _retreat_timer <= 0.0:
-		_collide_with_player()
-		return
-
 	# Back off after taking a hit
 	if _retreat_timer > 0.0:
 		_retreat_timer -= delta
 		var away := (-dir + Vector3(0.0, 0.25, 0.0)).normalized()
 		_vel = _vel.lerp(away * (speed * 0.85), 4.5 * delta)
 		global_position += _vel * delta
+		_enforce_player_clearance()
 		_apply_orientation(delta, to_player, prev_vel)
 		_update_missile_cannon(delta, dist)
 		_clamp_to_arena()
@@ -188,13 +183,14 @@ func _physics_process(delta: float) -> void:
 	if not _is_tank:
 		if _hover_timer > 0.0:
 			_hover_timer -= delta
-			_vel = _vel.lerp(Vector3.ZERO, 7.0 * delta)
+			var hover_velocity := _apply_player_avoidance(Vector3.ZERO, dir, dist)
+			_vel = _vel.lerp(hover_velocity, clampf(7.0 * delta, 0.0, 1.0))
 			global_position += _vel * delta
+			_enforce_player_clearance()
 			_apply_orientation(delta, to_player, prev_vel)
-			if attack_mode != "ram":
-				_fire_timer -= delta
-				if _fire_timer <= 0.0 and dist < 240.0:
-					_execute_attack_volley(dist)
+			_fire_timer -= delta
+			if _fire_timer <= 0.0 and dist < 240.0:
+				_execute_attack_volley(dist)
 			_clamp_to_arena()
 			return
 
@@ -211,8 +207,6 @@ func _physics_process(delta: float) -> void:
 
 	# 2. Movement & Firing by attack_mode
 	match attack_mode:
-		"ram":
-			desired = dir * speed
 		"orbit_shot":
 			var range_err := dist - _preferred_range
 			var radial := clampf(range_err / 25.0, -0.85, 1.0)
@@ -258,9 +252,12 @@ func _physics_process(delta: float) -> void:
 		desired += _get_aim_evasion_vector(dir) * aim_evasion_strength
 		desired = desired.limit_length(speed)
 
+	desired = _apply_player_avoidance(desired, dir, dist)
+
 	var accel_rate := 2.2 if _is_tank else steering_response
 	_vel = _vel.lerp(desired, clampf(accel_rate * delta, 0.0, 1.0))
 	global_position += _vel * delta
+	_enforce_player_clearance()
 	_apply_orientation(delta, to_player, prev_vel)
 	_update_propulsion_trail()
 
@@ -284,7 +281,8 @@ func _update_patrol_and_defend(delta: float, to_player: Vector3, dist: float, pr
 			var target_y := clampf(_player.global_position.y + _wing_altitude_offset, 12.0, 136.0)
 			var vertical_correction := clampf((target_y - global_position.y) / 38.0, -0.3, 0.3)
 			var patrol_direction := (tangent + inward * radial_correction + Vector3.UP * vertical_correction).normalized()
-			_vel = _vel.lerp(patrol_direction * speed, clampf(delta * steering_response, 0.0, 1.0))
+			var patrol_velocity := _apply_player_avoidance(patrol_direction * speed, to_player.normalized(), dist)
+			_vel = _vel.lerp(patrol_velocity, clampf(delta * steering_response, 0.0, 1.0))
 			global_position += _vel * delta
 			_apply_wing_orientation(delta, _vel, prev_vel, false)
 			if _wing_attack_cooldown <= 0.0:
@@ -293,7 +291,11 @@ func _update_patrol_and_defend(delta: float, to_player: Vector3, dist: float, pr
 
 		WingAttackState.PIVOT:
 			_wing_state_timer -= delta
-			_vel = _vel.move_toward(Vector3.ZERO, speed * 3.0 * delta)
+			var pivot_velocity := _apply_player_avoidance(Vector3.ZERO, to_player.normalized(), dist)
+			if pivot_velocity.length_squared() > 0.01:
+				_vel = _vel.lerp(pivot_velocity, clampf(delta * steering_response, 0.0, 1.0))
+			else:
+				_vel = _vel.move_toward(Vector3.ZERO, speed * 3.0 * delta)
 			global_position += _vel * delta
 			_apply_wing_orientation(delta, to_player, prev_vel, true)
 			if _wing_state_timer <= 0.0 or _vel.length() <= 2.0:
@@ -302,7 +304,8 @@ func _update_patrol_and_defend(delta: float, to_player: Vector3, dist: float, pr
 
 		WingAttackState.APPROACH:
 			var approach_dir := to_player.normalized()
-			_vel = _vel.lerp(approach_dir * speed * 0.72, clampf(delta * steering_response, 0.0, 1.0))
+			var approach_velocity := _apply_player_avoidance(approach_dir * speed * 0.72, approach_dir, dist)
+			_vel = _vel.lerp(approach_velocity, clampf(delta * steering_response, 0.0, 1.0))
 			global_position += _vel * delta
 			_apply_wing_orientation(delta, to_player, prev_vel, true)
 			if global_position.distance_to(_wing_approach_origin) >= _wing_approach_distance or dist <= 18.0:
@@ -310,7 +313,11 @@ func _update_patrol_and_defend(delta: float, to_player: Vector3, dist: float, pr
 				_wing_burst_started = false
 
 		WingAttackState.FIRE:
-			_vel = _vel.move_toward(Vector3.ZERO, speed * 3.4 * delta)
+			var fire_velocity := _apply_player_avoidance(Vector3.ZERO, to_player.normalized(), dist)
+			if fire_velocity.length_squared() > 0.01:
+				_vel = _vel.lerp(fire_velocity, clampf(delta * steering_response, 0.0, 1.0))
+			else:
+				_vel = _vel.move_toward(Vector3.ZERO, speed * 3.4 * delta)
 			global_position += _vel * delta
 			_apply_wing_orientation(delta, to_player, prev_vel, true)
 			if not _wing_burst_started and _vel.length() <= maxf(2.0, speed * 0.08):
@@ -327,7 +334,8 @@ func _update_patrol_and_defend(delta: float, to_player: Vector3, dist: float, pr
 
 		WingAttackState.EVADE:
 			_wing_state_timer -= delta
-			_vel = _vel.lerp(_wing_evade_direction * speed, clampf(delta * steering_response * 1.4, 0.0, 1.0))
+			var evade_velocity := _apply_player_avoidance(_wing_evade_direction * speed, to_player.normalized(), dist)
+			_vel = _vel.lerp(evade_velocity, clampf(delta * steering_response * 1.4, 0.0, 1.0))
 			global_position += _vel * delta
 			_apply_wing_orientation(delta, _vel, prev_vel, false, _strafe_sign * 1.15)
 			if _wing_state_timer <= 0.0:
@@ -335,6 +343,7 @@ func _update_patrol_and_defend(delta: float, to_player: Vector3, dist: float, pr
 				_wing_state = WingAttackState.PATROL
 				_wing_attack_cooldown = _attack_cadence
 
+	_enforce_player_clearance()
 	_update_propulsion_trail()
 	if is_instance_valid(_rotor_audio):
 		var spd_ratio := clampf(_vel.length() / maxf(speed, 1.0), 0.0, 1.3)
@@ -354,7 +363,39 @@ func _update_player_horizon(delta: float) -> void:
 		rotation_axis = _player.global_transform.basis.x.normalized()
 	else:
 		rotation_axis = rotation_axis.normalized()
-	_horizon_up = _horizon_up.rotated(rotation_axis, minf(angle, HORIZON_ALIGNMENT_RATE * delta)).normalized()
+	var alignment_rate := (PI * 0.5) / maxf(horiz_level_time, 0.01)
+	_horizon_up = _horizon_up.rotated(rotation_axis, minf(angle, alignment_rate * delta)).normalized()
+
+
+func _apply_player_avoidance(desired: Vector3, dir_to_player: Vector3, dist: float) -> Vector3:
+	var avoidance_span := GameData.ENEMY_PLAYER_AVOIDANCE_DISTANCE - GameData.ENEMY_PLAYER_MIN_DISTANCE
+	var avoidance_distance := ship_distance + maxf(avoidance_span, 0.01)
+	if dist >= avoidance_distance:
+		return desired
+	var distance_span := avoidance_distance - ship_distance
+	var proximity := 1.0 - clampf((dist - ship_distance) / distance_span, 0.0, 1.0)
+	var avoidance_weight := smoothstep(0.0, 1.0, proximity)
+	var away := -dir_to_player.normalized()
+	if away.length_squared() < 0.01:
+		away = global_transform.basis.z.normalized()
+	var escape_speed := maxf(speed * 1.2, desired.length())
+	return desired.lerp(away * escape_speed, avoidance_weight)
+
+
+func _enforce_player_clearance() -> void:
+	if not is_instance_valid(_player):
+		return
+	var from_player := global_position - _player.global_position
+	var dist := from_player.length()
+	if dist >= ship_distance:
+		return
+	var away := from_player.normalized()
+	if away.length_squared() < 0.01:
+		away = global_transform.basis.z.normalized()
+	global_position = _player.global_position + away * ship_distance
+	var outward_speed := _vel.dot(away)
+	if outward_speed < 0.0:
+		_vel -= away * outward_speed
 
 
 func _get_horizon_up_for(forward: Vector3) -> Vector3:
@@ -502,6 +543,7 @@ func _clamp_to_arena() -> void:
 	global_position.x = clampf(global_position.x, -132.0, 132.0)
 	global_position.z = clampf(global_position.z, -132.0, 132.0)
 	global_position.y = clampf(global_position.y, 6.0, 142.0)
+	_enforce_player_clearance()
 
 
 func set_spit_velocity(vel: Vector3) -> void:
@@ -535,6 +577,8 @@ func _build_enemy_visual() -> void:
 	enemy_name = str(entry.get("name", "DRONE")).to_upper()
 	hp = int(profile.get("hit_points", 1))
 	speed = float(profile.get("movement_speed", 16.0))
+	ship_distance = maxf(0.0, float(profile.get("ship_distance", GameData.ENEMY_PLAYER_MIN_DISTANCE)))
+	horiz_level_time = maxf(0.01, float(profile.get("horiz_level_time", 0.65)))
 	steering_response = float(profile.get("steering_response", 3.4))
 	aim_evasion_strength = float(profile.get("aim_evasion_strength", 0.0))
 	score_value = int(profile.get("score_value", 100))
@@ -544,7 +588,7 @@ func _build_enemy_visual() -> void:
 	_hit_retreat_duration = float(profile.get("hit_retreat_duration", 1.05))
 
 	var is_wireframe: bool = bool(entry.get("wireframe", false))
-	attack_mode = str(entry.get("attack_mode", "ram"))
+	attack_mode = str(entry.get("attack_mode", "orbit_shot"))
 	_projectile_speed = float(profile.get("projectile_speed", 65.0))
 	_attack_cadence = float(profile.get("attack_cadence", 2.0))
 	_burst_shot_count = maxi(1, int(profile.get("burst_shot_count", 1)))
@@ -816,21 +860,6 @@ func _die(silent: bool = false) -> void:
 	if root and root.has_method("on_enemy_killed"):
 		root.on_enemy_killed(global_position, _color)
 	queue_free()
-
-func _on_body_entered(body: Node) -> void:
-	if body == _player:
-		_collide_with_player()
-
-func _collide_with_player() -> void:
-	if not is_instance_valid(_player) or _hit_cooldown > 0.0:
-		return
-	if _player.has_method("take_damage"):
-		_player.take_damage(1)
-	var push := (_player.global_position - global_position).normalized()
-	if push.length_squared() > 0.01 and _player is CharacterBody3D:
-		_player.velocity = push * 6.5
-	register_hit(_player.global_position, 1)
-
 
 func _flash_muzzle() -> void:
 	for m_mat in _muzzle_mats:
