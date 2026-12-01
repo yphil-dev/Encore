@@ -211,6 +211,8 @@ func _spawn_warning() -> void:
 	warn_mat.albedo_color = Color(1.0, 0.15, 0.35, 0.85)
 
 	_warn = MeshInstance3D.new()
+	_warn.name = "PillarSpawnWarning"
+	_warn.add_to_group("pillar_spawn_warning")
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(cell_size * 0.96, cell_size * 0.96)
 	_warn.mesh = plane

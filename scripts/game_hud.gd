@@ -679,7 +679,7 @@ func show_victory_title_and_ticker(fade_duration: float) -> void:
 	_victory_ticker = VICTORY_TICKER_SCRIPT.new() as Control
 	_victory_ticker.name = "VictoryTicker"
 	_victory_ticker.set_anchors_preset(Control.PRESET_CENTER)
-	_victory_ticker.position = Vector2(-185.0, 135.0)
+	_victory_ticker.position = Vector2(-185.0, 105.0)
 	_victory_ticker.size = Vector2(370.0, 40.0)
 	_victory_ticker.modulate.a = 0.0
 	add_child(_victory_ticker)

@@ -17,8 +17,9 @@ func _process(delta: float) -> void:
 	if _hostile_purge_remaining > 0.0:
 		_hostile_purge_remaining = maxf(_hostile_purge_remaining - delta, 0.0)
 		_purge_all_hostiles()
+		_free_group_immediately("pillar_spawn_warning")
 	if is_instance_valid(_planet_sphere):
-		_planet_sphere.rotate_y(delta * 0.003)
+		_planet_sphere.rotate_y(delta * 0.01)
 
 
 func start(grid: Node) -> void:
@@ -43,6 +44,7 @@ func _run_sequence(grid: Node) -> void:
 	_clear_group("player_missile")
 	_clear_group("bonus")
 	_free_group_immediately("enemy_projectile")
+	_free_group_immediately("pillar_spawn_warning")
 	_freeze_pillars()
 	var frozen_enemies := _freeze_and_capture_enemies()
 	if is_instance_valid(spawner):
@@ -180,18 +182,59 @@ func _reveal_daylight_planet(scene: Node, player: Node, duration: float) -> void
 	if is_instance_valid(world_environment) and world_environment.environment != null:
 		var environment := world_environment.environment.duplicate() as Environment
 		world_environment.environment = environment
-		environment.background_mode = Environment.BG_COLOR
-		environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+
+		var sky_material := ProceduralSkyMaterial.new()
+		sky_material.sky_top_color = Color(0.015, 0.025, 0.055, 1.0)
+		sky_material.sky_horizon_color = Color(0.025, 0.04, 0.075, 1.0)
+		sky_material.ground_bottom_color = Color(0.012, 0.018, 0.025, 1.0)
+		sky_material.ground_horizon_color = Color(0.025, 0.04, 0.075, 1.0)
+		sky_material.sky_curve = 0.12
+		sky_material.ground_curve = 0.08
+		sky_material.sky_energy_multiplier = 0.18
+		sky_material.ground_energy_multiplier = 0.22
+		sky_material.sun_angle_max = 8.0
+		sky_material.sun_curve = 0.08
+
+		var daylight_sky := Sky.new()
+		daylight_sky.sky_material = sky_material
+		environment.background_mode = Environment.BG_SKY
+		environment.sky = daylight_sky
+		environment.background_energy_multiplier = 0.28
+		environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+		environment.ambient_light_color = Color(0.62, 0.72, 0.82, 1.0)
+		environment.ambient_light_sky_contribution = 0.72
+		environment.ambient_light_energy = 0.22
+		environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+		environment.tonemap_exposure = 0.88
+		environment.tonemap_white = 1.35
+		environment.fog_enabled = true
+		environment.fog_light_color = Color(0.46, 0.57, 0.66, 1.0)
+		environment.fog_light_energy = 0.55
+		environment.fog_sun_scatter = 0.18
+		environment.fog_density = 0.0
+		environment.fog_aerial_perspective = 0.5
+		environment.fog_sky_affect = 0.38
+
 		var environment_tween := create_tween().set_parallel(true)
-		environment_tween.tween_property(environment, "background_color", Color(0.58, 0.77, 0.96, 1.0), duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		environment_tween.tween_property(environment, "ambient_light_color", Color(0.84, 0.91, 1.0, 1.0), duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		environment_tween.tween_property(environment, "ambient_light_energy", 1.15, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		var horizon_color := Color(0.62, 0.75, 0.86, 1.0)
+		environment_tween.tween_property(sky_material, "sky_top_color", Color(0.12, 0.32, 0.62, 1.0), duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		environment_tween.tween_property(sky_material, "sky_horizon_color", horizon_color, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		environment_tween.tween_property(sky_material, "ground_bottom_color", Color(0.055, 0.10, 0.16, 1.0), duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		environment_tween.tween_property(sky_material, "ground_horizon_color", horizon_color, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		environment_tween.tween_property(sky_material, "sky_energy_multiplier", 0.88, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		environment_tween.tween_property(sky_material, "ground_energy_multiplier", 0.72, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		environment_tween.tween_property(environment, "background_energy_multiplier", 0.92, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		environment_tween.tween_property(environment, "ambient_light_energy", 0.62, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		environment_tween.tween_property(environment, "fog_density", 0.0025, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 	var daylight := scene.get_node_or_null("DirectionalLight3D") as DirectionalLight3D
 	if is_instance_valid(daylight):
 		var light_tween := create_tween().set_parallel(true)
-		light_tween.tween_property(daylight, "light_color", Color(1.0, 0.96, 0.86, 1.0), duration)
-		light_tween.tween_property(daylight, "light_energy", 2.5, duration)
+		light_tween.tween_property(daylight, "light_color", Color(1.0, 0.91, 0.78, 1.0), duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		daylight.shadow_enabled = true
+		light_tween.tween_property(daylight, "light_energy", 1.55, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+	_spawn_crescent_moon(scene, duration)
 
 	var camera: Camera3D = null
 	if is_instance_valid(player):
@@ -201,25 +244,126 @@ func _reveal_daylight_planet(scene: Node, player: Node, duration: float) -> void
 		return
 
 	var sphere_mesh := SphereMesh.new()
-	sphere_mesh.radius = 90.0
-	sphere_mesh.height = 180.0
-	sphere_mesh.radial_segments = 128
-	sphere_mesh.rings = 64
+	sphere_mesh.radius = 166.5
+	sphere_mesh.height = 333.0
+	sphere_mesh.radial_segments = 256
+	sphere_mesh.rings = 128
 	var planet_material := StandardMaterial3D.new()
-	planet_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	planet_material.albedo_texture = PLANET_TEXTURE
-	planet_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	planet_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	planet_material.roughness = 0.92
 	sphere_mesh.material = planet_material
 
 	_planet_sphere = MeshInstance3D.new()
 	_planet_sphere.name = "VictoryPlanet"
 	_planet_sphere.mesh = sphere_mesh
-	_planet_sphere.position = Vector3(0.0, -128.0, -75.0)
-	_planet_sphere.rotation.y = PI
+	_planet_sphere.position = Vector3(0.0, -245.0, -100.0)
+	_planet_sphere.rotation = Vector3(deg_to_rad(90.0), PI, 0.0)
+	_planet_sphere.scale = Vector3.ONE * GameData.VICTORY_PLANET_SCALE
 	_planet_sphere.transparency = 1.0
 	camera.add_child(_planet_sphere)
+	_add_polygon_clouds(_planet_sphere, sphere_mesh.radius)
 
 	var reveal_tween := create_tween().set_parallel(true)
-	reveal_tween.tween_property(_planet_sphere, "position:y", -112.0, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	reveal_tween.tween_property(_planet_sphere, "position:y", -227.5, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	reveal_tween.tween_property(_planet_sphere, "transparency", 0.0, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	await reveal_tween.finished
+
+
+func _spawn_crescent_moon(scene: Node, duration: float) -> void:
+	var moon_layer := CanvasLayer.new()
+	moon_layer.name = "VictoryMoonLayer"
+	moon_layer.layer = 8
+	scene.add_child(moon_layer)
+
+	var moon := Polygon2D.new()
+	moon.name = "VictoryCrescentMoon"
+	var radius := 48.0
+	var inner_offset := radius * 0.45
+	var points := PackedVector2Array()
+	for i in range(29):
+		var angle := lerpf(deg_to_rad(77.0), deg_to_rad(283.0), float(i) / 28.0)
+		points.append(Vector2(cos(angle), sin(angle)) * radius)
+	for i in range(23):
+		var angle := lerpf(deg_to_rad(257.0), deg_to_rad(103.0), float(i) / 22.0)
+		points.append(Vector2(inner_offset, 0.0) + Vector2(cos(angle), sin(angle)) * radius)
+	moon.polygon = points
+	moon.color = Color(0.90, 0.94, 1.0, 0.0)
+	moon.position = get_viewport().get_visible_rect().size * Vector2(0.84, 0.19)
+	moon.rotation = deg_to_rad(-12.0)
+	moon_layer.add_child(moon)
+
+	var tween := create_tween()
+	tween.tween_property(moon, "color:a", 0.48, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+func _add_polygon_clouds(planet: Node3D, planet_radius: float) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261218
+
+	var cloud_material := StandardMaterial3D.new()
+	cloud_material.albedo_color = Color(0.82, 0.86, 0.88, 1.0)
+	cloud_material.roughness = 1.0
+	var cloud_meshes: Array[ArrayMesh] = []
+	for variant_index in range(7):
+		cloud_meshes.append(_make_flat_cloud_polygon(rng, cloud_material))
+
+	for cluster_index in range(30):
+		var latitude_y := rng.randf_range(-0.72, 0.72)
+		var longitude := rng.randf_range(0.0, TAU)
+		var horizontal := sqrt(maxf(1.0 - latitude_y * latitude_y, 0.0))
+		var direction := Vector3(cos(longitude) * horizontal, latitude_y, sin(longitude) * horizontal)
+		var tangent_x := Vector3.UP.cross(direction).normalized()
+		if tangent_x.length_squared() < 0.01:
+			tangent_x = Vector3.RIGHT.cross(direction).normalized()
+		var tangent_y := direction.cross(tangent_x).normalized()
+
+		var cluster := Node3D.new()
+		cluster.name = "CloudCluster%02d" % cluster_index
+		planet.add_child(cluster)
+		cluster.position = direction * (planet_radius + 8.0)
+		cluster.basis = Basis(tangent_x, tangent_y, direction)
+
+		var blob_count := rng.randi_range(3, 6)
+		for blob_index in range(blob_count):
+			var blob := MeshInstance3D.new()
+			blob.mesh = cloud_meshes[rng.randi_range(0, cloud_meshes.size() - 1)]
+			blob.position = Vector3(
+				rng.randf_range(-11.0, 11.0),
+				rng.randf_range(-5.5, 5.5),
+				rng.randf_range(-0.25, 0.25)
+			)
+			blob.scale = Vector3(
+				rng.randf_range(7.0, 16.0),
+				rng.randf_range(3.0, 7.5),
+				1.0
+			)
+			blob.rotation.z = rng.randf_range(-0.55, 0.55)
+			blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			cluster.add_child(blob)
+
+
+func _make_flat_cloud_polygon(rng: RandomNumberGenerator, material: Material) -> ArrayMesh:
+	var vertex_count := rng.randi_range(7, 11)
+	var vertices := PackedVector3Array([Vector3.ZERO])
+	var normals := PackedVector3Array([Vector3.FORWARD])
+	var indices := PackedInt32Array()
+	for i in range(vertex_count):
+		var angle := TAU * float(i) / float(vertex_count)
+		var radius := rng.randf_range(0.72, 1.18)
+		vertices.append(Vector3(cos(angle) * radius, sin(angle) * radius, 0.0))
+		normals.append(Vector3.FORWARD)
+	for i in range(vertex_count):
+		indices.append(0)
+		indices.append(i + 1)
+		indices.append(((i + 1) % vertex_count) + 1)
+
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, material)
+	return mesh

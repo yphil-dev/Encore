@@ -13,6 +13,7 @@ const VICTORY_ROOM_FADE_DURATION: float = 0.5
 const VICTORY_SHIP_TURN_DURATION: float = 6.0
 const VICTORY_STARFIELD_DESCENT_DURATION: float = 3.0
 const VICTORY_PLANET_REVEAL_DURATION: float = 3.0
+const VICTORY_PLANET_SCALE: float = 1.2
 const VICTORY_TITLE_FADE_DURATION: float = 3.0
 const VICTORY_MUSIC_CROSSFADE_DURATION: float = 6.0
 const VICTORY_TICKER_TEXT: String = "Encore Again encore, a late 2026 Patate PIERRE Production blah blah"

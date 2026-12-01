@@ -105,6 +105,8 @@ var _shield_visual: Node3D
 var _blast_was_pressed: bool = false
 var _victory_cinematic: bool = false
 var _victory_profile_reached: bool = false
+var _victory_rest_rotation := Vector3.ZERO
+var _victory_sway_time: float = 0.0
 
 func _ready() -> void:
 
@@ -211,7 +213,10 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(ship_mesh):
 			ship_mesh.visible = true
 			if _victory_profile_reached:
-				ship_mesh.rotate_y(delta * 0.025)
+				_victory_sway_time += delta
+				ship_mesh.rotation.x = _victory_rest_rotation.x + deg_to_rad(sin(_victory_sway_time * 0.62) * 1.0)
+				ship_mesh.rotation.y = _victory_rest_rotation.y + deg_to_rad(sin(_victory_sway_time * 0.41) * 2.5)
+				ship_mesh.rotation.z = _victory_rest_rotation.z
 		return
 
 	if _intro_timer > 0.0:
@@ -488,6 +493,7 @@ func enter_victory_cinematic() -> void:
 		return
 	_victory_cinematic = true
 	_victory_profile_reached = false
+	_victory_sway_time = 0.0
 	velocity = Vector3.ZERO
 	turn_velocity = Vector3.ZERO
 	_mouse_look_delta = Vector2.ZERO
@@ -514,11 +520,15 @@ func victory_turn_to_profile(duration: float) -> void:
 	target_rotation.x = deg_to_rad(-20.0)
 	target_rotation.y = deg_to_rad(220.0)
 	target_rotation.z = 0.0
-	var target_position := _base_mesh_pos + Vector3(0.0, 1.8, 0.0)
+	var target_position := _base_mesh_pos + Vector3(0.0, 2.0, 0.0)
 	var tween := create_tween().set_parallel(true)
 	tween.tween_property(ship_mesh, "rotation", target_rotation, duration).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_IN_OUT)
 	tween.tween_property(ship_mesh, "position", target_position, duration).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_IN_OUT)
-	tween.finished.connect(func() -> void: _victory_profile_reached = true)
+	tween.finished.connect(func() -> void:
+		_victory_rest_rotation = target_rotation
+		_victory_sway_time = 0.0
+		_victory_profile_reached = true
+	)
 
 
 func _activate_god_mode_loadout() -> void:

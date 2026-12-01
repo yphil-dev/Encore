@@ -521,7 +521,7 @@ func _spawn_pop(pos: Vector3, col: Color, radius: float) -> void:
 	get_tree().current_scene.add_child(burst)
 	burst.global_position = pos
 
-	var tw := create_tween()
+	var tw := burst.create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(burst, "scale", Vector3.ONE * 2.4, 0.25)
 	tw.tween_property(mat, "albedo_color:a", 0.0, 0.25)
@@ -926,7 +926,7 @@ func _spawn_explosion_shards(pos: Vector3, col: Color, radius: float) -> void:
 
 		var dir := Vector3(_rng.randfn(), _rng.randfn(), _rng.randfn()).normalized()
 		var target_pos := pos + dir * _rng.randf_range(6.0, 14.0)
-		var tw := create_tween()
+		var tw := shard.create_tween()
 		tw.set_parallel(true)
 		tw.tween_property(shard, "global_position", target_pos, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.tween_property(shard, "scale", Vector3.ZERO, 0.45)
