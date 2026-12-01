@@ -8,11 +8,13 @@ const BREACH_SHADER_CODE := """
 shader_type spatial;
 render_mode unshaded, cull_disabled, blend_add;
 uniform float integrity : hint_range(0.0, 1.0) = 1.0;
+uniform vec4 breach_color : source_color = vec4(1.0, 0.12, 0.01, 1.0);
 void fragment() {
-	vec3 color = vec3(0.08, 0.72, 0.34);
+	float damage_heat = (1.0 - integrity) * 0.42;
+	vec3 color = mix(breach_color.rgb, vec3(1.0, 0.025, 0.005), damage_heat);
 	ALBEDO = color;
-	EMISSION = color * 2.2;
-	ALPHA = 0.34;
+	EMISSION = color * 4.2;
+	ALPHA = 0.42;
 }
 """
 
@@ -39,6 +41,11 @@ const CELL_DIRECTIONS: Array[Vector2i] = [
 const MAX_ACTIVE_ARC_CHAINS: int = 8
 const BREACH_EXPLOSION_DURATION: float = 2.769
 const SPARK_DISCHARGE_DURATION: float = 0.175
+const ACTIVATION_DURATION: float = 5.0
+const ACTIVATION_GROW_DURATION: float = 4.5
+const ACTIVATION_RECESS_DURATION: float = 0.5
+const ACTIVATION_ORANGE := Color(1.0, 0.24, 0.008, 1.0)
+const ACTIVATION_RED := Color(1.0, 0.025, 0.004, 1.0)
 const BLUE_ARC_COLORS: Array[Color] = [
 	Color(0.02, 0.08, 0.85, 1.0),
 	Color(0.03, 0.25, 1.0, 1.0),
@@ -51,11 +58,13 @@ var hp: int = 1
 var max_hp: int = 1
 var hit_radius: float = 30.0
 
+var _activated: bool = false
 var _opened: bool = false
 var _opening: bool = false
 var _entered: bool = false
 var _width: float = 60.0
 var _cell_size: float = 20.0
+var _activation_volume_color := Color(1.0, 0.24, 0.008, 1.0)
 var _cell_offsets: Array[Vector2i] = []
 var _min_cell := Vector2i.ZERO
 var _max_cell := Vector2i.ZERO
@@ -71,6 +80,9 @@ var _arc_glow_mesh: CylinderMesh
 var _arc_core_flash_mesh: SphereMesh
 var _arc_glow_flash_mesh: SphereMesh
 var _active_arc_chains: Array[Node3D] = []
+var _outline_root: Node3D = null
+var _outline_enabled: bool = false
+var _outline_entries: Array[Dictionary] = []
 
 
 func setup(
@@ -84,6 +96,7 @@ func setup(
 	portal_color: Color
 ) -> void:
 	_cell_size = cell_size
+	_activation_volume_color = portal_color
 	var count := maxi(cell_count, 1)
 	var span := maxi(max_span, 1)
 	while span * span < count:
@@ -107,7 +120,6 @@ func setup(
 	var local_up := normal.cross(right).normalized()
 	global_transform = Transform3D(Basis(right, local_up, normal).orthonormalized(), world_center)
 
-	add_to_group("target")
 	add_to_group("room_breach")
 	monitoring = true
 	collision_layer = 0
@@ -123,8 +135,9 @@ func setup(
 
 	_build_tiles()
 	_build_portal(portal_color)
-	_build_electric_arc_sources()
-	_build_electric_arc_resources()
+	_build_perimeter_edges()
+	_build_activation_outline()
+	call_deferred("_run_activation_sequence")
 
 
 func get_hit_radius() -> float:
@@ -165,7 +178,7 @@ func allows_passage(world_position: Vector3) -> bool:
 
 
 func register_hit(_impact_from: Vector3, amount: int = 1) -> void:
-	if _opened or _opening or amount <= 0:
+	if not _activated or _opened or _opening or amount <= 0:
 		return
 	hp = maxi(hp - amount, 0)
 	var integrity := float(hp) / float(maxi(max_hp, 1))
@@ -176,18 +189,11 @@ func register_hit(_impact_from: Vector3, amount: int = 1) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if _opening:
+	if _outline_enabled and not _opening and not _opened:
+		_update_activation_outline(delta)
+	if _opening or not _activated:
 		return
 	if not _opened:
-		_cleanup_electric_arcs()
-		_arc_timer -= delta
-		if _arc_timer <= 0.0:
-			var runner_count := randi_range(1, 4)
-			for i in range(runner_count):
-				if _active_arc_chains.size() >= MAX_ACTIVE_ARC_CHAINS:
-					break
-				_spawn_electric_arc()
-			_arc_timer = randf_range(0.45, 1.10)
 		return
 	if _entered:
 		return
@@ -273,21 +279,31 @@ func _update_cell_bounds() -> void:
 	_max_cell = Vector2i(radius_x, radius_y)
 
 
-func _build_electric_arc_sources() -> void:
-	var seen_edges: Dictionary = {}
+func _build_perimeter_edges() -> void:
+	var unmatched_edges: Dictionary = {}
 	for offset in _cell_offsets:
 		var center := Vector2i(offset.x * 2, offset.y * 2)
 		var bottom_left := center + Vector2i(-1, -1)
 		var bottom_right := center + Vector2i(1, -1)
 		var top_left := center + Vector2i(-1, 1)
 		var top_right := center + Vector2i(1, 1)
-		_append_arc_source(seen_edges, bottom_left, bottom_right)
-		_append_arc_source(seen_edges, bottom_right, top_right)
-		_append_arc_source(seen_edges, top_right, top_left)
-		_append_arc_source(seen_edges, top_left, bottom_left)
+		_toggle_perimeter_edge(unmatched_edges, bottom_left, bottom_right)
+		_toggle_perimeter_edge(unmatched_edges, bottom_right, top_right)
+		_toggle_perimeter_edge(unmatched_edges, top_right, top_left)
+		_toggle_perimeter_edge(unmatched_edges, top_left, bottom_left)
+
+	var half_cell := _cell_size * 0.5
+	for edge_value in unmatched_edges.values():
+		var edge: Dictionary = edge_value
+		var first: Vector2i = edge.get("a", Vector2i.ZERO)
+		var second: Vector2i = edge.get("b", Vector2i.ZERO)
+		_perimeter_edges.append({
+			"a": Vector3(float(first.x) * half_cell, float(first.y) * half_cell, 0.18),
+			"b": Vector3(float(second.x) * half_cell, float(second.y) * half_cell, 0.18),
+		})
 
 
-func _append_arc_source(seen_edges: Dictionary, a: Vector2i, b: Vector2i) -> void:
+func _toggle_perimeter_edge(unmatched_edges: Dictionary, a: Vector2i, b: Vector2i) -> void:
 	var first := a
 	var second := b
 	if first.x > second.x or (first.x == second.x and first.y > second.y):
@@ -295,15 +311,134 @@ func _append_arc_source(seen_edges: Dictionary, a: Vector2i, b: Vector2i) -> voi
 		first = second
 		second = swap
 	var edge_key := "%d:%d:%d:%d" % [first.x, first.y, second.x, second.y]
-	if seen_edges.has(edge_key):
+	if unmatched_edges.has(edge_key):
+		unmatched_edges.erase(edge_key)
+	else:
+		unmatched_edges[edge_key] = {"a": first, "b": second}
+
+
+func _build_activation_outline() -> void:
+	_outline_root = Node3D.new()
+	_outline_root.visible = false
+	add_child(_outline_root)
+	for edge in _perimeter_edges:
+		var edge_root := Node3D.new()
+		_outline_root.add_child(edge_root)
+		var core_mat := _make_activation_material(ACTIVATION_ORANGE, 0.92, 12.0)
+		var glow_mat := _make_activation_material(ACTIVATION_RED, 0.24, 6.0)
+		_add_activation_segment(edge_root, edge.get("a", Vector3.ZERO), edge.get("b", Vector3.ZERO), 0.16, core_mat)
+		_add_activation_segment(edge_root, edge.get("a", Vector3.ZERO), edge.get("b", Vector3.ZERO), 0.52, glow_mat)
+		_outline_entries.append({
+			"root": edge_root,
+			"core": core_mat,
+			"glow": glow_mat,
+			"timer": randf_range(0.02, 0.14),
+		})
+
+
+func _make_activation_material(color: Color, alpha: float, energy: float) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	material.albedo_color = Color(color.r, color.g, color.b, alpha)
+	material.emission_enabled = true
+	material.emission = color
+	material.emission_energy_multiplier = energy
+	return material
+
+
+func _add_activation_segment(
+	root: Node3D,
+	start: Vector3,
+	finish: Vector3,
+	radius: float,
+	material: StandardMaterial3D
+) -> void:
+	var segment_vector := finish - start
+	var segment_length := segment_vector.length()
+	if segment_length <= 0.001:
 		return
-	seen_edges[edge_key] = true
-	var half_cell := _cell_size * 0.5
-	var arc_z := -0.18
-	_perimeter_edges.append({
-		"a": Vector3(float(first.x) * half_cell, float(first.y) * half_cell, arc_z),
-		"b": Vector3(float(second.x) * half_cell, float(second.y) * half_cell, arc_z),
-	})
+	var up := segment_vector / segment_length
+	var reference := Vector3.FORWARD if absf(up.dot(Vector3.FORWARD)) < 0.95 else Vector3.RIGHT
+	var right := reference.cross(up).normalized()
+	var forward := up.cross(right).normalized()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = 1.0
+	mesh.radial_segments = 6
+	mesh.rings = 1
+	var segment := MeshInstance3D.new()
+	segment.mesh = mesh
+	segment.material_override = material
+	segment.transform = Transform3D(
+		Basis(right, up * segment_length, forward),
+		(start + finish) * 0.5
+	)
+	root.add_child(segment)
+
+
+func _run_activation_sequence() -> void:
+	_spawn_activation_volumes()
+	await get_tree().create_timer(ACTIVATION_DURATION).timeout
+	if not is_instance_valid(self) or _opened or _opening:
+		return
+	_outline_root.visible = true
+	_outline_enabled = true
+	_activated = true
+	add_to_group("target")
+
+
+func _spawn_activation_volumes() -> void:
+	for offset in _cell_offsets:
+		var beam_length := randf_range(54.0, 156.0)
+		var beam_mat := _make_activation_material(_activation_volume_color, 0.34, randf_range(5.5, 8.5))
+		var beam_box := BoxMesh.new()
+		beam_box.size = Vector3(_cell_size * 0.84, _cell_size * 0.84, beam_length)
+		var beam := MeshInstance3D.new()
+		beam.mesh = beam_box
+		beam.material_override = beam_mat
+		beam.position = Vector3(
+			float(offset.x) * _cell_size,
+			float(offset.y) * _cell_size,
+			beam_length * 0.5 + 0.08
+		)
+		beam.scale = Vector3(1.0, 1.0, 0.01)
+		add_child(beam)
+		var beam_tween := beam.create_tween()
+		beam_tween.tween_property(beam, "scale", Vector3.ONE, ACTIVATION_GROW_DURATION).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		beam_tween.tween_method(func(progress: float) -> void:
+			if is_instance_valid(beam):
+				beam.scale = Vector3(1.0, 1.0, lerpf(1.0, 0.01, progress))
+				beam.transparency = progress
+		, 0.0, 1.0, ACTIVATION_RECESS_DURATION).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		beam_tween.tween_callback(beam.queue_free)
+
+
+func _update_activation_outline(delta: float) -> void:
+	for entry in _outline_entries:
+		var timer := float(entry.get("timer", 0.0)) - delta
+		if timer > 0.0:
+			entry["timer"] = timer
+			continue
+		var edge_root := entry.get("root") as Node3D
+		var core_mat := entry.get("core") as StandardMaterial3D
+		var glow_mat := entry.get("glow") as StandardMaterial3D
+		if not is_instance_valid(edge_root) or not is_instance_valid(core_mat) or not is_instance_valid(glow_mat):
+			continue
+		var visible_pulse := randf() > 0.16
+		edge_root.visible = visible_pulse
+		var fire_color := ACTIVATION_ORANGE if randf() > 0.48 else ACTIVATION_RED
+		core_mat.albedo_color = Color(fire_color.r, fire_color.g, fire_color.b, randf_range(0.72, 1.0))
+		core_mat.emission = fire_color
+		core_mat.emission_energy_multiplier = randf_range(9.0, 17.0)
+		glow_mat.albedo_color = Color(fire_color.r, fire_color.g * 0.62, fire_color.b, randf_range(0.12, 0.32))
+		glow_mat.emission = fire_color
+		glow_mat.emission_energy_multiplier = randf_range(3.5, 9.0)
+		entry["timer"] = randf_range(0.035, 0.18)
 
 
 func _build_electric_arc_resources() -> void:
@@ -687,6 +822,8 @@ func _build_tiles() -> void:
 		quad.size = Vector2(tile_size, tile_size)
 		var mat := ShaderMaterial.new()
 		mat.shader = shader
+		var tile_color := ACTIVATION_ORANGE.lerp(ACTIVATION_RED, randf_range(0.0, 0.55))
+		mat.set_shader_parameter("breach_color", tile_color)
 		quad.material = mat
 
 		var tile := MeshInstance3D.new()
@@ -724,15 +861,9 @@ func _begin_opening() -> void:
 	SFX.play("pillar_shatter", 1.5, 0.04)
 	_opening = true
 	remove_from_group("target")
-	_cleanup_electric_arcs()
-	if _active_arc_chains.is_empty():
-		var emergency_runner_count := randi_range(1, 2)
-		for i in range(emergency_runner_count):
-			_spawn_electric_arc(true)
-
-	await _blink_and_fade_electric_runners()
-	if not is_instance_valid(self):
-		return
+	_outline_enabled = false
+	if is_instance_valid(_outline_root):
+		_outline_root.visible = false
 	_eject_breach_tiles()
 	_complete_opening()
 

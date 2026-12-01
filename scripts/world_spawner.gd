@@ -2,6 +2,9 @@ extends Node3D
 
 const EXO_TARGET_SCRIPT := preload("res://scripts/exo_target.gd")
 const EXO_METABALL_SHADER := preload("res://shaders/exo_metaballs.gdshader")
+const EXO_SWAYING_SHADER := preload("res://shaders/exo_swaying.gdshader")
+const EXO_ENERGY_SHIELD_SHADER := preload("res://shaders/exo_energy_shield.gdshader")
+const EXO_IMPACT_SHIELD_SHADER := preload("res://shaders/exo_impact_shield.gdshader")
 
 const EXO_GLBS := [
 	preload("res://models/exos/Exo1.glb"),
@@ -301,8 +304,21 @@ func _spawn_asteroids() -> void:
 
 		# 1. Level-specific outer Exo visual.
 		var visual_type := str(exo_profile.get("visual_type", "model"))
+		var visual_scale := float(exo_profile.get("visual_scale", 1.0))
+		rock.set_meta(&"exo_destruction_type", str(exo_profile.get("destruction_type", "wire_shatter")))
+		rock.set_meta(&"exo_visual_size", size * visual_scale)
 		if visual_type == "metaballs_cube":
 			rock.add_child(_create_metaballs_cube(size, phase, exo_profile))
+		elif visual_type == "swaying_model":
+			rock.add_child(_create_swaying_model(exo_scene, size, phase))
+		elif visual_type == "energy_shield_sphere":
+			var shield_sphere := _create_energy_shield_sphere(size, phase, exo_profile)
+			rock.add_child(shield_sphere)
+			rock.call("configure_hit_ripples", shield_sphere, shield_sphere.material_override)
+		elif visual_type == "impact_shield_sphere":
+			var impact_sphere := _create_impact_shield_sphere(size, phase, exo_profile)
+			rock.add_child(impact_sphere)
+			rock.call("configure_impact_shader", impact_sphere, impact_sphere.material_override)
 		else:
 			var exo_inst := exo_scene.instantiate() as Node3D
 			exo_inst.position = Vector3.ZERO
@@ -333,9 +349,12 @@ func _spawn_asteroids() -> void:
 
 		var col := CollisionShape3D.new()
 		var shape := SphereShape3D.new()
-		shape.radius = size * 0.95
+		var collision_scale := float(exo_profile.get("collision_scale", 1.0))
+		shape.radius = size * 0.95 * collision_scale
 		col.shape = shape
 		rock.add_child(col)
+		if exo_profile.has("collision_scale"):
+			rock.call("set_hit_radius", shape.radius)
 
 		add_child(rock)
 		_asteroids.append({
@@ -374,6 +393,102 @@ func _create_metaballs_cube(size: float, phase: float, exo_profile: Dictionary) 
 	return cube
 
 
+func _create_swaying_model(exo_scene: PackedScene, size: float, phase: float) -> Node3D:
+	var exo_inst := exo_scene.instantiate() as Node3D
+	exo_inst.position = Vector3.ZERO
+	exo_inst.scale = Vector3.ONE * size
+
+	var sway_direction := Vector3(_rng.randfn(), _rng.randfn(), _rng.randfn()).normalized()
+	if sway_direction.length_squared() < 0.01:
+		sway_direction = Vector3.RIGHT
+	sway_direction *= _rng.randf_range(0.8, 2.2)
+	var random_color := Color.from_hsv(
+		_rng.randf(),
+		_rng.randf_range(0.65, 1.0),
+		_rng.randf_range(0.9, 1.0),
+		1.0
+	)
+
+	var material := ShaderMaterial.new()
+	material.shader = EXO_SWAYING_SHADER
+	material.set_shader_parameter("sway_amount", _rng.randf_range(0.15, 0.9))
+	material.set_shader_parameter("sway_scale", _rng.randf_range(1.0, 10.0))
+	material.set_shader_parameter("sway_duration", _rng.randf_range(0.35, 5.0))
+	material.set_shader_parameter("sway_direction", sway_direction)
+	material.set_shader_parameter("phase_offset", phase)
+	material.set_shader_parameter("albedo_color", random_color)
+	material.set_shader_parameter("metallic", _rng.randf_range(0.0, 1.0))
+	material.set_shader_parameter("roughness", _rng.randf_range(0.05, 1.0))
+	material.set_shader_parameter("specular", _rng.randf_range(0.2, 1.0))
+	material.set_shader_parameter("opacity", _rng.randf_range(0.72, 1.0))
+	for child in exo_inst.find_children("*", "MeshInstance3D", true, false):
+		(child as MeshInstance3D).material_override = material
+	return exo_inst
+
+
+func _create_energy_shield_sphere(size: float, phase: float, exo_profile: Dictionary) -> MeshInstance3D:
+	var sphere_instance := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 1.0
+	sphere.height = 2.0
+	sphere.radial_segments = 64
+	sphere.rings = 32
+	sphere_instance.mesh = sphere
+	sphere_instance.scale = Vector3.ONE * size
+	sphere_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	var shield_color: Color = exo_profile.get("pulse_color", Color(0.28, 0.85, 1.0, 1.0))
+	var material := ShaderMaterial.new()
+	material.shader = EXO_ENERGY_SHIELD_SHADER
+	material.set_shader_parameter("shield_color", shield_color)
+	material.set_shader_parameter("energy", 2.4)
+	material.set_shader_parameter("rim_power", 2.2)
+	material.set_shader_parameter("base_alpha", 0.045)
+	material.set_shader_parameter("hex_scale", 12.0)
+	material.set_shader_parameter("hex_line", 0.075)
+	material.set_shader_parameter("hex_strength", 0.55)
+	material.set_shader_parameter("scroll_speed", _rng.randf_range(-0.28, 0.28))
+	material.set_shader_parameter("pulse_speed", _rng.randf_range(1.2, 2.4))
+	material.set_shader_parameter("ripple_speed", 1.8)
+	material.set_shader_parameter("ripple_width", 0.14)
+	material.set_shader_parameter("ripple_life", 1.1)
+	material.set_shader_parameter("ripple_strength", 3.2)
+	material.set_shader_parameter("appear", 1.0)
+	material.set_shader_parameter("phase_offset", phase)
+	sphere_instance.material_override = material
+	return sphere_instance
+
+
+func _create_impact_shield_sphere(size: float, phase: float, exo_profile: Dictionary) -> MeshInstance3D:
+	var sphere_instance := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 1.0
+	sphere.height = 2.0
+	sphere.radial_segments = 72
+	sphere.rings = 36
+	sphere_instance.mesh = sphere
+	var visual_scale := float(exo_profile.get("visual_scale", 1.0))
+	sphere_instance.scale = Vector3.ONE * size * visual_scale
+	sphere_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	var shield_color: Color = exo_profile.get("shield_color", Color(0.15, 0.003, 0.001, 1.0))
+	var material := ShaderMaterial.new()
+	material.shader = EXO_IMPACT_SHIELD_SHADER
+	material.set_shader_parameter("_shield_color", Vector3(shield_color.r, shield_color.g, shield_color.b))
+	material.set_shader_parameter("_shield_color_brightness", float(exo_profile.get("shield_brightness", 5.0)))
+	material.set_shader_parameter("_shield_intensity", 1.7)
+	material.set_shader_parameter("_rotation", Vector3(0.11, 0.075, 0.045))
+	material.set_shader_parameter("_pulse_speed", 2.6)
+	material.set_shader_parameter("_pulse_strength", 0.22)
+	material.set_shader_parameter("_phase_offset", phase)
+	material.set_shader_parameter("_impact_frequency", 7.5)
+	material.set_shader_parameter("_impact_density", 6.5)
+	material.set_shader_parameter("_impact_amplitude", 4.2)
+	material.set_shader_parameter("_impact_radius", 1.1)
+	sphere_instance.material_override = material
+	return sphere_instance
+
+
 func _spawn_pop(pos: Vector3, col: Color, radius: float) -> void:
 	var burst := MeshInstance3D.new()
 	var sphere := SphereMesh.new()
@@ -403,14 +518,23 @@ func destroy_target(target: Area3D) -> void:
 	var pos := target.global_position
 	var is_drone := target.is_in_group("enemy_drone")
 	var is_exo := target.is_in_group("asteroid")
+	var exo_destruction_type := str(target.get_meta(&"exo_destruction_type", "wire_shatter"))
+	var exo_visual_size := float(target.get_meta(&"exo_visual_size", 4.0))
 
 	target.remove_from_group("target")
 	target.remove_from_group("asteroid")
 	target.queue_free()
 
 	if is_exo:
-		SFX.play("exo_shatter", -1.5, 0.12)
-		_spawn_exo_vertex_shatter(pos)
+		if exo_destruction_type == "blue_goo":
+			SFX.play_exo_liquid_splash(0.5, 0.08)
+			_spawn_blue_goo_splash(pos, exo_visual_size)
+		elif exo_destruction_type == "polygon_inferno":
+			SFX.play_exo_inferno(2.0, 0.06)
+			_spawn_polygon_inferno(pos, exo_visual_size)
+		else:
+			SFX.play("exo_shatter", -1.5, 0.12)
+			_spawn_exo_vertex_shatter(pos)
 		_exos_destroyed += 1
 		if _exos_destroyed >= _exos_total:
 			_spawn_final_exo_shockwave(pos)
@@ -422,6 +546,195 @@ func destroy_target(target: Area3D) -> void:
 		var burst_size := 2.6 if is_drone else 3.2
 		SFX.play("explosion", -1.0, 0.15)
 		_spawn_explosion_shards(pos, burst_col, burst_size)
+
+
+func _spawn_blue_goo_splash(pos: Vector3, visual_size: float) -> void:
+	var splash_radius := clampf(visual_size * 0.16, 2.2, 5.5)
+	var root := Node3D.new()
+	get_tree().current_scene.add_child(root)
+	root.global_position = pos
+
+	var droplet_mat := StandardMaterial3D.new()
+	droplet_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	droplet_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	droplet_mat.albedo_color = Color(1.35, 1.75, 2.0, 1.0)
+	droplet_mat.emission_enabled = true
+	droplet_mat.emission = Color(0.45, 0.75, 1.0)
+	droplet_mat.emission_energy_multiplier = 1.15
+
+	var foam_mat := droplet_mat.duplicate() as StandardMaterial3D
+	var foam := MeshInstance3D.new()
+	var foam_mesh := SphereMesh.new()
+	foam_mesh.radius = 1.0
+	foam_mesh.height = 2.0
+	foam_mesh.radial_segments = 14
+	foam_mesh.rings = 8
+	foam.mesh = foam_mesh
+	foam.material_override = foam_mat
+	foam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	foam.scale = Vector3.ONE * splash_radius * 0.08
+	root.add_child(foam)
+
+	var droplet_mesh := SphereMesh.new()
+	droplet_mesh.radius = 1.0
+	droplet_mesh.height = 2.0
+	droplet_mesh.radial_segments = 8
+	droplet_mesh.rings = 5
+	var droplets: Array[Dictionary] = []
+	for i in range(46):
+		var direction := Vector3(_rng.randfn(), _rng.randfn(), _rng.randfn()).normalized()
+		if direction.length_squared() < 0.01:
+			direction = Vector3.UP
+		var droplet := MeshInstance3D.new()
+		droplet.mesh = droplet_mesh
+		droplet.material_override = droplet_mat
+		droplet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var start := direction * _rng.randf_range(0.05, splash_radius * 0.18)
+		droplet.position = start
+		var radius := _rng.randf_range(0.10, 0.28) * clampf(visual_size / 20.0, 0.8, 1.35)
+		var base_scale := Vector3.ONE * radius
+		droplet.scale = base_scale
+		root.add_child(droplet)
+		droplets.append({
+			"node": droplet,
+			"start": start,
+			"travel": direction * splash_radius * _rng.randf_range(0.7, 1.45),
+			"scale": base_scale,
+		})
+
+	var duration := 0.42
+	var tween := root.create_tween()
+	tween.tween_method(func(t: float) -> void:
+		var foam_scale := lerpf(0.08, 0.72, t / 0.22) if t < 0.22 else lerpf(0.72, 0.02, (t - 0.22) / 0.78)
+		foam.scale = Vector3.ONE * splash_radius * foam_scale
+		var white_foam := Color(1.7, 2.0, 2.1, 1.0)
+		var pale_cyan := Color(0.65, 1.1, 1.35, 0.78)
+		var clear := Color(0.45, 0.8, 1.0, 0.0)
+		foam_mat.albedo_color = white_foam.lerp(clear, clampf(t * 2.8, 0.0, 1.0))
+		droplet_mat.albedo_color = white_foam.lerp(pale_cyan, clampf(t * 1.8, 0.0, 1.0)).lerp(clear, clampf((t - 0.58) / 0.42, 0.0, 1.0))
+		var travel_ease := 1.0 - pow(1.0 - t, 2.4)
+		var shrink := 1.0 if t < 0.42 else lerpf(1.0, 0.02, (t - 0.42) / 0.58)
+		for droplet_data in droplets:
+			var droplet_node: Node3D = droplet_data["node"]
+			if not is_instance_valid(droplet_node):
+				continue
+			var start: Vector3 = droplet_data["start"]
+			var travel: Vector3 = droplet_data["travel"]
+			var base_scale: Vector3 = droplet_data["scale"]
+			droplet_node.position = start + travel * travel_ease
+			droplet_node.scale = base_scale * shrink
+	, 0.0, 1.0, duration)
+	tween.tween_callback(root.queue_free)
+
+
+func _spawn_polygon_inferno(pos: Vector3, visual_size: float) -> void:
+	var effect_size := clampf(visual_size, 6.0, 24.0)
+	var root := Node3D.new()
+	get_tree().current_scene.add_child(root)
+	root.global_position = pos
+
+	var fire_mat := StandardMaterial3D.new()
+	fire_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fire_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fire_mat.albedo_color = Color(3.5, 2.8, 1.6, 1.0)
+	fire_mat.emission_enabled = true
+	fire_mat.emission = Color(1.0, 0.16, 0.015)
+	fire_mat.emission_energy_multiplier = 4.0
+
+	var ring_mat := fire_mat.duplicate() as StandardMaterial3D
+	var core := MeshInstance3D.new()
+	var core_mesh := SphereMesh.new()
+	core_mesh.radius = 1.0
+	core_mesh.height = 2.0
+	core_mesh.radial_segments = 8
+	core_mesh.rings = 4
+	core.mesh = core_mesh
+	core.material_override = fire_mat
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	core.scale = Vector3.ONE * effect_size * 0.04
+	root.add_child(core)
+
+	var rings: Array[MeshInstance3D] = []
+	for i in range(3):
+		var ring := MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.78
+		torus.outer_radius = 1.0
+		torus.rings = 12
+		torus.ring_segments = 4
+		ring.mesh = torus
+		ring.material_override = ring_mat
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ring.rotation = Vector3(_rng.randf() * TAU, _rng.randf() * TAU, _rng.randf() * TAU)
+		ring.scale = Vector3.ONE * effect_size * 0.03
+		root.add_child(ring)
+		rings.append(ring)
+
+	var shard_mesh := PrismMesh.new()
+	shard_mesh.size = Vector3(1.0, 1.4, 0.75)
+	var shards: Array[Dictionary] = []
+	for i in range(38):
+		var direction := Vector3(_rng.randfn(), _rng.randfn(), _rng.randfn()).normalized()
+		if direction.length_squared() < 0.01:
+			direction = Vector3.UP
+		var shard := MeshInstance3D.new()
+		shard.mesh = shard_mesh
+		shard.material_override = fire_mat
+		shard.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		shard.position = direction * effect_size * _rng.randf_range(0.02, 0.12)
+		shard.rotation = Vector3(_rng.randf() * TAU, _rng.randf() * TAU, _rng.randf() * TAU)
+		var shard_size := effect_size * _rng.randf_range(0.025, 0.075)
+		var base_scale := Vector3.ONE * shard_size
+		shard.scale = base_scale
+		root.add_child(shard)
+		shards.append({
+			"node": shard,
+			"start": shard.position,
+			"rotation": shard.rotation,
+			"velocity": direction * effect_size * _rng.randf_range(0.9, 1.9),
+			"spin": Vector3(_rng.randf_range(-9.0, 9.0), _rng.randf_range(-9.0, 9.0), _rng.randf_range(-9.0, 9.0)),
+			"scale": base_scale,
+		})
+
+	var duration := 1.05
+	var tween := root.create_tween()
+	tween.tween_method(func(t: float) -> void:
+		var hot_white := Color(4.0, 3.4, 2.2, 1.0)
+		var fire_orange := Color(3.2, 0.65, 0.05, 0.95)
+		var ember_red := Color(1.6, 0.06, 0.015, 0.72)
+		var ash := Color(0.2, 0.01, 0.005, 0.0)
+		if t < 0.18:
+			fire_mat.albedo_color = hot_white.lerp(fire_orange, t / 0.18)
+		elif t < 0.62:
+			fire_mat.albedo_color = fire_orange.lerp(ember_red, (t - 0.18) / 0.44)
+		else:
+			fire_mat.albedo_color = ember_red.lerp(ash, (t - 0.62) / 0.38)
+		ring_mat.albedo_color = hot_white.lerp(Color(2.5, 0.18, 0.02, 0.0), t)
+
+		var core_scale := lerpf(0.04, 0.48, t / 0.24) if t < 0.24 else lerpf(0.48, 0.01, (t - 0.24) / 0.76)
+		core.scale = Vector3.ONE * effect_size * core_scale
+		for ring_index in range(rings.size()):
+			var ring_delay := float(ring_index) * 0.08
+			var ring_t := clampf((t - ring_delay) / (1.0 - ring_delay), 0.0, 1.0)
+			rings[ring_index].scale = Vector3.ONE * lerpf(effect_size * 0.03, effect_size * (1.0 + float(ring_index) * 0.22), 1.0 - pow(1.0 - ring_t, 2.6))
+
+		var elapsed := t * duration
+		var drag := lerpf(1.0, 0.62, t)
+		var shrink := 1.0 if t < 0.5 else lerpf(1.0, 0.02, (t - 0.5) / 0.5)
+		for shard_data in shards:
+			var shard_node: Node3D = shard_data["node"]
+			if not is_instance_valid(shard_node):
+				continue
+			var start: Vector3 = shard_data["start"]
+			var velocity: Vector3 = shard_data["velocity"]
+			var start_rotation: Vector3 = shard_data["rotation"]
+			var spin: Vector3 = shard_data["spin"]
+			var base_scale: Vector3 = shard_data["scale"]
+			shard_node.position = start + velocity * elapsed * drag
+			shard_node.rotation = start_rotation + spin * elapsed
+			shard_node.scale = base_scale * shrink
+	, 0.0, 1.0, duration)
+	tween.tween_callback(root.queue_free)
 
 
 func _spawn_final_exo_shockwave(pos: Vector3) -> void:

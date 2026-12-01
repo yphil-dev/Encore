@@ -88,6 +88,8 @@ func _ready() -> void:
 	_sounds["pillar_growl"] = _gen_pillar_growl()
 	_sounds["pillar_shatter"] = _gen_pillar_shatter()
 	_sounds["exo_shatter"] = _gen_exo_shatter()
+	_sounds["exo_liquid_splash"] = _gen_exo_liquid_splash()
+	_sounds["exo_inferno"] = _gen_exo_inferno()
 	_sounds["pillar_spit"] = _gen_pillar_spit(-50.0)
 	_sounds["port_open"] = _gen_port_open(-16.0)
 	_sounds["electric_buzz"] = _gen_electric_buzz(-10.0)
@@ -262,6 +264,36 @@ func play(sound_name: String, volume_db: float = -4.0, pitch_variance: float = 0
 	p.pitch_scale = randf_range(1.0 - pitch_variance, 1.0 + pitch_variance)
 	p.bus = &"SFX"
 	p.play()
+
+
+func play_exo_liquid_splash(volume_db: float = 0.5, pitch_variance: float = 0.08) -> void:
+	var stream := _sounds.get("exo_liquid_splash", null) as AudioStream
+	if stream == null:
+		return
+	var player := AudioStreamPlayer.new()
+	player.process_mode = Node.PROCESS_MODE_ALWAYS
+	player.bus = &"SFX"
+	player.stream = stream
+	player.volume_db = volume_db + float(stream.get_meta(&"volume_db", 0.0))
+	player.pitch_scale = randf_range(1.0 - pitch_variance, 1.0 + pitch_variance)
+	player.finished.connect(player.queue_free)
+	add_child(player)
+	player.play()
+
+
+func play_exo_inferno(volume_db: float = 2.0, pitch_variance: float = 0.06) -> void:
+	var stream := _sounds.get("exo_inferno", null) as AudioStream
+	if stream == null:
+		return
+	var player := AudioStreamPlayer.new()
+	player.process_mode = Node.PROCESS_MODE_ALWAYS
+	player.bus = &"SFX"
+	player.stream = stream
+	player.volume_db = volume_db + float(stream.get_meta(&"volume_db", 0.0))
+	player.pitch_scale = randf_range(1.0 - pitch_variance, 1.0 + pitch_variance)
+	player.finished.connect(player.queue_free)
+	add_child(player)
+	player.play()
 
 
 func _gen_radio_squelch(is_closing: bool = false, volume_db: float = 0.0) -> AudioStreamWAV:
@@ -731,6 +763,80 @@ func _gen_exo_shatter(volume_db: float = 0.0) -> AudioStreamWAV:
 		var chime := (sin(p1 * TAU) * 0.45 + sin(p2 * TAU) * 0.35) * pow(1.0 - t, 1.6)
 		var sub := sin(p3 * TAU) * exp(-t * 14.0) * 0.45
 		data[i] = int(clampf(snap + chime + sub, -1.0, 1.0) * 127.0)
+
+	return _make_wav(data, volume_db)
+
+
+func _gen_exo_liquid_splash(volume_db: float = 0.0) -> AudioStreamWAV:
+	# Wet impact, low liquid body, and descending bubble pops (0.85s).
+	var count := int(SAMPLE_RATE * 0.85)
+	var data := PackedByteArray()
+	data.resize(count)
+	var filtered_noise := 0.0
+	var low_phase := 0.0
+	var bubble_phase_1 := 0.0
+	var bubble_phase_2 := 0.0
+	var bubble_phase_3 := 0.0
+
+	for i in range(count):
+		var t := float(i) / count
+		var noise := randf_range(-1.0, 1.0)
+		filtered_noise += (noise - filtered_noise) * 0.055
+
+		var low_frequency := lerpf(145.0, 42.0, pow(t, 0.42))
+		low_phase += low_frequency / SAMPLE_RATE
+		var liquid_thump := sin(low_phase * TAU) * exp(-t * 9.5) * 0.72
+		var wet_slap := filtered_noise * exp(-t * 6.2) * 1.55
+		var suction := filtered_noise * sin(t * 31.0) * pow(1.0 - t, 1.8) * 0.52
+
+		bubble_phase_1 += lerpf(470.0, 180.0, t) / SAMPLE_RATE
+		bubble_phase_2 += lerpf(360.0, 130.0, t) / SAMPLE_RATE
+		bubble_phase_3 += lerpf(620.0, 220.0, t) / SAMPLE_RATE
+		var bubble_env_1 := exp(-(t - 0.14) * 18.0) if t >= 0.14 else 0.0
+		var bubble_env_2 := exp(-(t - 0.29) * 22.0) if t >= 0.29 else 0.0
+		var bubble_env_3 := exp(-(t - 0.47) * 25.0) if t >= 0.47 else 0.0
+		var bubbles := sin(bubble_phase_1 * TAU) * bubble_env_1 * 0.34
+		bubbles += sin(bubble_phase_2 * TAU) * bubble_env_2 * 0.28
+		bubbles += sin(bubble_phase_3 * TAU) * bubble_env_3 * 0.22
+
+		var sample := liquid_thump + wet_slap + suction + bubbles
+		data[i] = int(clampf(sample, -1.0, 1.0) * 127.0)
+
+	return _make_wav(data, volume_db)
+
+
+func _gen_exo_inferno(volume_db: float = 0.0) -> AudioStreamWAV:
+	# Layered final-sector detonation: deep boom, flame roar, and sharp ember crackle (1.25s).
+	var count := int(SAMPLE_RATE * 1.25)
+	var data := PackedByteArray()
+	data.resize(count)
+	var boom_phase := 0.0
+	var second_boom_phase := 0.0
+	var filtered_noise := 0.0
+	var previous_noise := 0.0
+
+	for i in range(count):
+		var t := float(i) / count
+		var noise := randf_range(-1.0, 1.0)
+		filtered_noise += (noise - filtered_noise) * 0.035
+		var high_noise := noise - previous_noise
+		previous_noise = noise
+
+		var boom_frequency := lerpf(105.0, 28.0, pow(t, 0.38))
+		boom_phase += boom_frequency / SAMPLE_RATE
+		var boom := sin(boom_phase * TAU) * exp(-t * 5.4) * 0.82
+
+		var second_t := maxf(0.0, t - 0.16)
+		second_boom_phase += lerpf(78.0, 24.0, clampf(second_t * 2.2, 0.0, 1.0)) / SAMPLE_RATE
+		var second_env := exp(-second_t * 7.0) if t >= 0.16 else 0.0
+		var second_boom := sin(second_boom_phase * TAU) * second_env * 0.46
+
+		var roar_env := minf(t * 22.0, 1.0) * pow(1.0 - t, 1.35)
+		var flame_roar := filtered_noise * roar_env * 2.2
+		var crackle_gate := pow(maxf(0.0, sin(t * 173.0) * sin(t * 311.0)), 5.0)
+		var crackle := high_noise * crackle_gate * pow(1.0 - t, 1.8) * 0.72
+		var sample := boom + second_boom + flame_roar + crackle
+		data[i] = int(clampf(sample, -1.0, 1.0) * 127.0)
 
 	return _make_wav(data, volume_db)
 
