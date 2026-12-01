@@ -278,7 +278,7 @@ func _build_hud() -> void:
 	p_style.border_color = Color(0.2, 0.95, 1.0, 0.65)
 	p_style.set_border_width_all(2)
 	p_style.content_margin_top = 12
-	p_style.content_margin_bottom = 12
+	p_style.content_margin_bottom = 0
 	p_style.content_margin_left = 0
 	p_style.content_margin_right = 0
 	p_bg.add_theme_stylebox_override("panel", p_style)
@@ -383,7 +383,7 @@ func _build_hud() -> void:
 	v_style.border_color = Color(1.0, 0.82, 0.2, 0.85)
 	v_style.set_border_width_all(2)
 	v_style.content_margin_top = 14
-	v_style.content_margin_bottom = 18
+	v_style.content_margin_bottom = 0
 	v_style.content_margin_left = 24
 	v_style.content_margin_right = 24
 	v_bg.add_theme_stylebox_override("panel", v_style)
