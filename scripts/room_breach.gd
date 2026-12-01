@@ -83,6 +83,7 @@ var _active_arc_chains: Array[Node3D] = []
 var _outline_root: Node3D = null
 var _outline_enabled: bool = false
 var _outline_entries: Array[Dictionary] = []
+var _activation_pillars_scheduled: Dictionary = {}
 
 
 func setup(
@@ -398,24 +399,63 @@ func _spawn_activation_volumes() -> void:
 		var beam_mat := _make_activation_material(_activation_volume_color, 0.34, randf_range(5.5, 8.5))
 		var beam_box := BoxMesh.new()
 		beam_box.size = Vector3(_cell_size * 0.84, _cell_size * 0.84, beam_length)
+		var beam_root := Node3D.new()
+		beam_root.position = Vector3(float(offset.x) * _cell_size, float(offset.y) * _cell_size, -0.08)
+		beam_root.scale = Vector3(1.0, 1.0, 0.01)
+		add_child(beam_root)
 		var beam := MeshInstance3D.new()
 		beam.mesh = beam_box
 		beam.material_override = beam_mat
-		beam.position = Vector3(
-			float(offset.x) * _cell_size,
-			float(offset.y) * _cell_size,
-			beam_length * 0.5 + 0.08
-		)
-		beam.scale = Vector3(1.0, 1.0, 0.01)
-		add_child(beam)
-		var beam_tween := beam.create_tween()
-		beam_tween.tween_property(beam, "scale", Vector3.ONE, ACTIVATION_GROW_DURATION).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		beam.position.z = -beam_length * 0.5
+		beam_root.add_child(beam)
+		_schedule_pillars_in_activation_volume(offset, beam_length)
+		var beam_tween := beam_root.create_tween()
+		beam_tween.tween_property(beam_root, "scale", Vector3.ONE, ACTIVATION_GROW_DURATION).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		beam_tween.tween_method(func(progress: float) -> void:
-			if is_instance_valid(beam):
-				beam.scale = Vector3(1.0, 1.0, lerpf(1.0, 0.01, progress))
+			if is_instance_valid(beam_root) and is_instance_valid(beam):
+				beam_root.scale = Vector3(1.0, 1.0, lerpf(1.0, 0.01, progress))
 				beam.transparency = progress
 		, 0.0, 1.0, ACTIVATION_RECESS_DURATION).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		beam_tween.tween_callback(beam.queue_free)
+		beam_tween.tween_callback(beam_root.queue_free)
+
+
+func _schedule_pillars_in_activation_volume(offset: Vector2i, beam_length: float) -> void:
+	var sample_radius := _cell_size * 0.40
+	var sample_offsets: Array[Vector2] = [
+		Vector2.ZERO,
+		Vector2(sample_radius, 0.0), Vector2(-sample_radius, 0.0),
+		Vector2(0.0, sample_radius), Vector2(0.0, -sample_radius),
+		Vector2(sample_radius, sample_radius), Vector2(sample_radius, -sample_radius),
+		Vector2(-sample_radius, sample_radius), Vector2(-sample_radius, -sample_radius),
+	]
+	var cell_center := Vector2(float(offset.x) * _cell_size, float(offset.y) * _cell_size)
+	for pillar_value in get_tree().get_nodes_in_group("pillar"):
+		var pillar := pillar_value as Node3D
+		if not is_instance_valid(pillar) or not pillar.has_method("check_segment_hit"):
+			continue
+		var pillar_id := pillar.get_instance_id()
+		if _activation_pillars_scheduled.has(pillar_id):
+			continue
+		for sample in sample_offsets:
+			var ray_xy := cell_center + sample
+			var ray_start := to_global(Vector3(ray_xy.x, ray_xy.y, -0.08))
+			var ray_end := to_global(Vector3(ray_xy.x, ray_xy.y, -beam_length - 0.08))
+			var hit_value = pillar.call("check_segment_hit", ray_start, ray_end)
+			if hit_value == null:
+				continue
+			var hit_position := hit_value as Vector3
+			var local_hit := to_local(hit_position)
+			var distance_fraction := clampf((-local_hit.z - 0.08) / beam_length, 0.0, 1.0)
+			var eased_time_fraction := acos(clampf(1.0 - distance_fraction * 2.0, -1.0, 1.0)) / PI
+			_activation_pillars_scheduled[pillar_id] = true
+			_destroy_pillar_after_activation_delay(pillar, hit_position, eased_time_fraction * ACTIVATION_GROW_DURATION)
+			break
+
+
+func _destroy_pillar_after_activation_delay(pillar: Node3D, hit_position: Vector3, delay: float) -> void:
+	await get_tree().create_timer(delay).timeout
+	if is_instance_valid(pillar) and pillar.has_method("destroy_by_breach"):
+		pillar.call("destroy_by_breach", hit_position)
 
 
 func _update_activation_outline(delta: float) -> void:

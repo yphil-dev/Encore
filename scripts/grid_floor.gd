@@ -673,6 +673,7 @@ func _on_room_breach_opened() -> void:
 		_room_tunnel.name = "RoomTunnel"
 		scene.add_child(_room_tunnel)
 		var tunnel_length: Vector3 = GameData.get_level_data().get("tunnel_length", Vector3(10, 10, 10))
+		var tunnel_curved_turns := int(GameData.get_level_data().get("tunnel_curved_turns", 0))
 		var next_level_data: Dictionary = GameData.LEVELS.get(GameData.current_level)
 		var tunnel_vertex_color: Color = next_level_data.get("pillar_color", line_color)
 		_room_tunnel.call(
@@ -682,7 +683,7 @@ func _on_room_breach_opened() -> void:
 			cell_size,
 			tunnel_length,
 			tunnel_vertex_color,
-			GameData.current_level == 5,
+			tunnel_curved_turns,
 			_player,
 			SPHERE_RADIUS if _room_shape == "sphere" else 0.0
 		)

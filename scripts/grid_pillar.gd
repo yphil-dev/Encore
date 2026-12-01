@@ -356,14 +356,21 @@ func take_missile_hit(hit_pos: Vector3) -> void:
 		return
 	_shatter_pillar(hit_pos)
 
-func _shatter_pillar(hit_pos: Vector3) -> void:
+
+func destroy_by_breach(hit_pos: Vector3) -> void:
+	if _dying or not _launched:
+		return
+	_shatter_pillar(hit_pos, false)
+
+
+func _shatter_pillar(hit_pos: Vector3, award_score: bool = true) -> void:
 	if _dying or not _launched:
 		return
 	_dying = true
 	SFX.play("pillar_growl", 4.0, 0.02)
 
 	var hud := get_tree().current_scene.get_node_or_null("GameHUD")
-	if is_instance_valid(hud) and hud.has_method("add_score"):
+	if award_score and is_instance_valid(hud) and hud.has_method("add_score"):
 		hud.add_score(300)
 
 	var grid := get_tree().current_scene.get_node_or_null("GridFloor")

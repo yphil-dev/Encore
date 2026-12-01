@@ -37,7 +37,7 @@ func setup(
 	cell_size: float,
 	leg_lengths: Vector3,
 	vertex_color: Color,
-	curved_turns: bool,
+	curved_turn_count: int,
 	player: Node3D,
 	source_sphere_radius: float = 0.0
 ) -> void:
@@ -54,7 +54,7 @@ func setup(
 	_wall_material.albedo_color = Color(vertex_color.r * 0.28, vertex_color.g * 0.28, vertex_color.b * 0.28)
 	_vertex_material = _make_vertex_material(vertex_color)
 
-	_build_path(leg_lengths, curved_turns, source_sphere_radius)
+	_build_path(leg_lengths, curved_turn_count, source_sphere_radius)
 	_build_shell()
 
 
@@ -150,10 +150,11 @@ func _aperture_radius() -> float:
 	return radius
 
 
-func _build_path(leg_lengths: Vector3, curved_turns: bool, source_sphere_radius: float) -> void:
+func _build_path(leg_lengths: Vector3, curved_turn_count: int, source_sphere_radius: float) -> void:
 	var lengths: Array[int] = [maxi(1, roundi(leg_lengths.x)), maxi(1, roundi(leg_lengths.y))]
 	if roundi(leg_lengths.z) > 0:
 		lengths.append(roundi(leg_lengths.z))
+	curved_turn_count = clampi(curved_turn_count, 0, lengths.size() - 1)
 
 	if source_sphere_radius > 0.0:
 		var radius := source_sphere_radius - 10.0
@@ -166,14 +167,15 @@ func _build_path(leg_lengths: Vector3, curved_turns: bool, source_sphere_radius:
 	for leg in range(lengths.size()):
 		var last_leg := leg == lengths.size() - 1
 		var next_direction := direction if last_leg else _turned_basis(direction, randi_range(0, 3))
+		var curved_turn := not last_leg and leg < curved_turn_count
 		var steps := lengths[leg]
-		if not curved_turns:
+		if not curved_turn:
 			# A very short configured leg still has to fit both mitered ends.
 			var start_skew := _ring_skew(start.basis, direction.z)
 			var end_skew := 0.0 if last_leg else _ring_skew(_miter_basis(direction, next_direction), direction.z)
 			steps = maxi(steps, ceili((start_skew + end_skew) / _cell_size) + 1)
 		var end_position := start.origin + direction.z * (steps * _cell_size)
-		var end_basis := direction if last_leg or curved_turns else _miter_basis(direction, next_direction)
+		var end_basis := direction if last_leg or curved_turn else _miter_basis(direction, next_direction)
 		for step in range(1, steps + 1):
 			var t := float(step) / float(steps)
 			# Interpolate along the whole leg so the inside edge cannot fold back at a miter.
@@ -181,7 +183,7 @@ func _build_path(leg_lengths: Vector3, curved_turns: bool, source_sphere_radius:
 			_rings.append(Transform3D(basis, start.origin.lerp(end_position, t)))
 		if leg == lengths.size() - 2:
 			_prepare_span = maxi(0, _rings.size() - 3)
-		if not last_leg and curved_turns:
+		if curved_turn:
 			_add_curve(end_position, direction, next_direction)
 		start = _rings.back()
 		direction = next_direction
