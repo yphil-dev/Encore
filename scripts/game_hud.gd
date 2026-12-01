@@ -1,5 +1,7 @@
 extends CanvasLayer
 
+const VICTORY_TICKER_SCRIPT := preload("res://scripts/victory_ticker.gd")
+
 class TrianglePip:
 	extends Control
 	var fill_color: Color = Color.WHITE
@@ -30,12 +32,6 @@ var _laser_card: PanelContainer
 var _game_over_panel: CenterContainer
 var _game_over_restart_btn: Button
 var _game_over_menu_btn: Button
-
-var _victory_panel: CenterContainer
-var _victory_score_lbl: Label
-var _victory_best_lbl: Label
-var _victory_replay_btn: Button
-var _victory_menu_btn: Button
 
 var _pause_invert_btn: Button
 var _pause_voice_btn: Button
@@ -93,6 +89,8 @@ var _active_banner: Label
 var _active_banner_tween: Tween
 var _active_banner_is_priority: bool = false
 var _room_transitioning: bool = false
+var _victory_cinematic: bool = false
+var _victory_ticker: Control = null
 
 var font_big: Font = preload("res://fonts/MeromSans-Medium.ttf")
 var font_reg: Font = preload("res://fonts/MeromSans-Regular.ttf")
@@ -368,72 +366,6 @@ func _build_hud() -> void:
 
 	_bind_vertical_focus_loop([_game_over_restart_btn, _game_over_menu_btn])
 
-	# CENTER: Game Complete / Victory Overlay (shown after clearing final Sector 06)
-	_victory_panel = CenterContainer.new()
-	_victory_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_victory_panel.visible = false
-	_victory_panel.process_mode = Node.PROCESS_MODE_ALWAYS
-	add_child(_victory_panel)
-
-	var v_bg := PanelContainer.new()
-	v_bg.custom_minimum_size = Vector2(580, 0)
-
-	var v_style := StyleBoxFlat.new()
-	v_style.bg_color = Color(0.01, 0.02, 0.04, 0.96)
-	v_style.border_color = Color(1.0, 0.82, 0.2, 0.85)
-	v_style.set_border_width_all(2)
-	v_style.content_margin_top = 14
-	v_style.content_margin_bottom = 0
-	v_style.content_margin_left = 24
-	v_style.content_margin_right = 24
-	v_bg.add_theme_stylebox_override("panel", v_style)
-	_victory_panel.add_child(v_bg)
-
-	var v_vbox := VBoxContainer.new()
-	v_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	v_vbox.add_theme_constant_override("separation", 12)
-	v_bg.add_child(v_vbox)
-
-	var v_title := Label.new()
-	v_title.text = "OMEGA SINGULARITY LIBERATED"
-	v_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v_title.add_theme_font_override("font", font_big)
-	v_title.add_theme_font_size_override("font_size", 24)
-	v_title.add_theme_color_override("font_color", Color(1.0, 0.85, 0.25))
-	v_vbox.add_child(v_title)
-
-	var v_sub := Label.new()
-	v_sub.text = "ALL 6 SECTORS CLEARED — GRID RESTORED"
-	v_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v_sub.add_theme_font_override("font", font_reg)
-	v_sub.add_theme_font_size_override("font_size", 15)
-	v_sub.add_theme_color_override("font_color", Color(0.25, 1.0, 0.78))
-	v_vbox.add_child(v_sub)
-
-	_victory_score_lbl = Label.new()
-	_victory_score_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_victory_score_lbl.add_theme_font_override("font", font_big)
-	_victory_score_lbl.add_theme_font_size_override("font_size", 20)
-	_victory_score_lbl.add_theme_color_override("font_color", Color(0.85, 0.96, 1.0))
-	v_vbox.add_child(_victory_score_lbl)
-
-	_victory_best_lbl = Label.new()
-	_victory_best_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_victory_best_lbl.add_theme_font_override("font", font_reg)
-	_victory_best_lbl.add_theme_font_size_override("font_size", 15)
-	_victory_best_lbl.add_theme_color_override("font_color", Color(1.0, 0.78, 0.2))
-	v_vbox.add_child(_victory_best_lbl)
-
-	_victory_replay_btn = _create_menu_button("NEW RUN (SECTOR 01)", font_small)
-	_victory_replay_btn.pressed.connect(_on_victory_new_run_pressed)
-	v_vbox.add_child(_victory_replay_btn)
-
-	_victory_menu_btn = _create_menu_button("BACK TO MENU", font_small)
-	_victory_menu_btn.pressed.connect(_return_to_main_menu)
-	v_vbox.add_child(_victory_menu_btn)
-
-	_bind_vertical_focus_loop([_victory_replay_btn, _victory_menu_btn])
-
 	# SPLASH SCREEN OVERLAY (Electric Vector Wireframe Title & Credits)
 	_splash_panel = preload("res://scenes/title_screen.tscn").instantiate()
 	_splash_panel.visible = GameData.show_splash
@@ -480,6 +412,16 @@ func _build_hud() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _victory_cinematic:
+		var exit_requested: bool = (
+			(event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE)
+			or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_START)
+		)
+		if exit_requested:
+			get_viewport().set_input_as_handled()
+			_return_to_main_menu()
+		return
+
 	# Advance to Next Sector when Level Clear screen is showing
 	if is_instance_valid(_level_clear_panel) and _level_clear_panel.visible:
 		var any_mouse_btn: bool = event is InputEventMouseButton and event.pressed
@@ -494,6 +436,9 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _victory_cinematic:
+		return
+
 	# ESC Behavior:
 	# - Already on Title Screen -> ignore
 	# - On Pause Menu, Level Clear, or Game Over -> return to Main Menu
@@ -537,7 +482,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_tree().paused = false
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			if GameData.current_level >= GameData.LEVELS.size():
-				show_level_clear(GameData.current_level, "")
+				_start_final_victory_sequence()
 				return
 			var scene := get_tree().current_scene
 			var tunnel := scene.get_node_or_null("RoomTunnel")
@@ -668,30 +613,113 @@ func finish_tunnel_transition(tunnel: Node) -> void:
 	_room_transitioning = false
 
 
+func begin_victory_cinematic() -> void:
+	_ensure_built()
+	_victory_cinematic = true
+	GameData.try_update_high_score(score)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	for child in get_children():
+		if child == _flash_rect or child == _splash_panel:
+			continue
+		if child is CanvasItem:
+			(child as CanvasItem).visible = false
+	if is_instance_valid(_splash_panel):
+		_splash_panel.visible = false
+
+
+func show_victory_title_and_ticker(fade_duration: float) -> void:
+	if not is_instance_valid(_splash_panel):
+		return
+	_splash_panel.process_mode = Node.PROCESS_MODE_DISABLED
+	_splash_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_splash_panel.visible = true
+	_splash_panel.modulate = Color.WHITE
+
+	var backdrop := _splash_panel.get_node_or_null("Backdrop") as CanvasItem
+	var main_view := _splash_panel.get_node_or_null("MainView") as CanvasItem
+	var options_view := _splash_panel.get_node_or_null("OptionsView") as CanvasItem
+	if is_instance_valid(backdrop):
+		backdrop.visible = false
+	if is_instance_valid(options_view):
+		options_view.visible = false
+	if is_instance_valid(main_view):
+		main_view.visible = true
+
+	var title_label := _splash_panel.get_node_or_null("MainView/Title/TitleLabel") as Label
+	var title_root := _splash_panel.get_node_or_null("MainView/Title") as Control
+	if is_instance_valid(title_root):
+		title_root.visible = true
+		for child in title_root.get_children():
+			if child is CanvasItem:
+				(child as CanvasItem).visible = child == title_label
+	var two_label := _splash_panel.get_node_or_null("MainView/TWO") as CanvasItem
+	if is_instance_valid(two_label):
+		two_label.visible = false
+
+	var menu_box := _splash_panel.get_node_or_null("MainView/MenuBox") as Control
+	var buttons := _splash_panel.get_node_or_null("MainView/MenuBox/HBoxContainer") as CanvasItem
+	var high_score := _splash_panel.get_node_or_null("MainView/MenuBox/HighScoreLabel") as CanvasItem
+	var credits_row := _splash_panel.get_node_or_null("MainView/MenuBox/CreditsRow") as Control
+	if is_instance_valid(menu_box):
+		menu_box.visible = true
+	if is_instance_valid(buttons):
+		buttons.visible = true
+		buttons.modulate.a = 0.0
+	if is_instance_valid(high_score):
+		high_score.visible = true
+		high_score.modulate.a = 0.0
+	if is_instance_valid(credits_row):
+		credits_row.visible = true
+
+	if is_instance_valid(title_label):
+		title_label.modulate.a = 0.0
+	if is_instance_valid(credits_row):
+		credits_row.modulate.a = 0.0
+
+	_victory_ticker = VICTORY_TICKER_SCRIPT.new() as Control
+	_victory_ticker.name = "VictoryTicker"
+	_victory_ticker.set_anchors_preset(Control.PRESET_CENTER)
+	_victory_ticker.position = Vector2(-185.0, 135.0)
+	_victory_ticker.size = Vector2(370.0, 40.0)
+	_victory_ticker.modulate.a = 0.0
+	add_child(_victory_ticker)
+	_victory_ticker.call("setup", GameData.VICTORY_TICKER_TEXT, font_reg)
+
+	var tween := create_tween().set_parallel(true)
+	if is_instance_valid(title_label):
+		tween.tween_property(title_label, "modulate:a", 1.0, fade_duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if is_instance_valid(credits_row):
+		tween.tween_property(credits_row, "modulate:a", 1.0, fade_duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_property(_victory_ticker, "modulate:a", 1.0, fade_duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+func _start_final_victory_sequence() -> void:
+	var scene := get_tree().current_scene
+	if not is_instance_valid(scene):
+		return
+	for exo in get_tree().get_nodes_in_group("asteroid"):
+		if not is_instance_valid(exo):
+			continue
+		exo.remove_from_group("target")
+		exo.remove_from_group("asteroid")
+		exo.queue_free()
+	var spawner := scene.get_node_or_null("CourseSpawner")
+	if is_instance_valid(spawner):
+		spawner.set("_exos_destroyed", spawner.get("_exos_total"))
+	var grid := scene.get_node_or_null("GridFloor")
+	if is_instance_valid(grid) and grid.has_method("on_exo_destroyed"):
+		grid.call("on_exo_destroyed", 1, 1)
+
+
 func show_level_clear(completed_level: int, next_level_name: String) -> void:
 	_ensure_built()
+	if completed_level >= GameData.LEVELS.size():
+		get_tree().paused = false
+		_start_final_victory_sequence()
+		return
 	SFX.stop_all_sfx()
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-
-	if completed_level >= GameData.LEVELS.size() and is_instance_valid(_victory_panel):
-		var final_score := score
-		var is_new_best := GameData.try_update_high_score(final_score)
-
-		if is_instance_valid(_victory_score_lbl):
-			_victory_score_lbl.text = "FINAL SCORE: %06d" % final_score
-		if is_instance_valid(_victory_best_lbl):
-			_victory_best_lbl.text = "NEW HIGH SCORE!  BEST: %06d" % GameData.high_score if is_new_best else "HIGH SCORE: %06d" % GameData.high_score
-
-		_victory_panel.modulate.a = 0.0
-		_victory_panel.visible = true
-		var v_tw := create_tween()
-		v_tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-		v_tw.tween_property(_victory_panel, "modulate:a", 1.0, 0.35)
-
-		if is_instance_valid(_victory_replay_btn):
-			_victory_replay_btn.grab_focus()
-		return
 
 	if not is_instance_valid(_level_clear_panel):
 		return
@@ -708,18 +736,6 @@ func show_level_clear(completed_level: int, next_level_name: String) -> void:
 	var tw := create_tween()
 	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	tw.tween_property(_level_clear_panel, "modulate:a", 1.0, 0.35)
-
-
-func _on_victory_new_run_pressed() -> void:
-	get_tree().paused = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	GameData.show_splash = false
-	if GameData.has_method("reset_run"):
-		GameData.reset_run()
-	else:
-		GameData.current_level = 1
-		GameData.score = 0
-	get_tree().reload_current_scene()
 
 
 func _wrap_weapon_card(inner: Control, accent_col: Color) -> PanelContainer:

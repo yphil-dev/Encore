@@ -25,6 +25,7 @@ const PILLAR_COUNT := 6
 const ROOM_BREACH_SCRIPT := preload("res://scripts/room_breach.gd")
 const ROOM_TUNNEL_SCRIPT := preload("res://scripts/room_tunnel.gd")
 const WORLD_SPAWNER_SCRIPT := preload("res://scripts/world_spawner.gd")
+const VICTORY_SEQUENCE_SCRIPT := preload("res://scripts/victory_sequence.gd")
 
 var _lattice_collapsed: bool = false
 
@@ -56,6 +57,7 @@ var _breach_surface: String = ""
 var _breach_open: bool = false
 var _surface_colliders: Dictionary = {}
 var _surface_visual_panels: Dictionary = {}
+var _victory_started: bool = false
 
 func _ready() -> void:
 	position = Vector3.ZERO
@@ -578,9 +580,74 @@ func allows_breach_passage(world_position: Vector3) -> bool:
 
 
 func on_exo_destroyed(destroyed_count: int, total_count: int) -> void:
-	if destroyed_count >= total_count and not is_instance_valid(_room_breach):
-		_pillar_spawning_enabled = false
+	if destroyed_count < total_count or is_instance_valid(_room_breach) or _victory_started:
+		return
+	_pillar_spawning_enabled = false
+	if GameData.current_level >= GameData.LEVELS.size():
+		_start_victory_sequence()
+	else:
 		_activate_room_breach()
+
+
+func _start_victory_sequence() -> void:
+	_victory_started = true
+	_level_completing = true
+	var sequence := VICTORY_SEQUENCE_SCRIPT.new()
+	sequence.name = "VictorySequence"
+	get_tree().current_scene.add_child(sequence)
+	sequence.call("start", self)
+
+
+func fade_room_for_victory(duration: float) -> void:
+	_level_completing = true
+	_pillar_spawning_enabled = false
+	var scene := get_tree().current_scene
+	var pillars: Array[GridPillar] = []
+	var fade_targets: Dictionary = {}
+
+	fade_targets[get_instance_id()] = self
+	for node in find_children("*", "", true, false):
+		if node is GeometryInstance3D:
+			fade_targets[node.get_instance_id()] = node
+		if node is CollisionShape3D:
+			(node as CollisionShape3D).set_deferred("disabled", true)
+		if node is CollisionObject3D:
+			(node as CollisionObject3D).set_deferred("collision_layer", 0)
+			(node as CollisionObject3D).set_deferred("collision_mask", 0)
+
+	for node in scene.find_children("*", "", true, false):
+		if not node is GridPillar:
+			continue
+		var pillar := node as GridPillar
+		pillars.append(pillar)
+		pillar.set("_dying", true)
+		pillar.set_process(false)
+		pillar.set_physics_process(false)
+		pillar.set_deferred("collision_layer", 0)
+		pillar.set_deferred("collision_mask", 0)
+		for child in pillar.find_children("*", "", true, false):
+			if child is GeometryInstance3D:
+				fade_targets[child.get_instance_id()] = child
+			elif child is CollisionShape3D:
+				(child as CollisionShape3D).set_deferred("disabled", true)
+
+	var tween := create_tween().set_parallel(true)
+	for target in fade_targets.values():
+		if is_instance_valid(target):
+			tween.tween_property(target, "transparency", 1.0, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	for light in scene.find_children("*", "Light3D", true, false):
+		if is_ancestor_of(light) or light.get_parent() is GridPillar:
+			tween.tween_property(light, "light_energy", 0.0, duration)
+
+	get_tree().create_timer(duration).timeout.connect(func() -> void:
+		visible = false
+		var bounds := get_node_or_null("ArenaBounds")
+		if is_instance_valid(bounds):
+			bounds.visible = false
+		for pillar in pillars:
+			if is_instance_valid(pillar):
+				pillar.queue_free()
+	)
 
 
 func _activate_room_breach() -> void:

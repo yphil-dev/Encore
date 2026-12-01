@@ -103,6 +103,8 @@ var _shield_timer: float = 0.0
 var _shield_visual: Node3D
 
 var _blast_was_pressed: bool = false
+var _victory_cinematic: bool = false
+var _victory_profile_reached: bool = false
 
 func _ready() -> void:
 
@@ -201,6 +203,15 @@ func _get_pad_stick_axes() -> Vector2:
 
 func _physics_process(delta: float) -> void:
 	if _is_dead:
+		return
+	if _victory_cinematic:
+		velocity = Vector3.ZERO
+		turn_velocity = Vector3.ZERO
+		_mouse_look_delta = Vector2.ZERO
+		if is_instance_valid(ship_mesh):
+			ship_mesh.visible = true
+			if _victory_profile_reached:
+				ship_mesh.rotate_y(delta * 0.025)
 		return
 
 	if _intro_timer > 0.0:
@@ -449,6 +460,8 @@ func play_level_intro() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _victory_cinematic:
+		return
 	if event is InputEventMouseMotion:
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and _intro_timer <= 0.0 and not get_tree().paused:
 			_mouse_look_delta += event.relative
@@ -468,6 +481,44 @@ func _unhandled_input(event: InputEvent) -> void:
 					"DEBUG: GOD MODE ON" if god_mode else "DEBUG: GOD MODE OFF",
 					Color(1.0, 0.85, 0.2)
 				)
+
+
+func enter_victory_cinematic() -> void:
+	if _victory_cinematic:
+		return
+	_victory_cinematic = true
+	_victory_profile_reached = false
+	velocity = Vector3.ZERO
+	turn_velocity = Vector3.ZERO
+	_mouse_look_delta = Vector2.ZERO
+	collision_layer = 0
+	collision_mask = 0
+	if is_instance_valid(exhaust):
+		exhaust.emitting = false
+	if is_instance_valid(_reticle_root):
+		_reticle_root.visible = false
+	if is_instance_valid(_shield_visual):
+		_shield_visual.visible = false
+	for bolt in _bolts:
+		var bolt_node := bolt.get("node") as Node
+		if is_instance_valid(bolt_node):
+			bolt_node.queue_free()
+	_bolts.clear()
+	SFX.stop_engine()
+
+
+func victory_turn_to_profile(duration: float) -> void:
+	if not _victory_cinematic or not is_instance_valid(ship_mesh):
+		return
+	var target_rotation := ship_mesh.rotation
+	target_rotation.x = deg_to_rad(-20.0)
+	target_rotation.y = deg_to_rad(220.0)
+	target_rotation.z = 0.0
+	var target_position := _base_mesh_pos + Vector3(0.0, 1.8, 0.0)
+	var tween := create_tween().set_parallel(true)
+	tween.tween_property(ship_mesh, "rotation", target_rotation, duration).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_property(ship_mesh, "position", target_position, duration).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_IN_OUT)
+	tween.finished.connect(func() -> void: _victory_profile_reached = true)
 
 
 func _activate_god_mode_loadout() -> void:
@@ -834,7 +885,7 @@ func get_locked_target() -> Area3D:
 	return _locked_target
 
 func take_damage(amount: int = 1, hit_pos: Vector3 = Vector3.INF) -> void:
-	if god_mode or _is_dead or _invuln_timer > 0.0 or _shield_timer > 0.0:
+	if _victory_cinematic or god_mode or _is_dead or _invuln_timer > 0.0 or _shield_timer > 0.0:
 		return
 
 	_play_hit_feedback(hit_pos)

@@ -566,6 +566,27 @@ func destroy_target(target: Area3D) -> void:
 		_spawn_explosion_shards(pos, burst_col, burst_size)
 
 
+func spawn_victory_enemy_explosion(pos: Vector3, is_drone: bool) -> void:
+	var burst_col := Color(2.6, 0.2, 0.35, 1.0) if is_drone else Color(2.2, 1.1, 0.2, 1.0)
+	var burst_size := 2.6 if is_drone else 3.2
+	_spawn_explosion_shards(pos, burst_col, burst_size)
+
+
+func destroy_enemy_for_victory(target: Area3D) -> void:
+	if not is_instance_valid(target) or target.is_queued_for_deletion():
+		return
+	var pos := target.global_position
+	var is_drone := target.is_in_group("enemy_drone")
+	target.remove_from_group("target")
+	target.remove_from_group("enemies")
+	target.remove_from_group("enemy_drone")
+	target.collision_layer = 0
+	target.collision_mask = 0
+	target.queue_free()
+	SFX.play("explosion", 4.0, 0.06)
+	spawn_victory_enemy_explosion(pos, is_drone)
+
+
 func _spawn_blue_goo_splash(pos: Vector3, visual_size: float) -> void:
 	var splash_radius := clampf(visual_size * 0.16, 2.2, 5.5)
 	var root := Node3D.new()

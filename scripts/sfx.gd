@@ -3,6 +3,7 @@ extends Node
 var _stem_1: AudioStreamPlayer = null # Idle / level start (1.wav)
 var _stem_2: AudioStreamPlayer = null # Ship moving (2.wav)
 var _stem_3: AudioStreamPlayer = null # Ship accelerating (3.wav)
+var _victory_music_player: AudioStreamPlayer = null
 
 @export_group("Laser Synth")
 @export_range(0.04, 0.5, 0.01) var laser_duration: float = 0.20
@@ -31,6 +32,7 @@ var _next_player: int = 0
 var _engine_player: AudioStreamPlayer
 var _music_player: AudioStreamPlayer
 var _dry_fire_player: AudioStreamPlayer
+var _final_explosion_player: AudioStreamPlayer = null
 var _music_filter: AudioEffectLowPassFilter
 
 var voice_muted: bool = false
@@ -86,7 +88,9 @@ func _ready() -> void:
 	_sounds["lock_on"] = _gen_lock_on()
 	_sounds["hull_hit"] = _gen_hull_hit()
 	_sounds["pillar_growl"] = _gen_pillar_growl()
+	_sounds["victory_growl"] = _gen_victory_growl()
 	_sounds["pillar_shatter"] = _gen_pillar_shatter()
+	_sounds["room_shatter"] = _gen_room_shatter()
 	_sounds["exo_shatter"] = _gen_exo_shatter()
 	_sounds["exo_liquid_splash"] = _gen_exo_liquid_splash()
 	_sounds["exo_inferno"] = _gen_exo_inferno()
@@ -224,10 +228,47 @@ func play_level_music(level: int) -> void:
 
 
 func stop_level_music() -> void:
-	for p in [_stem_1, _stem_2, _stem_3]:
+	for p in [_stem_1, _stem_2, _stem_3, _victory_music_player]:
 		if is_instance_valid(p):
 			p.stop()
 			p.queue_free()
+	_stem_1 = null
+	_stem_2 = null
+	_stem_3 = null
+	_victory_music_player = null
+
+
+func play_victory_music_crossfade(duration: float = 6.0) -> void:
+	if is_instance_valid(_victory_music_player):
+		return
+	var path := "res://audio/music/victory.wav"
+	if not ResourceLoader.exists(path):
+		return
+	var stream := load(path) as AudioStreamWAV
+	if stream == null:
+		return
+	stream = stream.duplicate() as AudioStreamWAV
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+
+	_victory_music_player = AudioStreamPlayer.new()
+	_victory_music_player.process_mode = Node.PROCESS_MODE_ALWAYS
+	_victory_music_player.bus = &"Music" if AudioServer.get_bus_index(&"Music") >= 0 else &"Master"
+	_victory_music_player.stream = stream
+	_victory_music_player.volume_db = -80.0
+	add_child(_victory_music_player)
+	_victory_music_player.play()
+
+	var tween := create_tween().set_parallel(true)
+	for stem in [_stem_1, _stem_2, _stem_3]:
+		if is_instance_valid(stem):
+			tween.tween_property(stem, "volume_db", -80.0, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_property(_victory_music_player, "volume_db", -2.0, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	await tween.finished
+
+	for stem in [_stem_1, _stem_2, _stem_3]:
+		if is_instance_valid(stem):
+			stem.stop()
+			stem.queue_free()
 	_stem_1 = null
 	_stem_2 = null
 	_stem_3 = null
@@ -418,6 +459,40 @@ func stop_all_sfx() -> void:
 	for p in _players:
 		if is_instance_valid(p) and p.playing:
 			p.stop()
+	if is_instance_valid(_final_explosion_player):
+		_final_explosion_player.stop()
+		_final_explosion_player.queue_free()
+		_final_explosion_player = null
+
+
+func play_final_explosion(max_duration: float = 3.0) -> void:
+	var path := "res://audio/final_explosion.wav"
+	if not ResourceLoader.exists(path):
+		return
+	if is_instance_valid(_final_explosion_player):
+		_final_explosion_player.stop()
+		_final_explosion_player.queue_free()
+	_final_explosion_player = AudioStreamPlayer.new()
+	_final_explosion_player.process_mode = Node.PROCESS_MODE_ALWAYS
+	_final_explosion_player.bus = &"SFX"
+	_final_explosion_player.stream = load(path)
+	_final_explosion_player.volume_db = 4.0
+	add_child(_final_explosion_player)
+	_final_explosion_player.play()
+
+	var fade_duration := minf(0.2, max_duration)
+	await get_tree().create_timer(maxf(max_duration - fade_duration, 0.0)).timeout
+	if not is_instance_valid(_final_explosion_player):
+		return
+	var player := _final_explosion_player
+	var tween := create_tween()
+	tween.tween_property(player, "volume_db", -80.0, fade_duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	await tween.finished
+	if is_instance_valid(player):
+		player.stop()
+		player.queue_free()
+	if _final_explosion_player == player:
+		_final_explosion_player = null
 
 
 func stop_engine() -> void:
@@ -701,6 +776,36 @@ func _gen_pillar_growl(volume_db: float = 0.0) -> AudioStreamWAV:
 
 	return _make_wav(data, volume_db)
 
+func _gen_victory_growl(volume_db: float = 0.0) -> AudioStreamWAV:
+	# Deeper, louder final-sector reactor growl with a long sub-bass decay.
+	var count := int(SAMPLE_RATE * GameData.VICTORY_GROWL_DURATION)
+	var data := PackedByteArray()
+	data.resize(count)
+	var sub_phase := 0.0
+	var growl_phase := 0.0
+	var pulse_phase := 0.0
+	var filtered_noise := 0.0
+
+	for i in range(count):
+		var t := float(i) / float(count)
+		var sub_hz := lerpf(25.0, 18.0, t) + sin(t * TAU * 1.5) * 2.5
+		var growl_hz := lerpf(39.0, 29.0, t) + sin(t * TAU * 2.2) * 4.0
+		sub_phase += sub_hz / SAMPLE_RATE
+		growl_phase += growl_hz / SAMPLE_RATE
+		pulse_phase += lerpf(3.6, 1.8, t) / SAMPLE_RATE
+
+		filtered_noise = lerpf(filtered_noise, randf_range(-1.0, 1.0), 0.035)
+		var sub := sin(sub_phase * TAU) * 0.72
+		var rough := (fmod(growl_phase, 1.0) * 2.0 - 1.0) * 0.34
+		var pulse := 0.72 + sin(pulse_phase * TAU) * 0.28
+		var attack := smoothstep(0.0, 0.12, t)
+		var release_env := pow(1.0 - t, 0.32)
+		var mixed_sample := (sub + rough + filtered_noise * 0.24) * pulse * attack * release_env
+		data[i] = int(clampf(mixed_sample * 1.28, -1.0, 1.0) * 127.0)
+
+	return _make_wav(data, volume_db)
+
+
 func _gen_pillar_shatter(volume_db: float = 0.0) -> AudioStreamWAV:
 	# High-frequency crystalline glass shatter burst + cascading tinkles (0.75s)
 	var count := int(SAMPLE_RATE * 0.75)
@@ -732,6 +837,43 @@ func _gen_pillar_shatter(volume_db: float = 0.0) -> AudioStreamWAV:
 		data[i] = int(clampf(mix, -1.0, 1.0) * 127.0)
 
 	return _make_wav(data, volume_db)
+
+func _gen_room_shatter(volume_db: float = 0.0) -> AudioStreamWAV:
+	# Full-room collapse: initial tectonic impact, cascading cracks, and a long debris tail.
+	var duration := GameData.VICTORY_ROOM_SHATTER_DURATION
+	var count := int(SAMPLE_RATE * duration)
+	var data := PackedByteArray()
+	data.resize(count)
+	var sub_phase := 0.0
+	var ring_phase := 0.0
+	var low_noise := 0.0
+	var previous_noise := 0.0
+
+	for i in range(count):
+		var seconds := float(i) / SAMPLE_RATE
+		var t := seconds / duration
+		var noise := randf_range(-1.0, 1.0)
+		var crack := noise - previous_noise
+		previous_noise = noise
+		low_noise = lerpf(low_noise, noise, 0.028)
+
+		sub_phase += lerpf(43.0, 19.0, t) / SAMPLE_RATE
+		ring_phase += lerpf(760.0, 180.0, t) / SAMPLE_RATE
+		var impact := sin(sub_phase * TAU) * exp(-t * 5.4) * 0.92
+		var debris := low_noise * pow(1.0 - t, 0.72) * 0.72
+		var crystal := sin(ring_phase * TAU) * exp(-t * 7.5) * 0.34
+		var cascade := 0.0
+		for strike in range(7):
+			var strike_time := 0.10 + float(strike) * 0.31
+			var strike_age := maxf(seconds - strike_time, 0.0)
+			if seconds >= strike_time:
+				cascade += crack * exp(-strike_age * 13.0) * (0.46 - float(strike) * 0.035)
+
+		var mixed_sample := impact + debris + crystal + cascade
+		data[i] = int(clampf(mixed_sample, -1.0, 1.0) * 127.0)
+
+	return _make_wav(data, volume_db)
+
 
 func _gen_exo_shatter(volume_db: float = 0.0) -> AudioStreamWAV:
 	# Crisp high-tech energy lattice snap + cascading harmonic vertex chimes (0.55s)
