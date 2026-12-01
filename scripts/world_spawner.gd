@@ -8,11 +8,11 @@ const EXO_IMPACT_SHIELD_SHADER := preload("res://shaders/exo_impact_shield.gdsha
 
 const EXO_GLBS := [
 	preload("res://models/exos/Exo1.glb"),
-	preload("res://models/exos/Exo2.glb"),
+	preload("res://models/exos/Exo6.glb"),
 	preload("res://models/exos/Exo3.glb"),
 	preload("res://models/exos/Exo4.glb"),
 	preload("res://models/exos/Exo5.glb"),
-	preload("res://models/exos/Exo6.glb"),
+	preload("res://models/exos/Exo2.glb"),
 ]
 
 const EXO_WIRE_SHADER_CODE := """
