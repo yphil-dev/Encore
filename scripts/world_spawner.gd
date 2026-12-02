@@ -583,7 +583,7 @@ func destroy_enemy_for_victory(target: Area3D) -> void:
 	target.collision_layer = 0
 	target.collision_mask = 0
 	target.queue_free()
-	SFX.play("explosion", 4.0, 0.06)
+	SFX.play("victory_power_down", 4.0, 0.0)
 	spawn_victory_enemy_explosion(pos, is_drone)
 
 

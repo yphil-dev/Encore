@@ -20,6 +20,7 @@ const RADIO_SOUNDS := [
 ]
 
 const ENGINE_HUM_MAX_VOLUME_DB: float = -10.0 # Adjust engine hum loudness here (-40.0 = quiet, -12.0 = loud)
+const VICTORY_STOP_DURATION: float = 2.11
 const SAMPLE_RATE := 16000
 
 var _level_music: Dictionary = {}
@@ -33,6 +34,9 @@ var _engine_player: AudioStreamPlayer
 var _music_player: AudioStreamPlayer
 var _dry_fire_player: AudioStreamPlayer
 var _final_explosion_player: AudioStreamPlayer = null
+var _isolated_stop_player: AudioStreamPlayer3D = null
+var _isolated_stop_active: bool = false
+var _victory_engine_locked: bool = false
 var _music_filter: AudioEffectLowPassFilter
 
 var voice_muted: bool = false
@@ -69,9 +73,6 @@ func _ready() -> void:
 	_music_filter.resonance = 0.65 # Extra acid squelch bite when sweeping
 	AudioServer.add_bus_effect(bus_idx, _music_filter)
 
-	_setup_radio_bus()
-	_setup_arena_pa_bus()
-
 	# 3. Pool of 12 players so rapid laser fire & explosions never cut each other off
 	for i in range(12):
 		var p := AudioStreamPlayer.new()
@@ -82,6 +83,7 @@ func _ready() -> void:
 	_sounds["laser"] = _gen_laser()
 	_sounds["missile"] = _gen_missile()
 	_sounds["explosion"] = _gen_explosion()
+	_sounds["victory_power_down"] = load("res://audio/power_down.wav")
 	_sounds["ring"] = _gen_ring_pass()
 	_sounds["pillar_warn"] = _gen_pillar_warn()
 	_sounds["pillar_slam"] = _gen_pillar_slam()
@@ -283,6 +285,8 @@ func set_music_enabled(enabled: bool) -> void:
 		_music_player.stop()
 
 func play(sound_name: String, volume_db: float = -4.0, pitch_variance: float = 0.08) -> void:
+	if _isolated_stop_active:
+		return
 	if sound_name == "dry_fire":
 		if is_instance_valid(_dry_fire_player) and _dry_fire_player.stream != null:
 			_dry_fire_player.volume_db = volume_db
@@ -308,6 +312,8 @@ func play(sound_name: String, volume_db: float = -4.0, pitch_variance: float = 0
 
 
 func play_exo_liquid_splash(volume_db: float = 0.5, pitch_variance: float = 0.08) -> void:
+	if _isolated_stop_active:
+		return
 	var stream := _sounds.get("exo_liquid_splash", null) as AudioStream
 	if stream == null:
 		return
@@ -323,6 +329,8 @@ func play_exo_liquid_splash(volume_db: float = 0.5, pitch_variance: float = 0.08
 
 
 func play_exo_inferno(volume_db: float = 2.0, pitch_variance: float = 0.06) -> void:
+	if _isolated_stop_active:
+		return
 	var stream := _sounds.get("exo_inferno", null) as AudioStream
 	if stream == null:
 		return
@@ -435,11 +443,13 @@ func _resample_16bit_mono(src: AudioStreamWAV, target_rate: int) -> PackedByteAr
 
 
 func _play_spatial_pa(stream: AudioStream, world_pos: Vector3, vol_db: float = 3.5) -> AudioStreamPlayer3D:
+	if _isolated_stop_active:
+		return null
 	var root := get_tree().current_scene
 	if root == null:
 		return null
 	var p3d := AudioStreamPlayer3D.new()
-	p3d.bus = &"ArenaPA"
+	p3d.bus = &"SFX"
 	p3d.stream = stream
 	p3d.volume_db = vol_db
 	p3d.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
@@ -463,6 +473,48 @@ func stop_all_sfx() -> void:
 		_final_explosion_player.stop()
 		_final_explosion_player.queue_free()
 		_final_explosion_player = null
+
+
+func play_isolated_stop_at(world_position: Vector3) -> void:
+	_victory_engine_locked = true
+	_isolated_stop_active = true
+	stop_level_music()
+	for player in get_tree().root.find_children("*", "AudioStreamPlayer", true, false):
+		if is_instance_valid(player):
+			player.stop()
+	for player in get_tree().root.find_children("*", "AudioStreamPlayer3D", true, false):
+		if is_instance_valid(player):
+			player.stop()
+	if is_instance_valid(_isolated_stop_player):
+		_isolated_stop_player.queue_free()
+	var path := "res://audio/stop.wav"
+	if not ResourceLoader.exists(path):
+		_isolated_stop_active = false
+		return
+
+	_isolated_stop_player = AudioStreamPlayer3D.new()
+	_isolated_stop_player.name = "VictoryStopSound"
+	_isolated_stop_player.process_mode = Node.PROCESS_MODE_ALWAYS
+	_isolated_stop_player.bus = &"SFX"
+	_isolated_stop_player.stream = load(path)
+	_isolated_stop_player.volume_db = 5.0
+	_isolated_stop_player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	_isolated_stop_player.unit_size = 80.0
+	_isolated_stop_player.max_distance = 600.0
+	get_tree().current_scene.add_child(_isolated_stop_player)
+	_isolated_stop_player.global_position = world_position
+	_isolated_stop_player.finished.connect(_finish_isolated_stop)
+	get_tree().create_timer(VICTORY_STOP_DURATION).timeout.connect(_finish_isolated_stop)
+	_isolated_stop_player.play()
+
+
+func _finish_isolated_stop() -> void:
+	_isolated_stop_active = false
+	if not is_instance_valid(_isolated_stop_player):
+		return
+	_isolated_stop_player.stop()
+	_isolated_stop_player.queue_free()
+	_isolated_stop_player = null
 
 
 func play_final_explosion(max_duration: float = 3.0) -> void:
@@ -501,6 +553,9 @@ func stop_engine() -> void:
 
 
 func update_engine(speed_ratio: float, is_boosting: bool, is_active: bool = true) -> void:
+	if _victory_engine_locked:
+		stop_engine()
+		return
 	var clamped_speed := clampf(speed_ratio, 0.0, 1.0)
 
 	# 1. Speed-reactive acid filter & tempo (always active even when ship idles!)
@@ -1398,64 +1453,13 @@ func announce_enemy_locked(_enemy_label: String = "") -> void:
 		play("voice_enemy_locked", 3.0, 0.02)
 
 
-func _setup_radio_bus() -> void:
-	var idx := AudioServer.get_bus_index(&"Radio")
-	if idx == -1:
-		idx = AudioServer.bus_count
-		AudioServer.add_bus(idx)
-		AudioServer.set_bus_name(idx, &"Radio")
-		AudioServer.set_bus_send(idx, &"Master") # Keeps Radio bus & filters, zero SFX reverb
-
-	# 1. Cut lows below 380 Hz (headset proximity thinness)
-	var hp := AudioEffectHighPassFilter.new()
-	hp.cutoff_hz = 380.0
-	hp.resonance = 0.6
-	AudioServer.add_bus_effect(idx, hp)
-
-	# 2. Cut highs above 3100 Hz (narrow walkie-talkie bandwidth)
-	var lp := AudioEffectLowPassFilter.new()
-	lp.cutoff_hz = 3100.0
-	lp.resonance = 0.7
-	AudioServer.add_bus_effect(idx, lp)
-
-	# 3. Subtle headset mic saturation
-	var dist := AudioEffectDistortion.new()
-	dist.mode = AudioEffectDistortion.MODE_OVERDRIVE
-	dist.drive = 0.18
-	dist.post_gain = 1.5
-	AudioServer.add_bus_effect(idx, dist)
-
-
-func _setup_arena_pa_bus() -> void:
-	var idx := AudioServer.get_bus_index(&"ArenaPA")
-	if idx == -1:
-		idx = AudioServer.bus_count
-		AudioServer.add_bus(idx)
-		AudioServer.set_bus_name(idx, &"ArenaPA")
-		AudioServer.set_bus_send(idx, &"Master")
-
-	var rev := AudioEffectReverb.new()
-	rev.room_size = 0.65
-	rev.damping = 0.45
-	rev.spread = 0.75
-	rev.wet = 0.24
-	rev.dry = 0.95
-	AudioServer.add_bus_effect(idx, rev)
-
-	var delay := AudioEffectDelay.new()
-	delay.tap1_active = true
-	delay.tap1_delay_ms = 120.0
-	delay.tap1_level_db = -16.0
-	AudioServer.add_bus_effect(idx, delay)
-
-
 func _play_radio_clip(stream: AudioStream, vol_db: float = 2.5, pitch_jitter: float = 0.0) -> float:
-	if stream == null:
+	if _isolated_stop_active or stream == null:
 		return 0.0
 	if stream is AudioStreamWAV:
 		(stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_DISABLED
 	var p := AudioStreamPlayer.new()
-	p.bus = &"Radio"
+	p.bus = &"SFX"
 	p.stream = stream
 	p.volume_db = vol_db
 	p.pitch_scale = 1.0 + pitch_jitter
@@ -1470,7 +1474,7 @@ func _play_radio_clip(stream: AudioStream, vol_db: float = 2.5, pitch_jitter: fl
 
 
 func play_radio_sequence(sound_keys: Array[String], vol_db: float = 2.5) -> void:
-	if voice_muted or sound_keys.is_empty():
+	if _isolated_stop_active or voice_muted or sound_keys.is_empty():
 		return
 
 	var streams: Array[AudioStream] = []

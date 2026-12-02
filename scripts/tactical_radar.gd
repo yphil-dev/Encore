@@ -40,20 +40,22 @@ func _draw() -> void:
 		if is_instance_valid(a) and (a is Node3D) and not a.is_queued_for_deletion():
 			valid_exos.append(a as Node3D)
 
-	var exo_col := Color(1.0, 0.58, 0.14, 1.0)
-	var show_exo_arrows := valid_exos.size() <= 3
-	for exo_node in valid_exos:
-		var local_exo := inv_basis * (exo_node.global_position - ship_pos)
-		var blip := _project_to_radar(center, local_exo)
+	# Exos remain hidden until only the final target is left.
+	if valid_exos.size() == 1:
+		var exo_node := valid_exos[0]
+		var blink_index := int(Time.get_ticks_msec() / 120) % 2
+		if blink_index == 0:
+			var exo_col := Color(1.0, 0.12, 0.04, 1.0)
+			var local_exo := inv_basis * (exo_node.global_position - ship_pos)
+			var blip := _project_to_radar(center, local_exo)
+			var urgent_pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.045)
 
-		if absf(blip.stalk_dy) > 1.5:
-			draw_line(blip.base, blip.pos, Color(exo_col.r, exo_col.g, exo_col.b, 0.45), 1.2)
-			draw_circle(blip.base, 1.5, Color(exo_col.r, exo_col.g, exo_col.b, 0.3))
+			if absf(blip.stalk_dy) > 1.5:
+				draw_line(blip.base, blip.pos, Color(exo_col.r, exo_col.g, exo_col.b, 0.8), 2.0)
+				draw_circle(blip.base, 2.0, Color(exo_col.r, exo_col.g, exo_col.b, 0.55))
 
-		draw_circle(blip.pos, 2.5, Color(exo_col.r, exo_col.g, exo_col.b, 0.92))
-
-		# When down to the final 3 Exos, show subtle off-screen edge chevrons so none get lost
-		if show_exo_arrows:
+			draw_circle(blip.pos, 4.0 + urgent_pulse * 2.5, Color(exo_col.r, exo_col.g, exo_col.b, 0.98))
+			draw_arc(blip.pos, 8.0 + urgent_pulse * 3.0, 0.0, TAU, 20, Color(1.0, 0.52, 0.08, 0.9), 2.0)
 			_draw_edge_arrow(vp_size, exo_node.global_position, exo_col, false)
 
 	# 3. Plot enemies on 3D vertical-stalk scanner AND draw off-screen edge arrows using each enemy's real color

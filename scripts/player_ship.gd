@@ -84,6 +84,7 @@ var _exhaust_cut_timer: float = 0.0
 var _base_cam_pos: Vector3
 
 var _base_mesh_pos: Vector3 = Vector3.ZERO
+var _base_mesh_scale: Vector3 = Vector3.ONE
 
 var _base_cam_rot: Vector3
 var _base_cam_fov: float
@@ -104,6 +105,7 @@ var _shield_visual: Node3D
 
 var _blast_was_pressed: bool = false
 var _victory_cinematic: bool = false
+var _victory_weapons_locked: bool = false
 var _victory_profile_reached: bool = false
 var _victory_rest_rotation := Vector3.ZERO
 var _victory_sway_time: float = 0.0
@@ -134,6 +136,7 @@ func _ready() -> void:
 
 	if is_instance_valid(ship_mesh):
 		_base_mesh_pos = ship_mesh.position
+		_base_mesh_scale = ship_mesh.scale
 		ship_mesh.visible = false
 	_intro_timer = 1.65
 
@@ -488,6 +491,14 @@ func _unhandled_input(event: InputEvent) -> void:
 				)
 
 
+func enter_victory_free_flight() -> void:
+	_victory_weapons_locked = true
+	_locked_target = null
+	_aim_candidate = null
+	if is_instance_valid(_reticle_root):
+		_reticle_root.visible = false
+
+
 func enter_victory_cinematic() -> void:
 	if _victory_cinematic:
 		return
@@ -511,6 +522,19 @@ func enter_victory_cinematic() -> void:
 			bolt_node.queue_free()
 	_bolts.clear()
 	SFX.stop_engine()
+
+
+func victory_move_to_menu_pose(duration: float) -> void:
+	if not _victory_cinematic or not is_instance_valid(ship_mesh):
+		return
+	_victory_profile_reached = false
+	var target_rotation := Vector3(0.0, deg_to_rad(220.0), 0.0)
+	var target_position := _base_mesh_pos + Vector3(0.0, 3.2, 0.0)
+	var target_scale := _base_mesh_scale * 2.0
+	var tween := create_tween().set_parallel(true)
+	tween.tween_property(ship_mesh, "rotation", target_rotation, duration).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_property(ship_mesh, "position", target_position, duration).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_property(ship_mesh, "scale", target_scale, duration).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_IN_OUT)
 
 
 func victory_turn_to_profile(duration: float) -> void:
@@ -666,6 +690,11 @@ func _update_reticle(delta: float, firing: bool) -> void:
 
 
 func _handle_weapons(delta: float) -> void:
+	if _victory_weapons_locked:
+		_laser_was_pressed = false
+		_lock_was_pressed = false
+		_blast_was_pressed = false
+		return
 	_fire_timer = maxf(0.0, _fire_timer - delta)
 	var firing := Input.is_action_pressed("fire_laser") or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	var has_laser := "laser" in GameData.unlocked_weapons

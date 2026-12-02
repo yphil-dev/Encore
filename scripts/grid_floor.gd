@@ -1,6 +1,8 @@
 @tool
 extends MeshInstance3D
 
+signal victory_room_cells_launched
+
 @export var grid_size: float = 320.0
 @export var cell_size: float = 20.0
 @export var wall_height: float = 160.0
@@ -280,6 +282,7 @@ func _make_wobble_material(col: Color) -> ShaderMaterial:
 shader_type spatial;
 render_mode unshaded, cull_disabled, blend_mix;
 uniform vec4 tint : source_color = vec4(0.68, 0.25, 1.0, 0.8);
+uniform float wobble_amount : hint_range(0.0, 1.0) = 1.0;
 void vertex() {
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float phase = wp.x * 0.022 + wp.y * 0.028 + wp.z * 0.022;
@@ -288,7 +291,7 @@ void vertex() {
 		cos(TIME * 1.10 + phase * 1.2) * 7.5,
 		sin(TIME * 1.25 + phase * 0.9 + 1.1) * 9.5
 	);
-	wp += wobble;
+	wp += wobble * wobble_amount;
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(wp, 1.0)).xyz;
 }
 void fragment() {
@@ -298,6 +301,7 @@ void fragment() {
 """
 	smat.shader = sh
 	smat.set_shader_parameter("tint", col)
+	_wobbly_wall_mats.append(smat)
 	return smat
 
 
@@ -648,6 +652,251 @@ func fade_room_for_victory(duration: float) -> void:
 			if is_instance_valid(pillar):
 				pillar.queue_free()
 	)
+
+
+func destroy_room_for_victory(
+	wobble_duration: float,
+	flicker_duration: float,
+	oscillation_duration: float,
+	recovery_duration: float,
+	explosion_duration: float,
+	shatter_sound_count: int
+) -> void:
+	_level_completing = true
+	_pillar_spawning_enabled = false
+	_disable_room_collisions_for_victory()
+
+	if not _wobbly_wall_mats.is_empty():
+		var stop_tween := create_tween().set_parallel(true)
+		for material in _wobbly_wall_mats:
+			if is_instance_valid(material):
+				stop_tween.tween_method(_set_victory_wobble_amount.bind(material), 1.0, 0.0, wobble_duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		await stop_tween.finished
+	else:
+		await get_tree().create_timer(wobble_duration).timeout
+
+	var flicker_steps := 8
+	var flicker_interval := flicker_duration / float(flicker_steps)
+	for step in range(flicker_steps):
+		_set_room_visual_transparency(0.0 if step % 2 == 0 else 0.82)
+		await get_tree().create_timer(flicker_interval).timeout
+	_set_room_visual_transparency(1.0)
+	_hide_room_geometry_for_victory()
+
+	await _burst_room_cells(oscillation_duration, recovery_duration, explosion_duration, shatter_sound_count)
+	var bounds := get_node_or_null("ArenaBounds")
+	if is_instance_valid(bounds):
+		bounds.visible = false
+
+
+func _set_victory_wobble_amount(value: float, material: ShaderMaterial) -> void:
+	if is_instance_valid(material):
+		material.set_shader_parameter("wobble_amount", value)
+
+
+func _disable_room_collisions_for_victory() -> void:
+	for node in find_children("*", "", true, false):
+		if node is CollisionShape3D:
+			(node as CollisionShape3D).set_deferred("disabled", true)
+		elif node is CollisionObject3D:
+			(node as CollisionObject3D).set_deferred("collision_layer", 0)
+			(node as CollisionObject3D).set_deferred("collision_mask", 0)
+
+
+func _set_room_visual_transparency(amount: float) -> void:
+	transparency = amount
+	var bounds := get_node_or_null("ArenaBounds")
+	if not is_instance_valid(bounds):
+		return
+	for node in bounds.find_children("*", "", true, false):
+		if node is GeometryInstance3D:
+			(node as GeometryInstance3D).transparency = amount
+
+
+func _hide_room_geometry_for_victory() -> void:
+	mesh = null
+	var bounds := get_node_or_null("ArenaBounds")
+	if not is_instance_valid(bounds):
+		return
+	for node in bounds.find_children("*", "", true, false):
+		if node is GeometryInstance3D:
+			(node as GeometryInstance3D).visible = false
+
+
+func _burst_room_cells(
+	oscillation_duration: float,
+	recovery_duration: float,
+	explosion_duration: float,
+	shatter_sound_count: int
+) -> void:
+	var positions: Array[Vector3] = []
+	var normals: Array[Vector3] = []
+	var axes_x: Array[Vector3] = []
+	var axes_y: Array[Vector3] = []
+	var half := grid_size * 0.5
+	var horizontal_steps := int(grid_size / cell_size)
+	var vertical_steps := int(wall_height / cell_size)
+
+	for ix in range(horizontal_steps):
+		for iz in range(horizontal_steps):
+			var x := -half + (float(ix) + 0.5) * cell_size
+			var z := -half + (float(iz) + 0.5) * cell_size
+			_append_victory_cell(positions, normals, axes_x, axes_y, Vector3(x, 0.0, z), Vector3.DOWN, Vector3.RIGHT, Vector3.BACK)
+			_append_victory_cell(positions, normals, axes_x, axes_y, Vector3(x, wall_height, z), Vector3.UP, Vector3.RIGHT, Vector3.FORWARD)
+
+	for ix in range(horizontal_steps):
+		for iy in range(vertical_steps):
+			var x := -half + (float(ix) + 0.5) * cell_size
+			var y := (float(iy) + 0.5) * cell_size
+			_append_victory_cell(positions, normals, axes_x, axes_y, Vector3(x, y, -half), Vector3.BACK, Vector3.RIGHT, Vector3.UP)
+			_append_victory_cell(positions, normals, axes_x, axes_y, Vector3(x, y, half), Vector3.FORWARD, Vector3.LEFT, Vector3.UP)
+
+	for iz in range(horizontal_steps):
+		for iy in range(vertical_steps):
+			var z := -half + (float(iz) + 0.5) * cell_size
+			var y := (float(iy) + 0.5) * cell_size
+			_append_victory_cell(positions, normals, axes_x, axes_y, Vector3(-half, y, z), Vector3.LEFT, Vector3.FORWARD, Vector3.UP)
+			_append_victory_cell(positions, normals, axes_x, axes_y, Vector3(half, y, z), Vector3.RIGHT, Vector3.BACK, Vector3.UP)
+
+	var cell_mesh := BoxMesh.new()
+	cell_mesh.size = Vector3.ONE
+	var cell_material := StandardMaterial3D.new()
+	cell_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cell_material.albedo_color = Color(line_color.r * 1.8, line_color.g * 1.8, line_color.b * 1.8, 1.0)
+	cell_material.emission_enabled = true
+	cell_material.emission = line_color
+	cell_material.emission_energy_multiplier = 6.5
+	cell_mesh.material = cell_material
+
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = cell_mesh
+	multimesh.instance_count = positions.size()
+	var burst := MultiMeshInstance3D.new()
+	burst.name = "VictoryRoomCells"
+	burst.multimesh = multimesh
+	get_tree().current_scene.add_child(burst)
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20661224
+	var shrink_scales: Array[float] = []
+	var oscillation_delays: Array[float] = []
+	var recovery_delays: Array[float] = []
+	var launch_delays: Array[float] = []
+	var velocities: Array[Vector3] = []
+	var spin_axes: Array[Vector3] = []
+	var spin_rates: Array[float] = []
+	for index in range(positions.size()):
+		shrink_scales.append(rng.randf_range(0.88, 0.92))
+		oscillation_delays.append(rng.randf_range(0.0, oscillation_duration * 0.14))
+		recovery_delays.append(rng.randf_range(0.0, recovery_duration * 0.22))
+		launch_delays.append(rng.randf_range(0.0, 0.32))
+		velocities.append(
+			-normals[index] * rng.randf_range(48.0, 82.0)
+			+ axes_x[index] * rng.randf_range(-32.0, 32.0)
+			+ axes_y[index] * rng.randf_range(-32.0, 32.0)
+		)
+		var spin_axis := Vector3(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0)).normalized()
+		spin_axes.append(spin_axis if spin_axis.length_squared() > 0.01 else Vector3.UP)
+		spin_rates.append(rng.randf_range(-5.5, 5.5))
+
+	var set_cell_transform := func(index: int, position_value: Vector3, size_scale: float, spin_angle: float) -> void:
+		var face_basis := Basis(axes_x[index], axes_y[index], normals[index])
+		var spun_basis := Basis(spin_axes[index], spin_angle) * face_basis
+		var face_size := cell_size * 0.9 * size_scale
+		var basis := Basis(
+			spun_basis.x * face_size,
+			spun_basis.y * face_size,
+			spun_basis.z * 0.32
+		)
+		multimesh.set_instance_transform(index, Transform3D(basis, position_value))
+
+	var update_oscillation := func(progress: float) -> void:
+		var elapsed := progress * oscillation_duration
+		for index in range(positions.size()):
+			var available := maxf(oscillation_duration - oscillation_delays[index], 0.001)
+			var local_progress := clampf((elapsed - oscillation_delays[index]) / available, 0.0, 1.0)
+			var pulse := absf(sin(local_progress * PI * 3.5))
+			var size_scale := lerpf(1.0, shrink_scales[index], pulse)
+			set_cell_transform.call(index, positions[index], size_scale, 0.0)
+
+	update_oscillation.call(0.0)
+	var oscillation_tween := create_tween()
+	oscillation_tween.tween_method(update_oscillation, 0.0, 1.0, oscillation_duration)
+	await oscillation_tween.finished
+
+	var update_recovery := func(progress: float) -> void:
+		var elapsed := progress * recovery_duration
+		for index in range(positions.size()):
+			var available := maxf(recovery_duration - recovery_delays[index], 0.001)
+			var local_progress := clampf((elapsed - recovery_delays[index]) / available, 0.0, 1.0)
+			var eased := sin(local_progress * PI * 0.5)
+			var size_scale := lerpf(shrink_scales[index], 1.0, eased)
+			set_cell_transform.call(index, positions[index], size_scale, 0.0)
+
+	var recovery_tween := create_tween()
+	recovery_tween.tween_method(update_recovery, 0.0, 1.0, recovery_duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	await recovery_tween.finished
+
+	victory_room_cells_launched.emit()
+	_schedule_victory_cell_shatter_sounds(positions, shatter_sound_count, 0.42)
+
+	var update_explosion := func(progress: float) -> void:
+		var elapsed := progress * explosion_duration
+		for index in range(positions.size()):
+			var flight_time := maxf(elapsed - launch_delays[index], 0.0)
+			var flight_progress := clampf(flight_time / maxf(explosion_duration - launch_delays[index], 0.001), 0.0, 1.0)
+			var position_value := positions[index] + velocities[index] * flight_time
+			var size_scale := lerpf(1.0, 0.72, flight_progress)
+			set_cell_transform.call(index, position_value, size_scale, spin_rates[index] * flight_time)
+
+	var explosion_tween := create_tween()
+	explosion_tween.tween_method(update_explosion, 0.0, 1.0, explosion_duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	await explosion_tween.finished
+	burst.queue_free()
+
+
+func _schedule_victory_cell_shatter_sounds(positions: Array[Vector3], max_count: int, delay_span: float) -> void:
+	var stream := SFX._sounds.get("pillar_shatter", null) as AudioStream
+	if stream == null or positions.is_empty():
+		return
+	var count := mini(maxi(max_count, 0), positions.size())
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20661225
+	for sound_index in range(count):
+		var cell_index := clampi(int((float(sound_index) + rng.randf()) * float(positions.size()) / float(count)), 0, positions.size() - 1)
+		var delay := rng.randf_range(0.0, delay_span)
+		get_tree().create_timer(delay).timeout.connect(_play_victory_cell_shatter.bind(stream, to_global(positions[cell_index]), rng.randf_range(0.88, 1.12)))
+
+
+func _play_victory_cell_shatter(stream: AudioStream, world_position: Vector3, pitch: float) -> void:
+	var player := AudioStreamPlayer3D.new()
+	player.bus = &"SFX"
+	player.stream = stream
+	player.volume_db = 2.5
+	player.pitch_scale = pitch
+	player.unit_size = 90.0
+	player.max_distance = 650.0
+	get_tree().current_scene.add_child(player)
+	player.global_position = world_position
+	player.finished.connect(player.queue_free)
+	player.play()
+
+
+func _append_victory_cell(
+	positions: Array[Vector3],
+	normals: Array[Vector3],
+	axes_x: Array[Vector3],
+	axes_y: Array[Vector3],
+	position_value: Vector3,
+	normal_value: Vector3,
+	axis_x_value: Vector3,
+	axis_y_value: Vector3
+) -> void:
+	positions.append(position_value)
+	normals.append(normal_value)
+	axes_x.append(axis_x_value)
+	axes_y.append(axis_y_value)
 
 
 func _activate_room_breach() -> void:

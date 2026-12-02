@@ -91,6 +91,7 @@ var _active_banner_is_priority: bool = false
 var _room_transitioning: bool = false
 var _victory_cinematic: bool = false
 var _victory_ticker: Control = null
+var _final_victory_panel: CenterContainer = null
 
 var font_big: Font = preload("res://fonts/MeromSans-Medium.ttf")
 var font_reg: Font = preload("res://fonts/MeromSans-Regular.ttf")
@@ -625,6 +626,62 @@ func begin_victory_cinematic() -> void:
 			(child as CanvasItem).visible = false
 	if is_instance_valid(_splash_panel):
 		_splash_panel.visible = false
+
+
+func show_final_victory_menu() -> void:
+	if is_instance_valid(_final_victory_panel):
+		_final_victory_panel.visible = true
+		get_tree().paused = true
+		return
+
+	_final_victory_panel = CenterContainer.new()
+	_final_victory_panel.name = "FinalVictoryPanel"
+	_final_victory_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_final_victory_panel.offset_top = 160.0
+	_final_victory_panel.offset_bottom = 160.0
+	_final_victory_panel.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_final_victory_panel)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(440.0, 0.0)
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.01, 0.02, 0.04, 0.76)
+	panel_style.border_color = Color(0.2, 0.95, 1.0, 0.72)
+	panel_style.set_border_width_all(2)
+	panel_style.content_margin_left = 32.0
+	panel_style.content_margin_right = 32.0
+	panel_style.content_margin_top = 24.0
+	panel_style.content_margin_bottom = 24.0
+	panel.add_theme_stylebox_override("panel", panel_style)
+	_final_victory_panel.add_child(panel)
+
+	var content := VBoxContainer.new()
+	content.alignment = BoxContainer.ALIGNMENT_CENTER
+	content.add_theme_constant_override("separation", 14)
+	panel.add_child(content)
+
+	var title := Label.new()
+	title.text = "VICTORY"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_override("font", font_big)
+	title.add_theme_font_size_override("font_size", 42)
+	title.add_theme_color_override("font_color", Color(0.2, 1.0, 0.72))
+	content.add_child(title)
+
+	var subtitle := Label.new()
+	subtitle.text = "YOU DID IT"
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.add_theme_font_override("font", font_reg)
+	subtitle.add_theme_font_size_override("font_size", 22)
+	subtitle.add_theme_color_override("font_color", Color(0.78, 0.92, 1.0))
+	content.add_child(subtitle)
+
+	var menu_button := _create_menu_button("MENU", font_small)
+	menu_button.pressed.connect(_return_to_main_menu)
+	content.add_child(menu_button)
+	menu_button.call_deferred("grab_focus")
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	get_tree().paused = true
 
 
 func show_victory_title_and_ticker(fade_duration: float) -> void:
@@ -1530,7 +1587,7 @@ func _on_splash_play_pressed() -> void:
 
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	SFX.play("lock_on", 2.5, 0.0)
+	# SFX.play("lock_on", 2.5, 0.0)
 
 
 func _get_binding_text(action: StringName) -> String:

@@ -290,6 +290,7 @@ func take_laser_hit(hit_pos: Vector3) -> void:
 	if _hp > 0:
 		var p_scale := lerpf(0.85, 1.25, 1.0 - (float(_hp) / float(_max_hp)))
 		var gp := AudioStreamPlayer.new()
+		gp.bus = &"SFX"
 		gp.stream = SFX._sounds.get("pillar_growl")
 		gp.pitch_scale = p_scale
 		gp.volume_db = 1.0
@@ -365,11 +366,22 @@ func destroy_by_breach(hit_pos: Vector3) -> void:
 	_shatter_pillar(hit_pos, false)
 
 
-func _shatter_pillar(hit_pos: Vector3, award_score: bool = true) -> void:
+func destroy_for_victory() -> void:
+	if _dying:
+		return
+	if not _launched:
+		_dying = true
+		_cleanup_and_free()
+		return
+	_shatter_pillar(global_position, false, false)
+
+
+func _shatter_pillar(hit_pos: Vector3, award_score: bool = true, play_audio: bool = true) -> void:
 	if _dying or not _launched:
 		return
 	_dying = true
-	SFX.play("pillar_growl", 4.0, 0.02)
+	if play_audio:
+		SFX.play("pillar_growl", 4.0, 0.02)
 
 	var hud := get_tree().current_scene.get_node_or_null("GameHUD")
 	if award_score and is_instance_valid(hud) and hud.has_method("add_score"):
@@ -390,7 +402,8 @@ func _shatter_pillar(hit_pos: Vector3, award_score: bool = true) -> void:
 		_set_mat_color(_core_mat, Color(0.65, 0.2, 0.02).lerp(Color(2.8, 2.8, 2.8), t))
 	, 0.0, 1.0, 0.14)
 	tw.tween_callback(func() -> void:
-		SFX.play("pillar_shatter", 4.0, 0.06)
+		if play_audio:
+			SFX.play("pillar_shatter", 4.0, 0.06)
 		_spawn_glass_shards(hit_pos)
 		_cleanup_and_free()
 	)

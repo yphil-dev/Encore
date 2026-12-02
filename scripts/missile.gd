@@ -195,6 +195,8 @@ func _spawn_puff(pos: Vector3, vel_vec: Vector3, col: Color) -> void:
 	ring.material_override = mat
 
 	holder.add_child(ring)
+	if owner_side == "enemy":
+		holder.add_to_group("enemy_projectile_trail")
 	get_tree().current_scene.add_child(holder)
 	holder.global_position = pos
 	if vel_vec.length_squared() > 0.01:

@@ -7,15 +7,15 @@ const ENEMY_PLAYER_AVOIDANCE_DISTANCE: float = 12.0
 # Final-sector victory cinematic tuning.
 const VICTORY_GROWL_DURATION: float = 2.8 # Legacy generated sound length; not used by the victory sequence.
 const VICTORY_ROOM_SHATTER_DURATION: float = 3.2 # Legacy generated sound length; not used by the victory sequence.
-const VICTORY_EXPLOSION_STAGE_DURATION: float = 3.0
-const VICTORY_ENEMY_EXPLOSION_INTERVAL: float = 0.5
-const VICTORY_ROOM_FADE_DURATION: float = 0.5
-const VICTORY_SHIP_TURN_DURATION: float = 6.0
-const VICTORY_STARFIELD_DESCENT_DURATION: float = 3.0
-const VICTORY_PLANET_REVEAL_DURATION: float = 3.0
-const VICTORY_PLANET_SCALE: float = 1.2
-const VICTORY_TITLE_FADE_DURATION: float = 3.0
-const VICTORY_MUSIC_CROSSFADE_DURATION: float = 6.0
+const VICTORY_WOBBLE_STOP_DURATION: float = 2.6
+const VICTORY_GRID_FLICKER_DURATION: float = 0.6
+const VICTORY_CELL_OSCILLATION_DURATION: float = 0.55
+const VICTORY_CELL_RECOVERY_DURATION: float = 0.45
+const VICTORY_CELL_EXPLOSION_DURATION: float = 2.0
+const VICTORY_CELL_SHATTER_SOUND_COUNT: int = 16
+const VICTORY_PROJECTILE_FADE_DURATION: float = 0.2
+const VICTORY_ENEMY_EXPLOSION_INTERVAL: float = 0.2
+const VICTORY_SHIP_MOVE_DURATION: float = 3.0
 const VICTORY_TICKER_TEXT: String = "Encore Again encore, a late 2026 Patate PIERRE Production blah blah"
 
 # tunnel_length stores first, second, and third leg lengths in grid cells.
@@ -326,12 +326,6 @@ func apply_audio_prefs() -> void:
 		var master_vol := maxf(music_volume, sfx_volume)
 		AudioServer.set_bus_volume_db(0, linear_to_db(maxf(master_vol, 0.0001)))
 		AudioServer.set_bus_mute(0, master_vol <= 0.001)
-
-	for bus_name in [&"SFX", &"Radio", &"ArenaPA"]:
-		var b_idx := AudioServer.get_bus_index(bus_name)
-		if b_idx >= 0:
-			AudioServer.set_bus_volume_db(b_idx, linear_to_db(maxf(sfx_volume, 0.0001)))
-			AudioServer.set_bus_mute(b_idx, sfx_volume <= 0.001)
 
 
 const SAVE_PATH := "user://highscore.save"
