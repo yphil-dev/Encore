@@ -19,14 +19,16 @@ const VICTORY_ENEMY_EXPLOSION_JITTER: float = 0.07
 const VICTORY_SHIP_MOVE_DURATION: float = 3.0
 const VICTORY_TICKER_TEXT: String = "Encore Again encore, a late 2026 Patate PIERRE Production blah blah"
 
-# Difficulty presets scale around "normal" (1.0x baseline).
-var difficulty: String = "normal" # "easy", "normal", "hard"
+# Difficulty presets scale around "pilot" (1.0x normal baseline).
+const DIFFICULTY_IDS := ["cadet", "pilot", "ace"]
+var difficulty: String = "pilot"
 
 const DIFFICULTY_PRESETS := {
-	"easy":   { "enemy_hp_mult": 0.75, "enemy_speed_mult": 0.85, "max_enemies_mult": 0.75, "deploy_interval_mult": 1.30 },
-	"normal": { "enemy_hp_mult": 1.00, "enemy_speed_mult": 1.00, "max_enemies_mult": 1.00, "deploy_interval_mult": 1.00 },
-	"hard":   { "enemy_hp_mult": 1.35, "enemy_speed_mult": 1.15, "max_enemies_mult": 1.35, "deploy_interval_mult": 0.80 },
+	"cadet": { "label": "CADET", "enemy_hp_mult": 0.75, "enemy_speed_mult": 0.85, "max_enemies_mult": 0.75, "deploy_interval_mult": 1.30 },
+	"pilot": { "label": "PILOT", "enemy_hp_mult": 1.00, "enemy_speed_mult": 1.00, "max_enemies_mult": 1.00, "deploy_interval_mult": 1.00 },
+	"ace":   { "label": "ACE",   "enemy_hp_mult": 1.35, "enemy_speed_mult": 1.15, "max_enemies_mult": 1.35, "deploy_interval_mult": 0.80 },
 }
+
 
 # Self-contained sector definitions ("normal" difficulty baseline).
 # Reading any single entry tells you:
@@ -368,7 +370,7 @@ var show_splash: bool = true
 
 
 func get_difficulty_preset() -> Dictionary:
-	return DIFFICULTY_PRESETS.get(difficulty, DIFFICULTY_PRESETS["normal"])
+	return DIFFICULTY_PRESETS.get(difficulty, DIFFICULTY_PRESETS["pilot"])
 
 
 func get_level_data() -> Dictionary:

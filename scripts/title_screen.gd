@@ -20,6 +20,10 @@ signal play_pressed
 @onready var _invert_btn: CheckButton = $OptionsView/Panel/Margin/VBox/TogglesRow/InvertPitchBtn
 @onready var _stabilize_btn: CheckButton = $OptionsView/Panel/Margin/VBox/TogglesRow/AutoStabilizeBtn
 
+@onready var _cadet_btn: Button = $OptionsView/Panel/Margin/VBox/HeaderRow/DifficultyBox/CadetBtn
+@onready var _pilot_btn: Button = $OptionsView/Panel/Margin/VBox/HeaderRow/DifficultyBox/PilotBtn
+@onready var _ace_btn: Button = $OptionsView/Panel/Margin/VBox/HeaderRow/DifficultyBox/AceBtn
+
 @onready var _reset_btn: Button = $OptionsView/Panel/Margin/VBox/HeaderRow/ResetBtn
 @onready var _back_btn: Button = $OptionsView/Panel/Margin/VBox/HeaderRow/BackBtn
 @onready var _reset_confirmation: Control = $ResetConfirmation
@@ -119,6 +123,9 @@ func _ready() -> void:
 
 	_invert_btn.pressed.connect(_on_invert_pressed)
 	_stabilize_btn.pressed.connect(_on_stabilize_pressed)
+	_cadet_btn.pressed.connect(_on_difficulty_selected.bind("cadet"))
+	_pilot_btn.pressed.connect(_on_difficulty_selected.bind("pilot"))
+	_ace_btn.pressed.connect(_on_difficulty_selected.bind("ace"))
 
 	$MainView/MenuBox/CreditsRow/YPhilBtn.pressed.connect(func() -> void:
 		OS.shell_open("https://gitlab.io")
@@ -557,7 +564,7 @@ func _on_center_action_pressed(btn: Button, action: StringName) -> void:
 	_rebinding_original_text = btn.text
 	btn.text = "[ PRESS KEY / PAD ]"
 	btn.add_theme_color_override("font_color", Color(1.0, 0.85, 0.2, 1.0))
-	SFX.play("lock_on", 2.0, 0.0)
+	SFX.play("ui_beep", 2.0, 0.0)
 
 
 func _apply_device_binding(new_event: InputEvent, device_type: String) -> void:
@@ -577,7 +584,7 @@ func _apply_device_binding(new_event: InputEvent, device_type: String) -> void:
 	_rebinding_btn.add_theme_color_override("font_color", Color(0.85, 0.96, 1.0, 0.95))
 	_rebinding_btn.add_theme_font_override("font", FONT_TOGGLE_OFF)
 	_rebinding_btn = null
-	SFX.play("lock_on", 2.5, 0.0)
+	SFX.play("ui_beep", 2.5, 0.0)
 	_diagram_canvas.queue_redraw()
 
 
@@ -653,7 +660,7 @@ func _show_reset_confirmation() -> void:
 	_cancel_rebind()
 	_reset_confirmation.visible = true
 	_reset_cancel_btn.grab_focus()
-	SFX.play("lock_on", -4.0, 0.0)
+	SFX.play("ui_beep", -4.0, 0.0)
 
 
 func _hide_reset_confirmation(restore_focus: bool = true) -> void:
@@ -673,7 +680,7 @@ func _on_reset_pressed() -> void:
 
 	_refresh_toggle_labels()
 	_diagram_canvas.queue_redraw()
-	SFX.play("lock_on", -2.0, 0.0)
+	SFX.play("ui_beep", -2.0, 0.0)
 
 
 func _on_music_changed(val: float) -> void:
@@ -694,14 +701,14 @@ func _on_invert_pressed() -> void:
 	GameData.invert_pitch = not GameData.invert_pitch
 	_refresh_toggle_labels()
 	GameData.save_prefs()
-	SFX.play("lock_on", 0.0, 0.0)
+	SFX.play("ui_beep", 0.0, 0.0)
 
 
 func _on_stabilize_pressed() -> void:
 	GameData.auto_stabilize = not GameData.auto_stabilize
 	_refresh_toggle_labels()
 	GameData.save_prefs()
-	SFX.play("lock_on", 0.0, 0.0)
+	SFX.play("ui_beep", 0.0, 0.0)
 
 
 func _bind_slider_selection_font(slider: HSlider, val_lbl: Label) -> void:
@@ -728,14 +735,21 @@ func _on_invert_toggled(toggled_on: bool) -> void:
 	GameData.invert_pitch = toggled_on
 	_refresh_toggle_labels()
 	GameData.save_prefs()
-	SFX.play("lock_on", 0.0, 0.0)
+	SFX.play("ui_beep", 0.0, 0.0)
 
 
 func _on_stabilize_toggled(toggled_on: bool) -> void:
 	GameData.auto_stabilize = toggled_on
 	_refresh_toggle_labels()
 	GameData.save_prefs()
-	SFX.play("lock_on", 0.0, 0.0)
+	SFX.play("ui_beep", 0.0, 0.0)
+
+
+func _on_difficulty_selected(diff_id: String) -> void:
+	GameData.difficulty = diff_id
+	_refresh_toggle_labels()
+	GameData.save_prefs()
+	SFX.play("ui_beep", 1.5, 0.0)
 
 
 func _refresh_toggle_labels() -> void:
@@ -745,6 +759,35 @@ func _refresh_toggle_labels() -> void:
 	_stabilize_btn.text = "AUTO-STABILIZE"
 	_apply_toggle_style(_invert_btn, GameData.invert_pitch)
 	_apply_toggle_style(_stabilize_btn, GameData.auto_stabilize)
+	_apply_difficulty_style(_cadet_btn, GameData.difficulty == "cadet")
+	_apply_difficulty_style(_pilot_btn, GameData.difficulty == "pilot")
+	_apply_difficulty_style(_ace_btn, GameData.difficulty == "ace")
+
+
+func _apply_difficulty_style(btn: Button, is_active: bool) -> void:
+	if not is_instance_valid(btn):
+		return
+	var active_col := Color(0.25, 1.0, 0.78, 1.0)
+	var off_col := Color(0.58, 0.70, 0.78, 0.85)
+	btn.add_theme_font_override("font", FONT_TOGGLE_ON if is_active else FONT_TOGGLE_OFF)
+	btn.add_theme_color_override("font_color", active_col if is_active else off_col)
+	btn.add_theme_color_override("font_hover_color", Color(0.85, 1.0, 0.96, 1.0))
+	btn.add_theme_color_override("font_focus_color", active_col if is_active else Color(0.75, 0.95, 1.0, 1.0))
+
+	var sb := btn.get_theme_stylebox("normal").duplicate() as StyleBoxFlat
+	if is_instance_valid(sb):
+		if is_active:
+			sb.bg_color = Color(0.12, 0.36, 0.34, 0.90)
+			sb.border_color = active_col
+			sb.set_border_width_all(2)
+		else:
+			sb.bg_color = Color(0.03, 0.09, 0.16, 0.85)
+			sb.border_color = Color(0.2, 0.95, 1.0, 0.35)
+			sb.border_width_left = 2
+			sb.border_width_right = 2
+			sb.border_width_top = 1
+			sb.border_width_bottom = 1
+		btn.add_theme_stylebox_override("normal", sb)
 
 
 func _apply_toggle_style(btn: CheckButton, is_active: bool) -> void:

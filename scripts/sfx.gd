@@ -88,6 +88,7 @@ func _ready() -> void:
 	_sounds["pillar_warn"] = _gen_pillar_warn()
 	_sounds["pillar_slam"] = _gen_pillar_slam()
 	_sounds["lock_on"] = _gen_lock_on()
+	_sounds["ui_beep"] = _gen_ui_beep(-8.0)
 	_sounds["hull_hit"] = _gen_hull_hit()
 	_sounds["pillar_growl"] = _gen_pillar_growl()
 	_sounds["victory_growl"] = _gen_victory_growl()
@@ -779,6 +780,27 @@ func _gen_lock_on(volume_db: float = 0.0) -> AudioStreamWAV:
 		data[i] = int(clampf(raw * env * 0.72, -1.0, 1.0) * 127.0)
 
 	return _make_wav(data, volume_db)
+
+
+func _gen_ui_beep(volume_db: float = 0.0) -> AudioStreamWAV:
+	# Soft, crisp HUD UI tap (0.055s dual-harmonic chime with smooth envelope)
+	var count := int(SAMPLE_RATE * 0.055)
+	var data := PackedByteArray()
+	data.resize(count)
+	var p1 := 0.0
+	var p2 := 0.0
+
+	for i in range(count):
+		var t := float(i) / float(count)
+		var freq := lerpf(980.0, 1320.0, t)
+		p1 += freq / SAMPLE_RATE
+		p2 += (freq * 1.5) / SAMPLE_RATE
+		var env := sin(minf(t * 6.0, 1.0) * PI * 0.5) * pow(1.0 - t, 1.6)
+		var wave := sin(p1 * TAU) * 0.7 + sin(p2 * TAU) * 0.25
+		data[i] = int(clampf(wave * env * 0.55, -1.0, 1.0) * 127.0)
+
+	return _make_wav(data, volume_db)
+
 
 func _gen_hull_hit(volume_db: float = 0.0) -> AudioStreamWAV:
 	# Metallic hull thud + crackling electric shield deflection (0.26s)
