@@ -83,6 +83,17 @@ func _ready() -> void:
 	_bind_slider_selection_font(_music_slider, _music_val_lbl)
 	_bind_slider_selection_font(_sfx_slider, _sfx_val_lbl)
 
+	_bind_menu_hover_sfx([
+		_play_btn, _options_btn,
+		_cadet_btn, _pilot_btn, _ace_btn,
+		_reset_btn, _back_btn,
+		_reset_cancel_btn, _reset_confirm_btn,
+		_invert_btn, _stabilize_btn,
+		_music_slider, _sfx_slider,
+		$MainView/MenuBox/CreditsRow/YPhilBtn,
+		$MainView/MenuBox/CreditsRow/StudioBtn,
+	])
+
 	_setup_center_action_buttons()
 	_show_main_view()
 
@@ -535,6 +546,8 @@ func _setup_center_action_buttons() -> void:
 
 		btn.pressed.connect(_on_center_action_pressed.bind(btn, action_name))
 		var on_select := func() -> void:
+			if _hovered_btn != btn:
+				_play_hover_tick()
 			_hovered_btn = btn
 			if _rebinding_btn != btn:
 				btn.add_theme_font_override("font", FONT_TOGGLE_ON)
@@ -824,3 +837,25 @@ func _apply_toggle_style(btn: CheckButton, is_active: bool) -> void:
 			sb.border_width_bottom = 1
 		btn.add_theme_stylebox_override("normal", sb)
 		btn.add_theme_stylebox_override("pressed", sb)
+
+
+var _last_hover_tick_msec: int = 0
+
+
+func _play_hover_tick() -> void:
+	if Engine.is_editor_hint() or not visible:
+		return
+	var now := Time.get_ticks_msec()
+	if now - _last_hover_tick_msec < 65:
+		return
+	_last_hover_tick_msec = now
+	SFX.play("ui_beep", -11.0, 0.04)
+
+
+func _bind_menu_hover_sfx(controls: Array) -> void:
+	for ctrl in controls:
+		if not is_instance_valid(ctrl) or not (ctrl is Control):
+			continue
+		var c := ctrl as Control
+		c.mouse_entered.connect(_play_hover_tick)
+		c.focus_entered.connect(_play_hover_tick)

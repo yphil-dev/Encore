@@ -523,7 +523,7 @@ func _toggle_pause() -> void:
 	_pause_panel.visible = will_pause
 	get_tree().paused = will_pause
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if will_pause else Input.MOUSE_MODE_CAPTURED
-	SFX.play("lock_on", -2.0 if will_pause else 0.0, 0.0)
+	SFX.play("ui_beep", -2.0 if will_pause else 0.0, 0.0)
 	if will_pause:
 		var first_btn := _pause_panel.find_child("ResumeBtn", true, false) as Button
 		if is_instance_valid(first_btn):
@@ -1369,8 +1369,12 @@ func _create_volume_slider_row(title: String, initial_val: float, font_res: Font
 	pct_lbl.add_theme_font_override("font", font_reg)
 
 	var row_hovered := false
+	var was_selected := false
 	var update_row_style := func() -> void:
 		var selected: bool = slider.has_focus() or row_hovered
+		if selected and not was_selected and slider.is_visible_in_tree():
+			_play_ui_hover_tick()
+		was_selected = selected
 		var f: Font = font_small if selected else font_reg
 		name_lbl.add_theme_font_override("font", f)
 		pct_lbl.add_theme_font_override("font", f)
@@ -1413,7 +1417,18 @@ func _on_sfx_slider_changed(val: float) -> void:
 	GameData.save_prefs()
 	if is_instance_valid(_pause_sfx_val_lbl):
 		_pause_sfx_val_lbl.text = "%d%%" % int(roundf(val * 100.0))
-	SFX.play("lock_on", 2.0, 0.0)
+	SFX.play("ui_beep", 2.0, 0.0)
+
+
+var _last_hud_hover_tick_msec: int = 0
+
+
+func _play_ui_hover_tick() -> void:
+	var now := Time.get_ticks_msec()
+	if now - _last_hud_hover_tick_msec < 65:
+		return
+	_last_hud_hover_tick_msec = now
+	SFX.play("ui_beep", -11.0, 0.04)
 
 
 func _create_menu_button(label_text: String, _font_res: Font) -> Button:
@@ -1426,8 +1441,12 @@ func _create_menu_button(label_text: String, _font_res: Font) -> Button:
 	btn.add_theme_color_override("font_focus_color", Color(0.25, 1.0, 0.78))
 	btn.add_theme_color_override("font_hover_color", Color(0.25, 1.0, 0.78))
 
+	var was_selected := false
 	var update_btn_font := func() -> void:
 		var selected := btn.has_focus() or btn.is_hovered()
+		if selected and not was_selected and btn.is_visible_in_tree():
+			_play_ui_hover_tick()
+		was_selected = selected
 		btn.add_theme_font_override("font", font_small if selected else font_reg)
 
 	btn.focus_entered.connect(update_btn_font)
@@ -1463,7 +1482,7 @@ func _on_toggle_pitch_invert() -> void:
 	GameData.save_prefs()
 	if is_instance_valid(_pause_invert_btn):
 		_pause_invert_btn.text = _get_pitch_invert_label()
-	SFX.play("lock_on", 2.0, 0.0)
+	SFX.play("ui_beep", 2.0, 0.0)
 
 
 func _get_voice_mute_label() -> String:
@@ -1475,7 +1494,7 @@ func _on_toggle_voice_mute() -> void:
 	GameData.save_prefs()
 	if is_instance_valid(_pause_voice_btn):
 		_pause_voice_btn.text = _get_voice_mute_label()
-	SFX.play("lock_on", 2.0, 0.0)
+	SFX.play("ui_beep", 2.0, 0.0)
 
 
 func _show_critical_capacity_banner() -> void:
