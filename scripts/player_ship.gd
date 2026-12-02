@@ -15,18 +15,24 @@ var _mouse_look_delta := Vector2.ZERO
 @export var base_speed: float = 36.0
 @export var boost_speed: float = 64.0
 @export var brake_speed: float = 16.0
-@export var laser_speed: float = 1540.0
-@export var laser_max_range: float = 360.0
+
+@export var laser_speed: float = 300.0
+@export var laser_max_range: float = 1360.0
+
 @export var laser_enemy_hit_radius: float = 3.2
 @export var missile_speed: float = 135.0
 @export var homing_speed: float = 115.0
 
-
 @export var fire_cooldown: float = 0.14
 
 var max_missiles: int = GameData.MISSILE_MAG_CAPACITY
-@export var missile_reload_time: float = 2.8
-@export var missile_turn_rate: float = 3.2
+@export var missile_reload_time: float = 2.5
+
+@export_group("Exhaust")
+@export var exhaust_idle_speed_min: float = 4.0
+@export var exhaust_idle_speed_max: float = 5.5
+@export var exhaust_full_speed_min: float = 8.0
+@export var exhaust_full_speed_max: float = 12.0
 
 @onready var ship_mesh: Node3D = $player_ship
 @onready var camera: Camera3D = $Camera3D
@@ -95,8 +101,8 @@ var _intro_active: bool = false
 
 var _intro_timer: float = 1.2
 
-var laser_core_size: Vector3 = Vector3(0.14, 0.14, 22.0)
-var laser_glow_size: Vector3 = Vector3(0.42, 0.42, 23.0)   # Wider & longer than core so it wraps around it
+var laser_core_size: Vector3 = Vector3(0.14, 0.14, 54.0)
+var laser_glow_size: Vector3 = Vector3(0.42, 0.42, 58.0)   # Wider & longer than core so it wraps around it
 var laser_core_color: Color = Color(3.0, 2.2, 2.8, 1.0)
 var laser_glow_color: Color = Color(3.0, 0.15, 1.8, 0.6)
 
@@ -138,7 +144,7 @@ func _ready() -> void:
 		_base_mesh_pos = ship_mesh.position
 		_base_mesh_scale = ship_mesh.scale
 		ship_mesh.visible = false
-	_intro_timer = 1.65
+		_intro_timer = 1.65
 
 	if is_instance_valid(_hud):
 		_hud.update_lives(lives)
@@ -171,8 +177,6 @@ func _ready() -> void:
 
 	missiles_loaded = max_missiles
 	_build_reticle()
-	if is_instance_valid(exhaust):
-		exhaust.emitting = false
 	var hurtbox := Area3D.new()
 	var hurt_col := CollisionShape3D.new()
 	var hurt_sphere := SphereShape3D.new()
@@ -234,7 +238,7 @@ func _physics_process(delta: float) -> void:
 			var start_pos := _base_cam_pos + Vector3(0.0, -4.5, 16.0)
 			ship_mesh.position = start_pos.lerp(_base_mesh_pos, smooth_t)
 		if is_instance_valid(exhaust):
-			exhaust.emitting = raw_t < 0.72
+			exhaust.emitting = true
 		if _intro_timer <= 0.0:
 			_mouse_look_delta = Vector2.ZERO
 			if GameData.current_level == 1:
@@ -406,11 +410,17 @@ func _physics_process(delta: float) -> void:
 	camera.fov = clampf(lerpf(camera.fov, target_fov, 6.0 * delta), 30.0, 120.0)
 
 	if is_instance_valid(exhaust):
-		exhaust.emitting = engine_active and (_exhaust_cut_timer <= 0.0)
-		if engine_active:
-			var thrust_ratio := clampf(speed / max_speed, 0.0, 2.0)
-			exhaust.amount_ratio = lerpf(0.3, 1.0, thrust_ratio)
-			exhaust.speed_scale = lerpf(0.6, 1.5, thrust_ratio)
+		exhaust.emitting = true
+		exhaust.amount_ratio = 1.0
+		exhaust.speed_scale = 1.0
+		var thrust_ratio := clampf(speed / maxf(max_speed, 1.0), 0.0, 1.5)
+		if not thrusting and speed < 2.0:
+			thrust_ratio = 0.0
+		if exhaust.process_material is ShaderMaterial:
+			var s_mat := exhaust.process_material as ShaderMaterial
+			s_mat.set_shader_parameter("speed_min", lerpf(exhaust_idle_speed_min, exhaust_full_speed_min, thrust_ratio))
+			s_mat.set_shader_parameter("speed_max", lerpf(exhaust_idle_speed_max, exhaust_full_speed_max, thrust_ratio))
+			s_mat.set_shader_parameter("ship_velocity", velocity)
 
 	if is_instance_valid(_gun_pod_mat):
 		if _gun_flash_timer > 0.0:
@@ -422,41 +432,19 @@ func _physics_process(delta: float) -> void:
 			_gun_pod_mat.emission_energy_multiplier = 0.0
 
 	if is_instance_valid(_exhaust_mat):
-		var heat_t := 0.0
-		if engine_active and (_exhaust_cut_timer <= 0.0):
-			heat_t = clampf(speed_ratio * (1.0 if thrusting else 0.55), 0.0, 1.0)
-
-		# Color ramp: Idle Cool Cyan (0.0) -> Hot Red (0.55) -> White-Hot (1.0)
-		var idle_col := Color(0.05, 0.55, 1.0)
-		var red_col := Color(1.0, 0.08, 0.02)
-		var white_hot_col := Color(1.0, 0.92, 0.85)
-
-		var target_col: Color
-		var target_energy: float
-		if heat_t < 0.55:
-			var st := heat_t / 0.55
-			target_col = idle_col.lerp(red_col, st)
-			target_energy = lerpf(0.8, 3.2, st)
-		else:
-			var st := (heat_t - 0.55) / 0.45
-			target_col = red_col.lerp(white_hot_col, st)
-			target_energy = lerpf(3.2, 6.5, st)
-
-		_exhaust_mat.albedo_color = _exhaust_mat.albedo_color.lerp(target_col, 10.0 * delta)
-		_exhaust_mat.emission = _exhaust_mat.emission.lerp(target_col, 10.0 * delta)
-		_exhaust_mat.emission_energy_multiplier = lerpf(_exhaust_mat.emission_energy_multiplier, target_energy, 10.0 * delta)
+		var constant_fire := Color(1.0, 0.55, 0.1)
+		_exhaust_mat.albedo_color = constant_fire
+		_exhaust_mat.emission = constant_fire
+		_exhaust_mat.emission_energy_multiplier = 3.8
 
 		var thruster_light := get_node_or_null("player_ship/OmniLight3D") as OmniLight3D
 		if is_instance_valid(thruster_light):
-			thruster_light.light_color = thruster_light.light_color.lerp(target_col, 10.0 * delta)
-			thruster_light.light_energy = lerpf(thruster_light.light_energy, lerpf(0.4, 3.5, heat_t), 10.0 * delta)
+			thruster_light.light_color = constant_fire
+			thruster_light.light_energy = 2.6
 
 		if is_instance_valid(exhaust) and exhaust.material_override is StandardMaterial3D:
 			var p_mat := exhaust.material_override as StandardMaterial3D
-			p_mat.albedo_color = _exhaust_mat.albedo_color
-			if p_mat.emission_enabled:
-				p_mat.emission = _exhaust_mat.emission
-				p_mat.emission_energy_multiplier = _exhaust_mat.emission_energy_multiplier * 0.75
+			p_mat.albedo_color = Color(2.2, 2.2, 2.2, 1.0)
 
 
 func play_level_intro() -> void:
@@ -511,7 +499,7 @@ func enter_victory_cinematic() -> void:
 	collision_layer = 0
 	collision_mask = 0
 	if is_instance_valid(exhaust):
-		exhaust.emitting = false
+		exhaust.emitting = true
 	if is_instance_valid(_reticle_root):
 		_reticle_root.visible = false
 	if is_instance_valid(_shield_visual):
@@ -584,7 +572,8 @@ func _build_reticle() -> void:
 
 	_reticle_mat = StandardMaterial3D.new()
 	_reticle_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_reticle_mat.albedo_color = Color(0.2, 2.0, 1.6, 1.0)
+	_reticle_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_reticle_mat.albedo_color = Color(0.12, 1.0, 0.24, 0.9)
 	_reticle_mat.no_depth_test = true
 
 	_make_reticle_ring(0.56, 0.74, -22.0)
@@ -621,7 +610,7 @@ func _make_reticle_ring(inner_r: float, outer_r: float, z_dist: float) -> MeshIn
 	return mi
 
 
-func _update_reticle(delta: float, firing: bool) -> void:
+func _update_reticle(delta: float) -> void:
 	var has_laser := "laser" in GameData.unlocked_weapons
 	_reticle_root.visible = has_laser
 	if not has_laser:
@@ -673,16 +662,11 @@ func _update_reticle(delta: float, firing: bool) -> void:
 			SFX.announce_enemy_locked(e_name)
 
 	var has_target := (_aim_candidate != null) or (_locked_target != null)
-	var can_fire_laser := not _laser_overheated
-	var is_empty := _laser_overheated or (not can_fire_laser and not _has_any_missiles())
-
-	var target_col := Color(0.18, 1.35, 2.8, 1.0) # Electric blue normally
-	if is_empty:
-		target_col = Color(2.8, 0.12, 0.15, 1.0) # Alert red when laser overheated or no weapons available
-	elif has_target:
-		target_col = Color(0.18, 2.6, 0.45, 1.0) # Emerald green on target
-	elif firing:
-		target_col = Color(0.45, 1.9, 3.0, 1.0) # Bright cyan-blue flash while firing
+	var target_col := Color(0.52, 0.52, 0.52, 0.9)
+	if has_target:
+		target_col = Color(1.0, 0.05, 0.05, 0.9)
+	elif not _laser_overheated:
+		target_col = Color(0.12, 1.0, 0.24, 0.9)
 
 	_reticle_mat.albedo_color = _reticle_mat.albedo_color.lerp(target_col, 18.0 * delta)
 	var target_scale := 6.5 if has_target else 5.5
@@ -699,7 +683,7 @@ func _handle_weapons(delta: float) -> void:
 	var firing := Input.is_action_pressed("fire_laser") or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	var has_laser := "laser" in GameData.unlocked_weapons
 
-	_update_reticle(delta, firing)
+	_update_reticle(delta)
 
 	# Nova Blast Smart-Bomb Trigger
 	var blast_pressed := Input.is_action_pressed("nova_blast")
@@ -865,6 +849,9 @@ func _spawn_laser_bolt(muzzle_pos: Vector3) -> void:
 	var core_mat := StandardMaterial3D.new()
 	core_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	core_mat.albedo_color = laser_core_color
+	core_mat.emission_enabled = true
+	core_mat.emission = Color(1.0, 0.42, 0.92)
+	core_mat.emission_energy_multiplier = 4.0
 	core_box.material = core_mat
 	core_mi.mesh = core_box
 	root.add_child(core_mi)
@@ -876,6 +863,9 @@ func _spawn_laser_bolt(muzzle_pos: Vector3) -> void:
 	glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	glow_mat.albedo_color = laser_glow_color
+	glow_mat.emission_enabled = true
+	glow_mat.emission = Color(1.0, 0.08, 0.58)
+	glow_mat.emission_energy_multiplier = 2.2
 	glow_box.material = glow_mat
 	glow_mi.mesh = glow_box
 	root.add_child(glow_mi)
