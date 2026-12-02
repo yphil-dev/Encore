@@ -19,86 +19,117 @@ const VICTORY_ENEMY_EXPLOSION_JITTER: float = 0.07
 const VICTORY_SHIP_MOVE_DURATION: float = 3.0
 const VICTORY_TICKER_TEXT: String = "Encore Again encore, a late 2026 Patate PIERRE Production blah blah"
 
-# tunnel_length stores first, second, and third leg lengths in grid cells.
-# A trailing z value of 0 disables only the third leg and creates a two-leg tunnel.
-# tunnel_curved_turns is the number of bends, starting at the entrance, rendered as curves.
-const LEVELS := [
-	{ "num": 1, "name": "SECTOR 01 // EMERALD GRID",      "pillar_color": Color(0.15, 1.0, 0.42), "pillar_hp": 4, "pillar_spawn_interval": 4.0, "enemy_deploy_interval": 10.0, "goal": 6,  "exo_density": 12, "breach_hp": 8,  "tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 0, "bonus_interval": 10.0, "bonus_duration": 10.0 },
-	{ "num": 2, "name": "SECTOR 02 // COBALT ATRIX",     "pillar_color": Color(0.15, 0.82, 1.0), "pillar_hp": 4, "pillar_spawn_interval": 6.5, "enemy_deploy_interval": 4.5, "goal": 8,  "exo_density": 16, "breach_hp": 12, "tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 1, "bonus_interval": 11.0, "bonus_duration": 9.5 },
-	{ "num": 3, "name": "SECTOR 03 // SOLAAR MOOON",     "pillar_color": Color(1.0, 0.88, 0.15), "pillar_hp": 5, "pillar_spawn_interval": 6.0, "enemy_deploy_interval": 4.5, "goal": 10, "exo_density": 18, "breach_hp": 16, "tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 2, "bonus_interval": 12.0, "bonus_duration": 9.0 },
-	{ "num": 4, "name": "SECTOR 04 // AMBERAL CORE",        "pillar_color": Color(1.0, 0.48, 0.10), "pillar_hp": 5, "pillar_spawn_interval": 5.5, "enemy_deploy_interval": 4.5, "goal": 12, "exo_density": 22, "breach_hp": 20, "tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 2, "bonus_interval": 13.0, "bonus_duration": 8.5 },
-	{ "num": 5, "name": "SECTOR 05 // FARAWAY ICO",    "room_shape": "sphere",      "pillar_color": Color(1.0, 0.18, 0.65), "pillar_hp": 6, "pillar_spawn_interval": 7.0, "enemy_deploy_interval": 4.5, "goal": 14, "exo_density": 26, "breach_hp": 24, "tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 2, "bonus_interval": 14.0, "bonus_duration": 8.0 },
-	{ "num": 6, "name": "SECTOR 06 // TO SINGULAR", "room_shape": "wobbly_cube", "pillar_color": Color(0.68, 0.25, 1.0), "pillar_hp": 6, "pillar_spawn_interval": 5.5, "enemy_deploy_interval": 4.5, "goal": 16, "exo_density": 30, "breach_hp": 30, "tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 2, "bonus_interval": 15.0, "bonus_duration": 7.5 },
-]
+# Difficulty presets scale around "normal" (1.0x baseline).
+var difficulty: String = "normal" # "easy", "normal", "hard"
 
-# Enemy profile field reference:
-# hit_points: damage required to destroy the enemy.
-# movement_speed: maximum travel speed in world units per second.
-# ship_distance: minimum distance maintained from the player ship in world units.
-# horiz_level_time: seconds required to correct a 90-degree horizon difference.
-# steering_response: velocity steering responsiveness; larger values change direction faster.
-# aim_evasion_strength: magnitude of aim-triggered lateral/vertical evasion.
-# score_value: points awarded when destroyed.
-# projectile_speed: enemy bolt travel speed in world units per second.
-# attack_cadence: base seconds between attack cycles or volleys.
-# burst_shot_count: firing events per attack cycle; every model muzzle fires once per event.
-# shots_per_second: cadence inside a multi-shot burst; 5.0 equals 300 rounds per minute.
-# squad_size: enemies deployed together; 0 disables this model for the level.
-# friendly_fire_vulnerable: whether enemy bolts can damage this enemy.
-# radar_blip_radius: player-HUD radar dot radius in pixels.
-# aim_evasion_enabled: enables weaving when the player aims toward this enemy.
-# hit_retreat_duration: seconds spent retreating after surviving a hit.
-# Wing-only patrol_radius, approach_distance, and post_attack_evasion_duration tune patrol_and_defend.
-# Tank-only missile_cadence is seconds between missile launches.
-# ENEMY_PROFILES contains the unmodified default values for each enemy model.
-const ENEMY_PROFILES := {
-	"quad": { "hit_points": 1, "movement_speed": 40.0, "ship_distance": 5.0, "horiz_level_time": 0.65, "steering_response": 3.4, "aim_evasion_strength": 2.0, "score_value": 100, "projectile_speed": 62.0, "attack_cadence": 1.1765, "burst_shot_count": 1, "shots_per_second": 5.0, "squad_size": 2, "friendly_fire_vulnerable": true, "radar_blip_radius": 3.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.05 },
-	"eye":  { "hit_points": 2, "movement_speed": 36.0, "ship_distance": 5.0, "horiz_level_time": 0.65, "steering_response": 26.4, "aim_evasion_strength": 6.0, "score_value": 150, "projectile_speed": 120.0, "attack_cadence": 0.4167, "burst_shot_count": 1, "shots_per_second": 5.0, "squad_size": 2, "friendly_fire_vulnerable": true, "radar_blip_radius": 3.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.05 },
-	"wing": { "hit_points": 3, "movement_speed": 50.0, "ship_distance": 5.0, "horiz_level_time": 0.65, "steering_response": 1.4, "aim_evasion_strength": 1.0, "score_value": 100, "projectile_speed": 74.0, "attack_cadence": 2.6, "burst_shot_count": 2, "shots_per_second": 6.0, "squad_size": 2, "friendly_fire_vulnerable": true, "radar_blip_radius": 3.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.05, "patrol_radius": 120.0, "approach_distance": 14.0, "post_attack_evasion_duration": 1.1 },
-	"tank": { "hit_points": 10, "movement_speed": 42.0, "ship_distance": 60.0, "horiz_level_time": 0.25, "steering_response": 3.4, "aim_evasion_strength": 10.0, "score_value": 400, "projectile_speed": 68.0, "attack_cadence": 3.0, "burst_shot_count": 4, "shots_per_second": 200.0, "squad_size": 0, "friendly_fire_vulnerable": true, "radar_blip_radius": 3.6, "aim_evasion_enabled": false, "hit_retreat_duration": 0.08, "missile_cadence": 4.5, "missile_speed": 58.0, "missile_damage": 2, "missile_is_homing": true },
+const DIFFICULTY_PRESETS := {
+	"easy":   { "enemy_hp_mult": 0.75, "enemy_speed_mult": 0.85, "max_enemies_mult": 0.75, "deploy_interval_mult": 1.30 },
+	"normal": { "enemy_hp_mult": 1.00, "enemy_speed_mult": 1.00, "max_enemies_mult": 1.00, "deploy_interval_mult": 1.00 },
+	"hard":   { "enemy_hp_mult": 1.35, "enemy_speed_mult": 1.15, "max_enemies_mult": 1.35, "deploy_interval_mult": 0.80 },
 }
 
-# LEVEL_ENEMY_ADJUST contains additive changes relative to ENEMY_PROFILES.
-# Missing fields retain their default. An empty enemy dictionary applies no changes.
-# Numeric fields use ordinary signed deltas. Boolean fields use -1 = false, 0 = unchanged, 1 = true.
-# Level 1 quad is intentionally expanded as a complete zero-adjustment reference.
-const LEVEL_ENEMY_ADJUST := {
-	1: {
-		"quad": {},
-		"eye":  {},
-		"wing": {},
-		"tank": {},
-	},
-	2: {
-		"quad": { "squad_size": +1 },
-		"eye":  { "squad_size": +1 },
-		"wing": { "squad_size": +2, "hit_points": +2, "movement_speed": +10.0 },
-		"tank": {},
-	},
-	3: {
-		"quad": { "squad_size": +2 },
-		"eye":  { "squad_size": +2 },
-		"wing": { "squad_size": +2 },
-		"tank": {},
-	},
-	4: {
-		"quad": { "squad_size": +3 },
-		"eye":  { "squad_size": +3 },
-		"wing": { "squad_size": +3 },
-		"tank": {},
-	},
-	5: {
-		"quad": { "squad_size": +4 },
-		"eye":  { "squad_size": +5, "hit_points": +2, "movement_speed": +10.0 },
-		"wing": { "squad_size": +5, "hit_points": +2, "movement_speed": +10.0 },
-		"tank": { "squad_size": +1 },
-	},
-	6: {
-		"quad": { "squad_size": +5 },
-		"eye":  { "squad_size": +5, "hit_points": +3, "movement_speed": +12.0 },
-		"wing": { "squad_size": +5, "hit_points": +3, "movement_speed": +12.0 },
-		"tank": { "squad_size": +2, "hit_points": +2, "movement_speed": +10.0 },
-	},
+# Self-contained sector definitions ("normal" difficulty baseline).
+# Reading any single entry tells you:
+# - Arena layout & Exos (room_shape, pillar_hp, pillar_spawn_interval, exo_density, breach_hp)
+# - Combat pacing (max_active_enemies, enemy_deploy_interval, enemy_hp_mult, enemy_speed_mult)
+# - Exact wave composition (enemy_waves: each wave spawns 'count' enemies of 'type', rotating types so clones never flood!)
+const LEVELS := [
+	{
+		"num": 1, "name": "SECTOR 01 // EMERALD GRID",
+		"pillar_color": Color(0.15, 1.0, 0.42), "pillar_hp": 4, "pillar_spawn_interval": 4.5,
+		"goal": 8, "exo_density": 14, "breach_hp": 10,
+		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 0,
+		"bonus_interval": 10.0, "bonus_duration": 10.0,
+		"max_active_enemies": 7, "enemy_deploy_interval": 5.0,
+		"enemy_hp_mult": 1.0, "enemy_speed_mult": 1.05,
+		"enemy_waves": [
+			{ "type": "quad", "count": 2, "weight": 3 },
+			{ "type": "eye",  "count": 2, "weight": 3 },
+			{ "type": "wing", "count": 1, "weight": 2 },
+			],
+		},
+	{
+		"num": 2, "name": "SECTOR 02 // COBALT ATRIX",
+		"pillar_color": Color(0.15, 0.82, 1.0), "pillar_hp": 4, "pillar_spawn_interval": 6.5,
+		"goal": 8, "exo_density": 16, "breach_hp": 12,
+		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 1,
+		"bonus_interval": 11.0, "bonus_duration": 9.5,
+		"max_active_enemies": 6, "enemy_deploy_interval": 7.0,
+		"enemy_hp_mult": 1.0, "enemy_speed_mult": 1.05,
+		"enemy_waves": [
+			{ "type": "quad", "count": 2, "weight": 3 },
+			{ "type": "eye",  "count": 2, "weight": 3 },
+			{ "type": "wing", "count": 1, "weight": 2 },
+			],
+		},
+	{
+		"num": 3, "name": "SECTOR 03 // SOLAAR MOOON",
+		"pillar_color": Color(1.0, 0.88, 0.15), "pillar_hp": 5, "pillar_spawn_interval": 6.0,
+		"goal": 10, "exo_density": 18, "breach_hp": 16,
+		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 2,
+		"bonus_interval": 12.0, "bonus_duration": 9.0,
+		"max_active_enemies": 8, "enemy_deploy_interval": 6.0,
+		"enemy_hp_mult": 1.15, "enemy_speed_mult": 1.08,
+		"enemy_waves": [
+			{ "type": "quad", "count": 2, "weight": 2 },
+			{ "type": "eye",  "count": 2, "weight": 3 },
+			{ "type": "wing", "count": 2, "weight": 2 },
+			],
+		},
+	{
+		"num": 4, "name": "SECTOR 04 // AMBERAL CORE",
+		"pillar_color": Color(1.0, 0.48, 0.10), "pillar_hp": 5, "pillar_spawn_interval": 5.5,
+		"goal": 12, "exo_density": 22, "breach_hp": 20,
+		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 2,
+		"bonus_interval": 13.0, "bonus_duration": 8.5,
+		"max_active_enemies": 9, "enemy_deploy_interval": 5.5,
+		"enemy_hp_mult": 1.25, "enemy_speed_mult": 1.12,
+		"enemy_waves": [
+			{ "type": "quad", "count": 3, "weight": 2 },
+			{ "type": "eye",  "count": 2, "weight": 3 },
+			{ "type": "wing", "count": 2, "weight": 3 },
+			],
+		},
+	{
+		"num": 5, "name": "SECTOR 05 // FARAWAY ICO",
+		"room_shape": "sphere",
+		"pillar_color": Color(1.0, 0.18, 0.65), "pillar_hp": 6, "pillar_spawn_interval": 7.0,
+		"goal": 14, "exo_density": 26, "breach_hp": 24,
+		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 2,
+		"bonus_interval": 14.0, "bonus_duration": 8.0,
+		"max_active_enemies": 11, "enemy_deploy_interval": 5.0,
+		"enemy_hp_mult": 1.4, "enemy_speed_mult": 1.15,
+		"enemy_waves": [
+			{ "type": "quad", "count": 3, "weight": 2 },
+			{ "type": "eye",  "count": 3, "weight": 3 },
+			{ "type": "wing", "count": 2, "weight": 3 },
+			{ "type": "tank", "count": 1, "weight": 1 },
+			],
+		},
+	{
+		"num": 6, "name": "SECTOR 06 // TO SINGULAR",
+		"room_shape": "wobbly_cube",
+		"pillar_color": Color(0.68, 0.25, 1.0), "pillar_hp": 6, "pillar_spawn_interval": 5.5,
+		"goal": 16, "exo_density": 30, "breach_hp": 30,
+		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 2,
+		"bonus_interval": 15.0, "bonus_duration": 7.5,
+		"max_active_enemies": 13, "enemy_deploy_interval": 4.5,
+		"enemy_hp_mult": 1.6, "enemy_speed_mult": 1.2,
+		"enemy_waves": [
+			{ "type": "quad", "count": 3, "weight": 2 },
+			{ "type": "eye",  "count": 3, "weight": 3 },
+			{ "type": "wing", "count": 3, "weight": 3 },
+			{ "type": "tank", "count": 1, "weight": 2 },
+			],
+		},
+	]
+
+# Intrinsic enemy archetype stats (spawn counts & pacing belong to LEVELS above, not here).
+const ENEMY_PROFILES := {
+	"quad": { "hit_points": 1, "movement_speed": 40.0, "ship_distance": 5.0, "horiz_level_time": 0.65, "steering_response": 3.4, "aim_evasion_strength": 2.0, "score_value": 100, "projectile_speed": 62.0, "attack_cadence": 1.1765, "burst_shot_count": 1, "shots_per_second": 5.0, "friendly_fire_vulnerable": true, "radar_blip_radius": 3.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.05 },
+	"eye":  { "hit_points": 2, "movement_speed": 36.0, "ship_distance": 5.0, "horiz_level_time": 0.65, "steering_response": 26.4, "aim_evasion_strength": 6.0, "score_value": 150, "projectile_speed": 120.0, "attack_cadence": 0.4167, "burst_shot_count": 1, "shots_per_second": 5.0, "friendly_fire_vulnerable": true, "radar_blip_radius": 3.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.05 },
+	"wing": { "hit_points": 3, "movement_speed": 50.0, "ship_distance": 5.0, "horiz_level_time": 0.65, "steering_response": 1.4, "aim_evasion_strength": 1.0, "score_value": 100, "projectile_speed": 74.0, "attack_cadence": 2.6, "burst_shot_count": 2, "shots_per_second": 6.0, "friendly_fire_vulnerable": true, "radar_blip_radius": 3.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.05, "patrol_radius": 120.0, "approach_distance": 14.0, "post_attack_evasion_duration": 1.1 },
+	"tank": { "hit_points": 10, "movement_speed": 42.0, "ship_distance": 60.0, "horiz_level_time": 0.25, "steering_response": 3.4, "aim_evasion_strength": 10.0, "score_value": 400, "projectile_speed": 68.0, "attack_cadence": 3.0, "burst_shot_count": 4, "shots_per_second": 200.0, "friendly_fire_vulnerable": true, "radar_blip_radius": 3.6, "aim_evasion_enabled": false, "hit_retreat_duration": 0.08, "missile_cadence": 4.5, "missile_speed": 58.0, "missile_damage": 2, "missile_is_homing": true },
 }
 
 # Level-specific Exo presentation and durability. Colors are applied to the generated wire/core shaders.
@@ -336,9 +367,17 @@ var current_level: int = 1
 var show_splash: bool = true
 
 
+func get_difficulty_preset() -> Dictionary:
+	return DIFFICULTY_PRESETS.get(difficulty, DIFFICULTY_PRESETS["normal"])
+
+
 func get_level_data() -> Dictionary:
 	var idx := clampi(current_level - 1, 0, LEVELS.size() - 1)
-	return LEVELS.get(idx)
+	var lvl := (LEVELS[idx] as Dictionary).duplicate(true)
+	var diff := get_difficulty_preset()
+	lvl["max_active_enemies"] = maxi(1, int(round(float(lvl.get("max_active_enemies", 6)) * float(diff.get("max_enemies_mult", 1.0)))))
+	lvl["enemy_deploy_interval"] = float(lvl.get("enemy_deploy_interval", 6.0)) * float(diff.get("deploy_interval_mult", 1.0))
+	return lvl
 
 
 func get_enemy_profile(enemy_name: String, level: int = current_level) -> Dictionary:
@@ -347,24 +386,23 @@ func get_enemy_profile(enemy_name: String, level: int = current_level) -> Dictio
 	if defaults.is_empty():
 		return {}
 	var profile := defaults.duplicate(true)
-	var level_num := clampi(level, 1, LEVELS.size())
-	var level_adjustments: Dictionary = LEVEL_ENEMY_ADJUST.get(level_num, {})
-	var enemy_adjustments: Dictionary = level_adjustments.get(enemy_key, {})
-	for field in enemy_adjustments:
-		if not profile.has(field):
-			continue
-		var adjustment: Variant = enemy_adjustments[field]
-		match typeof(profile[field]):
-			TYPE_BOOL:
-				match int(adjustment):
-					-1:
-						profile[field] = false
-					1:
-						profile[field] = true
-			TYPE_INT:
-				profile[field] = int(profile[field]) + int(adjustment)
-			TYPE_FLOAT:
-				profile[field] = float(profile[field]) + float(adjustment)
+	var idx := clampi(level - 1, 0, LEVELS.size() - 1)
+	var lvl: Dictionary = LEVELS[idx]
+	var diff := get_difficulty_preset()
+
+	var hp_mult := float(lvl.get("enemy_hp_mult", 1.0)) * float(diff.get("enemy_hp_mult", 1.0))
+	var spd_mult := float(lvl.get("enemy_speed_mult", 1.0)) * float(diff.get("enemy_speed_mult", 1.0))
+	profile["hit_points"] = maxi(1, int(round(float(profile["hit_points"]) * hp_mult)))
+	profile["movement_speed"] = float(profile["movement_speed"]) * spd_mult
+
+	# Resolve wave squad count from this sector's enemy_waves table
+	var waves: Array = lvl.get("enemy_waves", [])
+	var squad := 0
+	for w in waves:
+		if str(w.get("type", "")) == enemy_key:
+			squad = int(w.get("count", 1))
+			break
+	profile["squad_size"] = squad
 	return profile
 
 

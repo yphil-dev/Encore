@@ -265,15 +265,18 @@ func _process(delta: float) -> void:
 			col.position = inv_xform * (wp + _compute_wobble_offset(wp, t_sec))
 	_update_active_state(delta)
 
+static var _last_deployed_enemy_type: String = ""
+
 func _update_active_state(delta: float) -> void:
 	if not _deploying_enemy and _enemies_spawned < max_enemies_per_pillar:
 		_enemy_deploy_timer -= delta
 		if _enemy_deploy_timer <= 0.0:
 			_enemy_deploy_timer = enemy_deploy_interval
-			var level_cap := 4 if GameData.current_level == 1 else mini(MAX_ACTIVE_ENEMIES, 4 + GameData.current_level * 2)
+			var level_cap := int(GameData.get_level_data().get("max_active_enemies", MAX_ACTIVE_ENEMIES))
 			if get_tree().get_nodes_in_group("enemy_drone").size() < level_cap:
 				_enemies_spawned += 1
 				_deploy_enemy()
+
 
 
 func take_laser_hit(hit_pos: Vector3) -> void:
@@ -554,16 +557,32 @@ void fragment() {
 		if not is_instance_valid(player):
 			player = get_tree().current_scene.get_node_or_null("PlayerShip")
 
-		# Pick a valid squadron type for the current level
+		# Pick a weighted wave from the sector's enemy_waves, avoiding repeating the last deployed type
 		var enemy_script: GDScript = load("res://scripts/enemy.gd")
-		var valid_entries: Array[Dictionary] = []
-		for item: Dictionary in enemy_script.ENEMY_CATALOG:
-			if enemy_script.is_available_for_current_level(item):
-				valid_entries.append(item)
+		var lvl_data := GameData.get_level_data()
+		var waves: Array = lvl_data.get("enemy_waves", [])
+		var chosen_wave: Dictionary = {}
+		if not waves.is_empty():
+			var pool: Array = []
+			for w in waves:
+				if str(w.get("type", "")) != _last_deployed_enemy_type or waves.size() == 1:
+					for _k in range(maxi(1, int(w.get("weight", 1)))):
+						pool.append(w)
+			if pool.is_empty():
+				pool = waves.duplicate()
+			chosen_wave = pool.pick_random()
 
-		var chosen_entry: Dictionary = valid_entries.pick_random() if not valid_entries.is_empty() else enemy_script.ENEMY_CATALOG[0]
+		var chosen_type := str(chosen_wave.get("type", "quad"))
+		_last_deployed_enemy_type = chosen_type
+		var chosen_entry: Dictionary = enemy_script.ENEMY_CATALOG[0]
+		for item: Dictionary in enemy_script.ENEMY_CATALOG:
+			if str(item.get("name", "")) == chosen_type:
+				chosen_entry = item
+				break
 		var catalog_idx: int = enemy_script.ENEMY_CATALOG.find(chosen_entry)
-		var squad_count: int = enemy_script.get_squad_count(chosen_entry)
+		var level_cap := int(lvl_data.get("max_active_enemies", MAX_ACTIVE_ENEMIES))
+		var remaining_slots := maxi(1, level_cap - get_tree().get_nodes_in_group("enemy_drone").size())
+		var squad_count := mini(maxi(1, int(chosen_wave.get("count", 1))), remaining_slots)
 
 		# Build a crisp V-formation basis aligned with the glowing port normal
 		var port_right := world_normal.cross(Vector3.UP).normalized()
