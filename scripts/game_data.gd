@@ -9,12 +9,13 @@ const VICTORY_GROWL_DURATION: float = 2.8 # Legacy generated sound length; not u
 const VICTORY_ROOM_SHATTER_DURATION: float = 3.2 # Legacy generated sound length; not used by the victory sequence.
 const VICTORY_WOBBLE_STOP_DURATION: float = 2.6
 const VICTORY_GRID_FLICKER_DURATION: float = 0.6
-const VICTORY_CELL_OSCILLATION_DURATION: float = 0.55
-const VICTORY_CELL_RECOVERY_DURATION: float = 0.45
-const VICTORY_CELL_EXPLOSION_DURATION: float = 2.0
+const VICTORY_CELL_OSCILLATION_DURATION: float = 0.34
+const VICTORY_CELL_RECOVERY_DURATION: float = 0.28
+const VICTORY_CELL_EXPLOSION_DURATION: float = 8.0
 const VICTORY_CELL_SHATTER_SOUND_COUNT: int = 16
 const VICTORY_PROJECTILE_FADE_DURATION: float = 0.2
 const VICTORY_ENEMY_EXPLOSION_INTERVAL: float = 0.2
+const VICTORY_ENEMY_EXPLOSION_JITTER: float = 0.07
 const VICTORY_SHIP_MOVE_DURATION: float = 3.0
 const VICTORY_TICKER_TEXT: String = "Encore Again encore, a late 2026 Patate PIERRE Production blah blah"
 

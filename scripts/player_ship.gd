@@ -528,7 +528,7 @@ func victory_move_to_menu_pose(duration: float) -> void:
 	if not _victory_cinematic or not is_instance_valid(ship_mesh):
 		return
 	_victory_profile_reached = false
-	var target_rotation := Vector3(0.0, deg_to_rad(220.0), 0.0)
+	var target_rotation := Vector3(deg_to_rad(-18.0), deg_to_rad(220.0), deg_to_rad(-23.0))
 	var target_position := _base_mesh_pos + Vector3(0.0, 3.2, 0.0)
 	var target_scale := _base_mesh_scale * 2.0
 	var tween := create_tween().set_parallel(true)

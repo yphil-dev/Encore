@@ -758,15 +758,16 @@ func _burst_room_cells(
 			_append_victory_cell(positions, normals, axes_x, axes_y, Vector3(-half, y, z), Vector3.LEFT, Vector3.FORWARD, Vector3.UP)
 			_append_victory_cell(positions, normals, axes_x, axes_y, Vector3(half, y, z), Vector3.RIGHT, Vector3.BACK, Vector3.UP)
 
-	var cell_mesh := BoxMesh.new()
-	cell_mesh.size = Vector3.ONE
+	var cell_mesh := _make_victory_cell_outline_mesh()
 	var cell_material := StandardMaterial3D.new()
 	cell_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	cell_material.albedo_color = Color(line_color.r * 1.8, line_color.g * 1.8, line_color.b * 1.8, 1.0)
+	cell_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cell_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cell_material.albedo_color = Color(0.68, 0.90, 1.0, 0.42)
 	cell_material.emission_enabled = true
-	cell_material.emission = line_color
+	cell_material.emission = Color(0.12, 0.72, 1.0)
 	cell_material.emission_energy_multiplier = 6.5
-	cell_mesh.material = cell_material
+	cell_mesh.surface_set_material(0, cell_material)
 
 	var multimesh := MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
@@ -781,6 +782,8 @@ func _burst_room_cells(
 	rng.seed = 20661224
 	var shrink_scales: Array[float] = []
 	var oscillation_delays: Array[float] = []
+	var pulse_cycles: Array[float] = []
+	var pulse_phases: Array[float] = []
 	var recovery_delays: Array[float] = []
 	var launch_delays: Array[float] = []
 	var velocities: Array[Vector3] = []
@@ -788,17 +791,20 @@ func _burst_room_cells(
 	var spin_rates: Array[float] = []
 	for index in range(positions.size()):
 		shrink_scales.append(rng.randf_range(0.88, 0.92))
-		oscillation_delays.append(rng.randf_range(0.0, oscillation_duration * 0.14))
-		recovery_delays.append(rng.randf_range(0.0, recovery_duration * 0.22))
+		oscillation_delays.append(rng.randf_range(0.0, oscillation_duration * 0.28))
+		pulse_cycles.append(2.5 + 6.5 * float(index) / float(maxi(positions.size() - 1, 1)))
+		pulse_phases.append(rng.randf_range(0.0, TAU))
+		recovery_delays.append(rng.randf_range(0.0, recovery_duration * 0.38))
 		launch_delays.append(rng.randf_range(0.0, 0.32))
 		velocities.append(
-			-normals[index] * rng.randf_range(48.0, 82.0)
+			normals[index] * rng.randf_range(52.0, 88.0)
 			+ axes_x[index] * rng.randf_range(-32.0, 32.0)
 			+ axes_y[index] * rng.randf_range(-32.0, 32.0)
 		)
 		var spin_axis := Vector3(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0)).normalized()
 		spin_axes.append(spin_axis if spin_axis.length_squared() > 0.01 else Vector3.UP)
-		spin_rates.append(rng.randf_range(-5.5, 5.5))
+		var spin_direction := -1.0 if rng.randi() % 2 == 0 else 1.0
+		spin_rates.append(spin_direction * rng.randf_range(0.65, 4.5))
 
 	var set_cell_transform := func(index: int, position_value: Vector3, size_scale: float, spin_angle: float) -> void:
 		var face_basis := Basis(axes_x[index], axes_y[index], normals[index])
@@ -816,7 +822,9 @@ func _burst_room_cells(
 		for index in range(positions.size()):
 			var available := maxf(oscillation_duration - oscillation_delays[index], 0.001)
 			var local_progress := clampf((elapsed - oscillation_delays[index]) / available, 0.0, 1.0)
-			var pulse := absf(sin(local_progress * PI * 3.5))
+			var chaotic_pulse := absf(sin(local_progress * PI * pulse_cycles[index] + pulse_phases[index]))
+			var settle := smoothstep(0.86, 1.0, local_progress)
+			var pulse := lerpf(chaotic_pulse, 1.0, settle)
 			var size_scale := lerpf(1.0, shrink_scales[index], pulse)
 			set_cell_transform.call(index, positions[index], size_scale, 0.0)
 
@@ -842,7 +850,11 @@ func _burst_room_cells(
 	_schedule_victory_cell_shatter_sounds(positions, shatter_sound_count, 0.42)
 
 	var update_explosion := func(progress: float) -> void:
-		var elapsed := progress * explosion_duration
+		var movement_progress := 1.0 - pow(1.0 - progress, 2.0)
+		var elapsed := movement_progress * explosion_duration
+		var fade_progress := smoothstep(0.625, 1.0, progress)
+		cell_material.albedo_color = Color(0.68, 0.90, 1.0, 0.42 * (1.0 - fade_progress))
+		cell_material.emission_energy_multiplier = 6.5 * (1.0 - fade_progress)
 		for index in range(positions.size()):
 			var flight_time := maxf(elapsed - launch_delays[index], 0.0)
 			var flight_progress := clampf(flight_time / maxf(explosion_duration - launch_delays[index], 0.001), 0.0, 1.0)
@@ -851,7 +863,7 @@ func _burst_room_cells(
 			set_cell_transform.call(index, position_value, size_scale, spin_rates[index] * flight_time)
 
 	var explosion_tween := create_tween()
-	explosion_tween.tween_method(update_explosion, 0.0, 1.0, explosion_duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	explosion_tween.tween_method(update_explosion, 0.0, 1.0, explosion_duration)
 	await explosion_tween.finished
 	burst.queue_free()
 
@@ -881,6 +893,55 @@ func _play_victory_cell_shatter(stream: AudioStream, world_position: Vector3, pi
 	player.global_position = world_position
 	player.finished.connect(player.queue_free)
 	player.play()
+
+
+func _make_victory_cell_outline_mesh() -> ArrayMesh:
+	var vertices := PackedVector3Array()
+	var indices := PackedInt32Array()
+	var bar_width := 0.02
+	var side_length := 1.0 - bar_width * 2.0
+	_append_victory_outline_bar(vertices, indices, Vector3(0.0, 0.5 - bar_width * 0.5, 0.0), Vector3(1.0, bar_width, 1.0))
+	_append_victory_outline_bar(vertices, indices, Vector3(0.0, -0.5 + bar_width * 0.5, 0.0), Vector3(1.0, bar_width, 1.0))
+	_append_victory_outline_bar(vertices, indices, Vector3(-0.5 + bar_width * 0.5, 0.0, 0.0), Vector3(bar_width, side_length, 1.0))
+	_append_victory_outline_bar(vertices, indices, Vector3(0.5 - bar_width * 0.5, 0.0, 0.0), Vector3(bar_width, side_length, 1.0))
+
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var outline_mesh := ArrayMesh.new()
+	outline_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return outline_mesh
+
+
+func _append_victory_outline_bar(
+	vertices: PackedVector3Array,
+	indices: PackedInt32Array,
+	center: Vector3,
+	size: Vector3
+) -> void:
+	var start := vertices.size()
+	var half := size * 0.5
+	vertices.append_array(PackedVector3Array([
+		center + Vector3(-half.x, -half.y, -half.z),
+		center + Vector3(half.x, -half.y, -half.z),
+		center + Vector3(half.x, half.y, -half.z),
+		center + Vector3(-half.x, half.y, -half.z),
+		center + Vector3(-half.x, -half.y, half.z),
+		center + Vector3(half.x, -half.y, half.z),
+		center + Vector3(half.x, half.y, half.z),
+		center + Vector3(-half.x, half.y, half.z),
+	]))
+	var box_indices := [
+		0, 2, 1, 0, 3, 2,
+		4, 5, 6, 4, 6, 7,
+		0, 1, 5, 0, 5, 4,
+		3, 7, 6, 3, 6, 2,
+		0, 4, 7, 0, 7, 3,
+		1, 2, 6, 1, 6, 5,
+	]
+	for index in box_indices:
+		indices.append(start + index)
 
 
 func _append_victory_cell(

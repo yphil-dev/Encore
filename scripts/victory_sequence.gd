@@ -156,12 +156,21 @@ func _run_enemy_explosion_sequence(spawner: Node) -> void:
 
 
 func _explode_frozen_enemies(spawner: Node) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20661226
 	for enemy in _frozen_enemies:
+		if not is_instance_valid(enemy):
+			continue
+		var delay := maxf(
+			GameData.VICTORY_ENEMY_EXPLOSION_INTERVAL
+			+ rng.randf_range(-GameData.VICTORY_ENEMY_EXPLOSION_JITTER, GameData.VICTORY_ENEMY_EXPLOSION_JITTER),
+			0.04
+		)
+		await get_tree().create_timer(delay).timeout
 		if not is_instance_valid(enemy):
 			continue
 		if is_instance_valid(spawner) and spawner.has_method("destroy_enemy_for_victory"):
 			spawner.call("destroy_enemy_for_victory", enemy)
 		else:
 			enemy.queue_free()
-		await get_tree().create_timer(GameData.VICTORY_ENEMY_EXPLOSION_INTERVAL).timeout
 	_frozen_enemies.clear()
