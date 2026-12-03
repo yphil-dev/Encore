@@ -1,0 +1,10 @@
+[gd_scene format=3 uid="uid://b57jfrnfv3op4"]
+
+[ext_resource type="PackedScene" uid="uid://bn0rscyrs4xod" path="res://models/turret.glb" id="1_x3mc5"]
+[ext_resource type="Script" uid="uid://dvrv2n5g17vb6" path="res://scripts/turret.gd" id="2_el7wl"]
+
+[node name="turret" unique_id=567966720 instance=ExtResource("1_x3mc5")]
+script = ExtResource("2_el7wl")
+
+[node name="Muzzle" type="Marker3D" parent="." index="1" unique_id=783355359]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.27559555, -0.76958805)
