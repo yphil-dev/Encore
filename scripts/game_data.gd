@@ -156,6 +156,7 @@ var auto_stabilize: bool = false
 # Room breach balance: a compact random shape of edge-connected grid cells.
 const ROOM_BREACH_CELL_COUNT: int = 9
 const ROOM_BREACH_MAX_SPAN: int = 5
+const ROOM_CRITICAL_RATIO: float = 0.55
 
 const PLAYER_STARTING_LIVES := 3
 const PLAYER_MAX_LIVES := 8

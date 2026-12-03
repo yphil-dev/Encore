@@ -75,3 +75,9 @@ visible = false
 
 [node name="laser_guns" parent="." index="6" unique_id=832272691 instance=ExtResource("4_ys4te")]
 visible = false
+
+[node name="WoundL" type="Marker3D" parent="." index="7" unique_id=654077261]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.0291004, 0.247442, -0.04666382)
+
+[node name="WoundR" type="Marker3D" parent="." index="8" unique_id=1156895032]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.4428005, 0.41628402, -0.059099913)

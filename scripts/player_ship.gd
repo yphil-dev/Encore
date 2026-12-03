@@ -61,6 +61,8 @@ var _mouse_look_delta := Vector2.ZERO
 @onready var exhaust: GPUParticles3D = $player_ship/ExhaustParticles
 @onready var left_gun: Marker3D = $player_ship/LeftGun
 @onready var right_gun: Marker3D = $player_ship/RightGun
+@onready var wound_left: Marker3D = $player_ship/WoundL
+@onready var wound_right: Marker3D = $player_ship/WoundR
 @onready var laser_guns: Node3D = $player_ship/laser_guns
 
 @export_group("Ship")
@@ -82,6 +84,12 @@ var _laser_heat: float = 0.0
 var _laser_overheated: bool = false
 
 var _hit_burst: GPUParticles3D
+var _wound_left_smoke: GPUParticles3D
+var _wound_right_smoke: GPUParticles3D
+var _left_gun_smoke: GPUParticles3D
+var _right_gun_smoke: GPUParticles3D
+var _hull_damage_stage: int = 0
+var _wounded_side: int = 0 # -1 = left, 1 = right, 0 = healthy
 
 var turn_velocity := Vector3.ZERO
 var _visual_turn_vel := Vector2.ZERO
@@ -182,6 +190,8 @@ func _ready() -> void:
 
 	_init_hit_burst()
 	_init_shield_visual()
+	_init_hull_damage_smoke()
+	_update_hull_damage_state()
 
 	_build_reticle()
 	var hurtbox := Area3D.new()
@@ -746,10 +756,14 @@ func _handle_weapons(delta: float) -> void:
 	if firing and _fire_timer <= 0.0 and not _laser_overheated and has_laser:
 		_gun_flash_timer = 0.08
 		_fire_timer = laser_fire_cooldown
-		_spawn_laser_bolt(left_gun.global_position)
-		_spawn_laser_bolt(right_gun.global_position)
-		_flash_gun_muzzle(left_gun)
-		_flash_gun_muzzle(right_gun)
+		var left_laser_operational := not (_hull_damage_stage >= 3 and _wounded_side < 0)
+		var right_laser_operational := not (_hull_damage_stage >= 3 and _wounded_side > 0)
+		if left_laser_operational:
+			_spawn_laser_bolt(left_gun.global_position)
+			_flash_gun_muzzle(left_gun)
+		if right_laser_operational:
+			_spawn_laser_bolt(right_gun.global_position)
+			_flash_gun_muzzle(right_gun)
 		SFX.play("laser", -6.0, 0.1)
 
 		_laser_heat += laser_heat_per_shot
@@ -965,6 +979,8 @@ func take_damage(amount: int = 1, hit_pos: Vector3 = Vector3.INF) -> void:
 		else:
 			hull = 0
 
+	_update_hull_damage_state()
+
 	if is_instance_valid(_hud):
 		_hud.update_lives(lives)
 		if _hud.has_method("update_hull"):
@@ -976,6 +992,117 @@ func take_damage(amount: int = 1, hit_pos: Vector3 = Vector3.INF) -> void:
 
 	GameData.saved_lives = lives
 	GameData.saved_hull = hull
+
+
+func _init_hull_damage_smoke() -> void:
+	_wound_left_smoke = _create_damage_smoke(wound_left)
+	_wound_right_smoke = _create_damage_smoke(wound_right)
+	_left_gun_smoke = _create_damage_smoke(left_gun)
+	_right_gun_smoke = _create_damage_smoke(right_gun)
+
+
+func _create_damage_smoke(marker: Marker3D) -> GPUParticles3D:
+	var smoke := GPUParticles3D.new()
+	smoke.emitting = false
+	smoke.amount = 12
+	smoke.lifetime = 1.15
+	smoke.local_coords = false
+	smoke.visibility_aabb = AABB(Vector3(-12.0, -12.0, -12.0), Vector3(24.0, 24.0, 24.0))
+
+	var process_mat := ParticleProcessMaterial.new()
+	process_mat.direction = Vector3(0.0, 1.0, 0.25)
+	process_mat.spread = 38.0
+	process_mat.initial_velocity_min = 0.8
+	process_mat.initial_velocity_max = 1.8
+	process_mat.gravity = Vector3(0.0, 1.1, 0.0)
+	process_mat.scale_min = 0.18
+	process_mat.scale_max = 0.42
+	process_mat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	process_mat.emission_sphere_radius = 0.12
+	var smoke_gradient := Gradient.new()
+	smoke_gradient.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	smoke_gradient.colors = PackedColorArray([
+		Color(0.92, 0.95, 1.0, 0.42),
+		Color(0.72, 0.78, 0.84, 0.24),
+		Color(0.62, 0.68, 0.74, 0.0),
+	])
+	var smoke_ramp := GradientTexture1D.new()
+	smoke_ramp.gradient = smoke_gradient
+	process_mat.color_ramp = smoke_ramp
+	smoke.process_material = process_mat
+
+	var puff_mesh := SphereMesh.new()
+	puff_mesh.radius = 0.22
+	puff_mesh.height = 0.44
+	puff_mesh.radial_segments = 6
+	puff_mesh.rings = 3
+	var puff_mat := StandardMaterial3D.new()
+	puff_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	puff_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	puff_mat.vertex_color_use_as_albedo = true
+	puff_mat.albedo_color = Color.WHITE
+	puff_mesh.material = puff_mat
+	smoke.draw_pass_1 = puff_mesh
+	marker.add_child(smoke)
+	return smoke
+
+
+func _set_damage_smoke_strength(smoke: GPUParticles3D, strength: int) -> void:
+	if not is_instance_valid(smoke):
+		return
+	if strength <= 0:
+		smoke.emitting = false
+		return
+	var process_mat := smoke.process_material as ParticleProcessMaterial
+	if strength == 1:
+		smoke.amount = 12
+		smoke.lifetime = 1.15
+		process_mat.initial_velocity_min = 0.8
+		process_mat.initial_velocity_max = 1.8
+		process_mat.scale_min = 0.18
+		process_mat.scale_max = 0.42
+	else:
+		smoke.amount = 34
+		smoke.lifetime = 1.75
+		process_mat.initial_velocity_min = 1.0
+		process_mat.initial_velocity_max = 2.8
+		process_mat.scale_min = 0.32
+		process_mat.scale_max = 0.78
+	smoke.emitting = true
+
+
+func _update_hull_damage_state() -> void:
+	var next_stage := 0
+	if hull < max_hull:
+		var damage_span := maxi(max_hull - 1, 1)
+		var missing_hull := clampi(max_hull - hull, 1, damage_span)
+		next_stage = clampi(int(ceil(float(missing_hull) * 3.0 / float(damage_span))), 1, 3)
+		if _wounded_side == 0:
+			_wounded_side = -1 if randi() % 2 == 0 else 1
+
+	_hull_damage_stage = next_stage
+	_set_damage_smoke_strength(_wound_left_smoke, 0)
+	_set_damage_smoke_strength(_wound_right_smoke, 0)
+	_set_damage_smoke_strength(_left_gun_smoke, 0)
+	_set_damage_smoke_strength(_right_gun_smoke, 0)
+
+	if next_stage == 0:
+		_wounded_side = 0
+		return
+
+	var primary_wound := _wound_left_smoke if _wounded_side < 0 else _wound_right_smoke
+	var secondary_wound := _wound_right_smoke if _wounded_side < 0 else _wound_left_smoke
+	var wounded_gun := _left_gun_smoke if _wounded_side < 0 else _right_gun_smoke
+	if next_stage == 1:
+		_set_damage_smoke_strength(primary_wound, 1)
+	elif next_stage == 2:
+		_set_damage_smoke_strength(primary_wound, 2)
+		_set_damage_smoke_strength(secondary_wound, 1)
+		_set_damage_smoke_strength(wounded_gun, 1)
+	else:
+		_set_damage_smoke_strength(primary_wound, 2)
+		_set_damage_smoke_strength(secondary_wound, 2)
+		_set_damage_smoke_strength(wounded_gun, 2)
 
 
 func _init_hit_burst() -> void:
@@ -1023,6 +1150,10 @@ func _init_hit_burst() -> void:
 
 func _die() -> void:
 	_is_dead = true
+	_set_damage_smoke_strength(_wound_left_smoke, 0)
+	_set_damage_smoke_strength(_wound_right_smoke, 0)
+	_set_damage_smoke_strength(_left_gun_smoke, 0)
+	_set_damage_smoke_strength(_right_gun_smoke, 0)
 	ship_mesh.visible = false
 	if is_instance_valid(exhaust):
 		exhaust.emitting = false
@@ -1342,6 +1473,7 @@ func heal_hull(amount: int = 4) -> void:
 	if _is_dead:
 		return
 	hull = mini(max_hull, hull + amount)
+	_update_hull_damage_state()
 	_laser_heat = 0.0
 	_laser_overheated = false
 	if is_instance_valid(_hud):

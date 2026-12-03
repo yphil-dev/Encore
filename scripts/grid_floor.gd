@@ -268,7 +268,10 @@ func _spawn_lattice_beam(key: String, start_pos: Vector3, beam_axis: Vector3, be
 
 
 func _get_room_capacity() -> int:
-	return int(GameData.get_level_data().get("max_pillars", 80))
+	if _room_shape == "sphere":
+		return int(GameData.get_level_data().get("max_pillars", 80))
+	var horizontal_cells := maxi(int(grid_size / cell_size), 1)
+	return horizontal_cells * horizontal_cells
 
 
 func _make_wobble_material(col: Color) -> ShaderMaterial:

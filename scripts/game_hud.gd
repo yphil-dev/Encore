@@ -591,7 +591,9 @@ func update_hull(current_hull: int, max_hull_val: int) -> void:
 
 func update_lattice_density(active_count: int, max_count: int, destroyed_count: int, goal_count: int) -> void:
 	_ensure_built()
-	var pct := clampi(int(roundf((float(active_count) / float(maxi(max_count, 1))) * 100.0)), 0, 100)
+	var ratio := clampf(float(active_count) / float(maxi(max_count, 1)), 0.0, 1.0)
+	var pct := clampi(int(roundf(ratio * 100.0)), 0, 100)
+	var critical_ratio := clampf(GameData.ROOM_CRITICAL_RATIO, 0.01, 1.0)
 	if not is_instance_valid(_lattice_label):
 		return
 
@@ -599,7 +601,7 @@ func update_lattice_density(active_count: int, max_count: int, destroyed_count: 
 		GameData.current_level, destroyed_count, goal_count, pct
 	]
 
-	if pct >= 85:
+	if ratio >= critical_ratio:
 		if not _room_warned:
 			_room_warned = true
 			SFX.play("critical", 1.5, 0.0)
@@ -611,11 +613,11 @@ func update_lattice_density(active_count: int, max_count: int, destroyed_count: 
 		_lattice_label.add_theme_color_override("font_color", warn_col)
 		_lattice_label.scale = Vector2.ONE * (1.0 + pulse * 0.05)
 	else:
-		if pct < 80:
+		if ratio < maxf(critical_ratio - 0.05, 0.0):
 			_room_warned = false
 
 		_lattice_label.scale = Vector2.ONE
-		if pct >= 70:
+		if ratio >= maxf(critical_ratio - 0.10, 0.0):
 			_lattice_label.add_theme_color_override("font_color", Color(1.0, 0.55, 0.12))
 		else:
 			_lattice_label.add_theme_color_override("font_color", Color(0.2, 0.95, 1.0))
