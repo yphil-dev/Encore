@@ -307,6 +307,7 @@ func _spawn_asteroids() -> void:
 
 		# 1. Level-specific outer Exo visual.
 		var hit_flash_materials: Array[ShaderMaterial] = []
+		var damage_heat_materials: Array[ShaderMaterial] = []
 		var visual_type := str(exo_profile.get("visual_type", "model"))
 		var visual_scale := float(exo_profile.get("visual_scale", 1.0))
 		rock.set_meta(&"exo_destruction_type", str(exo_profile.get("destruction_type", "wire_shatter")))
@@ -314,7 +315,10 @@ func _spawn_asteroids() -> void:
 		if visual_type == "metaballs_cube":
 			var metaballs := _create_metaballs_cube(size, phase, exo_profile)
 			rock.add_child(metaballs)
-			hit_flash_materials.append(metaballs.material_override as ShaderMaterial)
+			var metaballs_material := metaballs.material_override as ShaderMaterial
+			hit_flash_materials.append(metaballs_material)
+			if bool(exo_profile.get("damage_heat_enabled", false)):
+				damage_heat_materials.append(metaballs_material)
 		elif visual_type == "swaying_model":
 			var swaying_model := _create_swaying_model(exo_scene, size, phase)
 			rock.add_child(swaying_model)
@@ -357,6 +361,8 @@ func _spawn_asteroids() -> void:
 		rock.add_child(core_mi)
 		hit_flash_materials.append(orb_mat)
 		rock.call("configure_hit_flash", hit_flash_materials)
+		if not damage_heat_materials.is_empty():
+			rock.call("configure_damage_heat", damage_heat_materials)
 
 		var col := CollisionShape3D.new()
 		var shape := SphereShape3D.new()
@@ -429,7 +435,7 @@ func _create_swaying_model(exo_scene: PackedScene, size: float, phase: float) ->
 
 	var material := ShaderMaterial.new()
 	material.shader = EXO_SWAYING_SHADER
-	material.set_shader_parameter("sway_amount", _rng.randf_range(0.15, 0.9))
+	material.set_shader_parameter("sway_amount", _rng.randf_range(0.15, 0.45))
 	material.set_shader_parameter("sway_scale", _rng.randf_range(1.0, 10.0))
 	material.set_shader_parameter("sway_duration", _rng.randf_range(0.35, 5.0))
 	material.set_shader_parameter("sway_direction", sway_direction)

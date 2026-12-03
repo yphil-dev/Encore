@@ -2,6 +2,7 @@ extends Area3D
 class_name ExoTarget
 
 var hit_points: int = 1
+var max_hit_points: int = 1
 var _spawner: Node = null
 var _destroyed: bool = false
 var _ripple_visual: Node3D = null
@@ -11,6 +12,7 @@ var _impact_visual: Node3D = null
 var _impact_material: ShaderMaterial = null
 var _impact_age: float = -1.0
 var _hit_flash_materials: Array[ShaderMaterial] = []
+var _damage_heat_materials: Array[ShaderMaterial] = []
 var _hit_flash_age: float = -1.0
 var _pending_destruction: float = -1.0
 var _hit_radius: float = 4.8
@@ -20,7 +22,8 @@ const HIT_FLASH_DURATION: float = 0.18
 
 func setup(spawner: Node, configured_hit_points: int) -> void:
 	_spawner = spawner
-	hit_points = maxi(1, configured_hit_points)
+	max_hit_points = maxi(1, configured_hit_points)
+	hit_points = max_hit_points
 	set_process(false)
 
 
@@ -39,6 +42,20 @@ func configure_impact_shader(visual: Node3D, material: ShaderMaterial) -> void:
 func configure_hit_flash(materials: Array[ShaderMaterial]) -> void:
 	_hit_flash_materials = materials.duplicate()
 	set_process(true)
+
+
+func configure_damage_heat(materials: Array[ShaderMaterial]) -> void:
+	_damage_heat_materials = materials.duplicate()
+	_update_damage_heat()
+
+
+func _update_damage_heat() -> void:
+	var heat := 0.0
+	if max_hit_points > 1:
+		heat = clampf(float(max_hit_points - maxi(hit_points, 1)) / float(max_hit_points - 1), 0.0, 1.0)
+	for material in _damage_heat_materials:
+		if is_instance_valid(material):
+			material.set_shader_parameter("damage_heat", heat)
 
 
 func set_hit_radius(radius: float) -> void:
@@ -113,6 +130,7 @@ func register_hit(impact_from: Vector3, amount: int = 1) -> void:
 		_impact_material.set_shader_parameter("_impact_origin", center + source_direction * visual_radius)
 		_impact_age = 0.0
 	hit_points -= amount
+	_update_damage_heat()
 	if hit_points > 0:
 		return
 	_destroyed = true

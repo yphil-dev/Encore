@@ -16,6 +16,7 @@ uniform float fresnel_emission = 2.4;
 uniform float motion_radius = 0.11;
 uniform float motion_speed = 0.9;
 uniform float phase_offset = 0.0;
+uniform float damage_heat : hint_range(0.0, 1.0) = 0.0;
 uniform float hit_flash : hint_range(0.0, 1.0) = 0.0;
 
 
@@ -110,7 +111,10 @@ void fragment() {
 	vec3 view_direction = normalize(-ray_dir);
 	float fresnel = pow(max(0.0, 1.0 - dot(object_normal, view_direction)), fresnel_strength);
 	vec3 surface_color = base_color + fresnel_color * fresnel * fresnel_emission;
-	ALBEDO = mix(surface_color, vec3(1.0), hit_flash * 0.90) + vec3(hit_flash * 0.8);
+	float heat = smoothstep(0.0, 1.0, clamp(damage_heat, 0.0, 1.0));
+	vec3 heated_color = mix(surface_color, vec3(1.0, 0.025, 0.0), heat * 0.92);
+	heated_color += vec3(2.2, 0.12, 0.015) * pow(heat, 1.6);
+	ALBEDO = mix(heated_color, vec3(1.0), hit_flash * 0.90) + vec3(hit_flash * 0.8);
 	ALPHA = 1.0;
 
 	vec4 world_hit = MODEL_MATRIX * vec4(hit_point, 1.0);

@@ -110,7 +110,7 @@ const LEVELS := [
 	{
 		"num": 6, "name": "SECTOR 06 // TO SINGULAR",
 		"room_shape": "wobbly_cube",
-		"pillar_color": Color(0.68, 0.25, 1.0), "pillar_hp": 6, "pillar_spawn_interval": 5.5,
+		"pillar_color": Color(0.68, 0.25, 1.0), "pillar_hp": 6, "pillar_spawn_interval": 5.5, "pillar_spawn_warning_visual": false,
 		"max_pillars": 16, "exo_density": 30, "breach_hp": 30,
 		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 2,
 		"bonus_interval": 15.0, "bonus_duration": 7.5,
@@ -140,7 +140,7 @@ const EXO_PROFILES := {
 	3: { "visual_type": "swaying_model", "destruction_type": "blue_goo", "base_wire_color": Color(0.03, 0.28, 0.42, 1.0), "pulse_color": Color(0.28, 0.85, 1.0, 1.0), "void_fog_color": Color(0.01, 0.04, 0.06, 1.0), "core_color": Color(1.0, 0.94, 0.82, 1.0), "halo_color": Color(1.0, 0.24, 0.05, 1.0), "hit_points": 3 },
 	4: { "visual_type": "swaying_model", "base_wire_color": Color(0.03, 0.28, 0.42, 1.0), "pulse_color": Color(0.28, 0.85, 1.0, 1.0), "void_fog_color": Color(0.01, 0.04, 0.06, 1.0), "core_color": Color(1.0, 0.94, 0.82, 1.0), "halo_color": Color(1.0, 0.24, 0.05, 1.0), "hit_points": 4 },
 	5: { "visual_type": "swaying_model", "base_wire_color": Color(0.03, 0.28, 0.42, 1.0), "pulse_color": Color(0.28, 0.85, 1.0, 1.0), "void_fog_color": Color(0.01, 0.04, 0.06, 1.0), "core_color": Color(1.0, 0.94, 0.82, 1.0), "halo_color": Color(1.0, 0.24, 0.05, 1.0), "hit_points": 4 },
-	6: { "visual_type": "metaballs_cube", "visual_scale": 6.0, "destruction_type": "blue_goo", "base_wire_color": Color(0.03, 0.28, 0.42, 1.0), "pulse_color": Color(0.28, 0.85, 1.0, 1.0), "void_fog_color": Color(0.01, 0.04, 0.06, 1.0), "core_color": Color(1.0, 0.94, 0.82, 1.0), "halo_color": Color(1.0, 0.24, 0.05, 1.0), "hit_points": 5 },
+	6: { "visual_type": "metaballs_cube", "visual_scale": 6.0, "damage_heat_enabled": true, "destruction_type": "blue_goo", "base_wire_color": Color(0.03, 0.28, 0.42, 1.0), "pulse_color": Color(0.28, 0.85, 1.0, 1.0), "void_fog_color": Color(0.01, 0.04, 0.06, 1.0), "core_color": Color(1.0, 0.94, 0.82, 1.0), "halo_color": Color(1.0, 0.24, 0.05, 1.0), "hit_points": 5 },
 }
 
 # Persistent run state across levels

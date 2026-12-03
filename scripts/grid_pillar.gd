@@ -91,7 +91,7 @@ func setup_beam(p_key: String, p_target_pos: Vector3, p_axis: Vector3, p_length:
 	transform.basis = Basis(right_dir, up_dir, fwd_dir).orthonormalized()
 
 	_build_visuals_and_collider()
-	_spawn_warning()
+	_spawn_warning(bool(GameData.get_level_data().get("pillar_spawn_warning_visual", true)))
 
 
 func _make_pillar_wobble_mat(col: Color) -> ShaderMaterial:
@@ -204,7 +204,11 @@ func _build_visuals_and_collider() -> void:
 	add_child(wire)
 
 
-func _spawn_warning() -> void:
+func _spawn_warning(show_visual: bool) -> void:
+	SFX.play("pillar_warn", -2.0, 0.05)
+	if not show_visual:
+		return
+
 	var warn_mat := StandardMaterial3D.new()
 	warn_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	warn_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -220,7 +224,6 @@ func _spawn_warning() -> void:
 	Engine.get_main_loop().current_scene.call_deferred("add_child", _warn)
 	_warn.position = target_pos + (axis * 0.08)
 	_warn.rotation = rotation
-	SFX.play("pillar_warn", -2.0, 0.05)
 
 
 func _process(delta: float) -> void:

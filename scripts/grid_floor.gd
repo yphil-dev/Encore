@@ -1375,6 +1375,9 @@ func replace_with_next_level() -> Array[Node]:
 	for bonus in get_tree().get_nodes_in_group("bonus"):
 		if is_instance_valid(bonus):
 			bonus.queue_free()
+	for warning in get_tree().get_nodes_in_group("pillar_spawn_warning"):
+		if is_instance_valid(warning):
+			warning.queue_free()
 
 	GameData.current_level += 1
 

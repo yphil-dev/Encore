@@ -769,6 +769,11 @@ func _handle_weapons(delta: float) -> void:
 		var vel: Vector3 = b.get("vel")
 		var new_pos: Vector3 = old_pos + vel * delta
 		node.global_position = new_pos
+		var bolt_dir := vel.normalized() if vel.length_squared() > 0.01 else -camera.global_transform.basis.z.normalized()
+		var half_length := laser_core_size.z * 0.5
+		var hit_segment_start: Vector3 = b.get("hit_segment_rear", old_pos - bolt_dir * half_length)
+		var hit_segment_end := new_pos + bolt_dir * half_length
+		b["hit_segment_rear"] = new_pos - bolt_dir * half_length
 		b["life"] -= delta
 
 		# 0. Check active Bonus bubbles (shooting pops & collects them)
@@ -777,7 +782,7 @@ func _handle_weapons(delta: float) -> void:
 			if is_instance_valid(bonus_node) and bonus_node is Node3D:
 				var b_pos := (bonus_node as Node3D).global_position
 				var r: float = bonus_node.get("hit_radius") if bonus_node.get("hit_radius") != null else 14.0
-				var closest_b := Geometry3D.get_closest_point_to_segment(b_pos, old_pos, new_pos)
+				var closest_b := Geometry3D.get_closest_point_to_segment(b_pos, hit_segment_start, hit_segment_end)
 				if closest_b.distance_to(b_pos) <= r:
 					_spawn_big_impact_flare(closest_b, Color(0.25, 1.0, 0.78, 1.0))
 					if bonus_node.has_method("collect"):
@@ -796,7 +801,7 @@ func _handle_weapons(delta: float) -> void:
 			if not is_instance_valid(t) or not (t is Area3D):
 				continue
 			var target_area := t as Area3D
-			var closest := Geometry3D.get_closest_point_to_segment(target_area.global_position, old_pos, new_pos)
+			var closest := Geometry3D.get_closest_point_to_segment(target_area.global_position, hit_segment_start, hit_segment_end)
 			var hit_radius := laser_enemy_hit_radius if target_area.is_in_group("enemy_drone") else 4.8
 			if target_area.has_method("get_hit_radius"):
 				hit_radius = float(target_area.call("get_hit_radius"))
@@ -827,7 +832,7 @@ func _handle_weapons(delta: float) -> void:
 		var pillar_hit_pos: Vector3 = new_pos
 		for p in get_tree().get_nodes_in_group("pillar"):
 			if is_instance_valid(p) and p.has_method("check_segment_hit"):
-				var res = p.check_segment_hit(old_pos, new_pos)
+				var res = p.check_segment_hit(hit_segment_start, hit_segment_end)
 				if res != null:
 					hit_pillar = p
 					pillar_hit_pos = res
@@ -842,14 +847,14 @@ func _handle_weapons(delta: float) -> void:
 
 		# 3. Check Arena Walls / Floor / Ceiling (or Sphere Shell on Sector 05)
 		if str(GameData.get_level_data().get("room_shape", "cube")) == "sphere":
-			if new_pos.length() >= 155.0:
-				_spawn_big_impact_flare(new_pos.normalized() * 155.0, Color(1.0, 0.18, 0.65, 1.0))
+			if hit_segment_end.length() >= 155.0:
+				_spawn_big_impact_flare(hit_segment_end.normalized() * 155.0, Color(1.0, 0.18, 0.65, 1.0))
 				node.queue_free()
 				_bolts.remove_at(i)
 				continue
 		else:
 			var space_state := get_world_3d().direct_space_state
-			var query := PhysicsRayQueryParameters3D.create(old_pos, new_pos)
+			var query := PhysicsRayQueryParameters3D.create(hit_segment_start, hit_segment_end)
 			query.exclude = Array([get_rid()], TYPE_RID, "", null)
 			query.collide_with_bodies = true
 			var ray_hit := space_state.intersect_ray(query)
@@ -906,7 +911,12 @@ func _spawn_laser_bolt(muzzle_pos: Vector3) -> void:
 	root.look_at(root.global_position + shoot_dir, camera.global_transform.basis.y)
 
 	var bolt_vel := (shoot_dir * laser_speed) + (velocity * 0.25)
-	_bolts.append({ "node": root, "vel": bolt_vel, "life": laser_lifetime })
+	_bolts.append({
+		"node": root,
+		"vel": bolt_vel,
+		"life": laser_lifetime,
+		"hit_segment_rear": muzzle_pos,
+	})
 
 
 func _spawn_big_impact_flare(pos: Vector3, flare_col: Color) -> void:
