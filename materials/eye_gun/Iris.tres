@@ -1,0 +1,7 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://dh18m6hm6ulw6"]
+
+[resource]
+resource_name = "Iris"
+cull_mode = 2
+shading_mode = 0
+albedo_color = Color(0, 0.73333335, 0.9764706, 1)

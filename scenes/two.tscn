@@ -1,0 +1,21 @@
+[gd_scene format=3 uid="uid://dgekkysqq5gv"]
+
+[ext_resource type="PackedScene" uid="uid://b8uysgr7gkb2" path="res://models/two.glb" id="1_g64bw"]
+[ext_resource type="PackedScene" uid="uid://bur8nfe0gn2xe" path="res://scenes/enemies/eye.tscn" id="2_3s6bw"]
+
+[sub_resource type="Curve3D" id="Curve3D_3s6bw"]
+closed = true
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 0, 0, -17.769201, 0, -11.539801, 0, 0, 0, 0, 0, 0, -14.47366, 0, -21.51549, 0, 0, 0, 0, 0, 0, 3.4291446, 0, -22.940588, 0, 0, 0, 0, 0, 0, 10.554639, 0, -15.102546, 0, 0, 0, 0, 0, 0, 8.595127, 0, -5.215922, 0, 0, 0, 0, 0, 0, -17.14572, 0, 10.1038885, 0, 0, 0, 0, 0, 0, -17.947338, 0, 19.990513, 0, 0, 0, 0, 0, 0, 9.842086, 0, 19.63424, 0, 0, 0, 0, 0, 0, 13.672042, 0, 12.597811, 0, 0, 0, 0, 0, 0, 9.485814, 0, 11.35085, 0, 0, 0, 0, 0, 0, 7.79351, 0, 16.87311, 0, 0, 0, 0, 0, 0, -14.117386, 0, 17.229383, 0, 0, 0, 0, 0, 0, -13.939248, 0, 4.136289, 0, 0, 0, 0, 0, 0, 11.890668, 0, -9.402151, 0, 0, 0, 0, 0, 0, 7.79351, 0, -20.80294, 0, 0, 0, 0, 0, 0, -9.842089, 0, -24.009413),
+"tilts": PackedFloat32Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+}
+point_count = 16
+
+[node name="two" unique_id=1412345496 instance=ExtResource("1_g64bw")]
+
+[node name="EyeOne" parent="." index="1" unique_id=1646964672 instance=ExtResource("2_3s6bw")]
+transform = Transform3D(-4.371139e-10, 0, 0.01, -0.01, -4.3711387e-10, -4.371139e-10, 4.3711387e-10, -0.01, 1.9106855e-17, 0, 0, -0.22058138)
+
+[node name="Path3D" type="Path3D" parent="." index="2" unique_id=2115416388]
+transform = Transform3D(0.01, 0, 0, 0, 0.01, 0, 0, 0, 0.01, 0, 0, 0)
+curve = SubResource("Curve3D_3s6bw")

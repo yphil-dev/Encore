@@ -1,0 +1,7 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://lrrxifx2k8e7"]
+
+[resource]
+resource_name = "Brows"
+cull_mode = 2
+shading_mode = 0
+albedo_color = Color(1, 0.6666667, 0, 1)

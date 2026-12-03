@@ -1,0 +1,5 @@
+[gd_scene format=3 uid="uid://c4t5vg4grmrlj"]
+
+[ext_resource type="PackedScene" uid="uid://b5q7uaxmwnmw6" path="res://models/Pupil.glb" id="1_ee05n"]
+
+[node name="Pupil" unique_id=747478660 instance=ExtResource("1_ee05n")]
