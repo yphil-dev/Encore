@@ -238,9 +238,9 @@ func _physics_process(delta: float) -> void:
 			ship_mesh.visible = true
 			if _victory_profile_reached:
 				_victory_sway_time += delta
-				ship_mesh.rotation.x = _victory_rest_rotation.x + deg_to_rad(sin(_victory_sway_time * 0.62) * 1.0)
-				ship_mesh.rotation.y = _victory_rest_rotation.y + deg_to_rad(sin(_victory_sway_time * 0.41) * 2.5)
-				ship_mesh.rotation.z = _victory_rest_rotation.z
+				ship_mesh.rotation.x = _victory_rest_rotation.x + deg_to_rad(sin(_victory_sway_time * 1.3) * 1.2)
+				ship_mesh.rotation.y = _victory_rest_rotation.y + deg_to_rad(sin(_victory_sway_time * 0.9) * 1.8)
+				ship_mesh.rotation.z = _victory_rest_rotation.z + deg_to_rad(sin(_victory_sway_time * 1.6) * 3.2)
 		return
 
 	if _intro_timer > 0.0:
@@ -543,17 +543,73 @@ func enter_victory_cinematic() -> void:
 	SFX.stop_engine()
 
 
-func victory_move_to_menu_pose(duration: float) -> void:
-	if not _victory_cinematic or not is_instance_valid(ship_mesh):
+func start_victory_showcase_flight(approach_duration: float = 2.4, idle_duration: float = 1.8) -> void:
+	enter_victory_cinematic()
+	if not is_instance_valid(ship_mesh):
 		return
 	_victory_profile_reached = false
-	var target_rotation := Vector3(deg_to_rad(-18.0), deg_to_rad(220.0), deg_to_rad(-23.0))
-	var target_position := _base_mesh_pos + Vector3(0.0, 3.2, 0.0)
-	var target_scale := _base_mesh_scale * 2.0
+
+	# Fly avionically into Euler (12.2, 220, -12.2) in front of the camera
+	var target_rotation := Vector3(deg_to_rad(12.2), deg_to_rad(220.0), deg_to_rad(-12.2))
+	var target_position := _base_cam_pos + Vector3(-0.6, -0.35, -7.2)
+
+	# Mid-turn avionic bank roll before settling cleanly onto Z = -12.2 deg
+	var bank_z := deg_to_rad(-36.0)
+	var half_dur := approach_duration * 0.5
+
 	var tween := create_tween().set_parallel(true)
-	tween.tween_property(ship_mesh, "rotation", target_rotation, duration).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_IN_OUT)
-	tween.tween_property(ship_mesh, "position", target_position, duration).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_IN_OUT)
-	tween.tween_property(ship_mesh, "scale", target_scale, duration).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_property(ship_mesh, "position", target_position, approach_duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(ship_mesh, "rotation:x", target_rotation.x, approach_duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_property(ship_mesh, "rotation:y", target_rotation.y, approach_duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+	var roll_tw := create_tween()
+	roll_tw.tween_property(ship_mesh, "rotation:z", bank_z, half_dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	roll_tw.tween_property(ship_mesh, "rotation:z", target_rotation.z, half_dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+	if is_instance_valid(exhaust) and exhaust.process_material is ShaderMaterial:
+		var s_mat := exhaust.process_material as ShaderMaterial
+		s_mat.set_shader_parameter("speed_min", exhaust_idle_speed_min)
+		s_mat.set_shader_parameter("speed_max", exhaust_idle_speed_max)
+
+	tween.finished.connect(func() -> void:
+		if is_instance_valid(self) and _victory_cinematic:
+			_victory_rest_rotation = target_rotation
+			_victory_sway_time = 0.0
+			_victory_profile_reached = true
+	)
+
+
+func start_victory_escape_boost(duration: float = 2.6) -> void:
+	if not is_instance_valid(ship_mesh):
+		return
+	_victory_profile_reached = false
+
+	# Crank exhaust to full afterburner for the escape boost
+	if is_instance_valid(exhaust):
+		exhaust.emitting = true
+		if exhaust.process_material is ShaderMaterial:
+			var s_mat := exhaust.process_material as ShaderMaterial
+			s_mat.set_shader_parameter("speed_min", exhaust_full_speed_min * 1.4)
+			s_mat.set_shader_parameter("speed_max", exhaust_full_speed_max * 1.4)
+
+	SFX.play("ship_intro", -4.0, 0.05)
+
+	# Swing nose across from Y=220 deg to Y=142 deg (top-right +X, +Y, toward camera +Z)
+	# and drive position directly along -ship_mesh.basis.z every frame so it flies 100% nose-first!
+	var climb_rot := Vector3(deg_to_rad(24.0), deg_to_rad(142.0), deg_to_rad(-32.0))
+
+	var rot_tw := create_tween()
+	rot_tw.tween_property(ship_mesh, "rotation", climb_rot, duration * 0.35).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+	var boost_tw := create_tween()
+	boost_tw.tween_method(func(t: float) -> void:
+		if not is_instance_valid(ship_mesh):
+			return
+		var dt := get_physics_process_delta_time()
+		var speed := lerpf(4.0, 58.0, t * t)
+		var nose_forward := -ship_mesh.basis.z.normalized()
+		ship_mesh.position += nose_forward * speed * dt
+	, 0.0, 1.0, duration)
 
 
 func victory_turn_to_profile(duration: float) -> void:

@@ -654,9 +654,29 @@ func finish_tunnel_transition(tunnel: Node) -> void:
 	_room_transitioning = false
 
 
+func fade_to_black_for_victory(duration: float = 0.8) -> void:
+	_ensure_built()
+	if not is_instance_valid(_flash_rect):
+		return
+	_flash_rect.color = Color(0.0, 0.0, 0.0, 0.0)
+	var tw := create_tween()
+	tw.tween_property(_flash_rect, "color:a", 1.0, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	await tw.finished
+
+
 func begin_victory_cinematic() -> void:
 	_ensure_built()
 	_victory_cinematic = true
+	GameData.try_update_high_score(score)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	for child in get_children():
+		if child == _flash_rect or child == _splash_panel:
+			continue
+		if child is CanvasItem:
+			(child as CanvasItem).visible = false
+	if is_instance_valid(_splash_panel):
+		_splash_panel.visible = false
+
 	GameData.try_update_high_score(score)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	for child in get_children():

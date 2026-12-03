@@ -653,39 +653,133 @@ func fade_room_for_victory(duration: float) -> void:
 	)
 
 
-func destroy_room_for_victory(
-	wobble_duration: float,
-	flicker_duration: float,
-	oscillation_duration: float,
-	recovery_duration: float,
-	explosion_duration: float,
-	shatter_sound_count: int
-) -> void:
+func stop_victory_wobble(wobble_duration: float) -> void:
 	_level_completing = true
 	_pillar_spawning_enabled = false
 	_disable_room_collisions_for_victory()
 
-	if not _wobbly_wall_mats.is_empty():
+	for warning in get_tree().get_nodes_in_group("pillar_spawn_warning").duplicate():
+		if is_instance_valid(warning):
+			warning.queue_free()
+
+	var pillars := get_tree().get_nodes_in_group("pillar")
+
+	if not _wobbly_wall_mats.is_empty() or not pillars.is_empty():
 		var stop_tween := create_tween().set_parallel(true)
 		for material in _wobbly_wall_mats:
 			if is_instance_valid(material):
 				stop_tween.tween_method(_set_victory_wobble_amount.bind(material), 1.0, 0.0, wobble_duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		for pillar in pillars:
+			if is_instance_valid(pillar) and pillar.has_method("set_victory_wobble_amount"):
+				stop_tween.tween_method(Callable(pillar, "set_victory_wobble_amount"), 1.0, 0.0, wobble_duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 		await stop_tween.finished
 	else:
 		await get_tree().create_timer(wobble_duration).timeout
 
-	var flicker_steps := 8
-	var flicker_interval := flicker_duration / float(flicker_steps)
-	for step in range(flicker_steps):
-		_set_room_visual_transparency(0.0 if step % 2 == 0 else 0.82)
-		await get_tree().create_timer(flicker_interval).timeout
-	_set_room_visual_transparency(1.0)
-	_hide_room_geometry_for_victory()
 
-	await _burst_room_cells(oscillation_duration, recovery_duration, explosion_duration, shatter_sound_count)
-	var bounds := get_node_or_null("ArenaBounds")
-	if is_instance_valid(bounds):
-		bounds.visible = false
+func run_full_room_breach_activation(grow_duration: float = 4.5, recess_duration: float = 0.5) -> void:
+	for warning in get_tree().get_nodes_in_group("pillar_spawn_warning"):
+		if is_instance_valid(warning):
+			warning.queue_free()
+
+	var positions: Array[Vector3] = []
+	var normals: Array[Vector3] = []
+	var axes_x: Array[Vector3] = []
+	var axes_y: Array[Vector3] = []
+	var half := grid_size * 0.5
+	var horizontal_steps := int(grid_size / cell_size)
+	var vertical_steps := int(wall_height / cell_size)
+
+	for ix in range(horizontal_steps):
+		for iz in range(horizontal_steps):
+			var x := -half + (float(ix) + 0.5) * cell_size
+			var z := -half + (float(iz) + 0.5) * cell_size
+			_append_victory_cell(positions, normals, axes_x, axes_y, Vector3(x, 0.0, z), Vector3.DOWN, Vector3.RIGHT, Vector3.BACK)
+			_append_victory_cell(positions, normals, axes_x, axes_y, Vector3(x, wall_height, z), Vector3.UP, Vector3.RIGHT, Vector3.FORWARD)
+
+	for ix in range(horizontal_steps):
+		for iy in range(vertical_steps):
+			var x := -half + (float(ix) + 0.5) * cell_size
+			var y := (float(iy) + 0.5) * cell_size
+			_append_victory_cell(positions, normals, axes_x, axes_y, Vector3(x, y, -half), Vector3.BACK, Vector3.RIGHT, Vector3.UP)
+			_append_victory_cell(positions, normals, axes_x, axes_y, Vector3(x, y, half), Vector3.FORWARD, Vector3.LEFT, Vector3.UP)
+
+	for iz in range(horizontal_steps):
+		for iy in range(vertical_steps):
+			var z := -half + (float(iz) + 0.5) * cell_size
+			var y := (float(iy) + 0.5) * cell_size
+			_append_victory_cell(positions, normals, axes_x, axes_y, Vector3(-half, y, z), Vector3.LEFT, Vector3.FORWARD, Vector3.UP)
+			_append_victory_cell(positions, normals, axes_x, axes_y, Vector3(half, y, z), Vector3.RIGHT, Vector3.BACK, Vector3.UP)
+
+	# Build a single MultiMesh for all 1,024 activation beams (exact RoomBreach shader look at 60fps)
+	var beam_mat := StandardMaterial3D.new()
+	beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	beam_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	beam_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	beam_mat.albedo_color = Color(line_color.r, line_color.g, line_color.b, 0.16)
+	beam_mat.emission_enabled = true
+	beam_mat.emission = line_color
+	beam_mat.emission_energy_multiplier = 6.5
+
+	var beam_box := BoxMesh.new()
+	beam_box.size = Vector3(cell_size * 0.84, cell_size * 0.84, 1.0)
+	beam_box.material = beam_mat
+
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = beam_box
+	mm.instance_count = positions.size()
+
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "VictoryActivationBeams"
+	mmi.multimesh = mm
+	get_tree().current_scene.add_child(mmi)
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20661227
+	var beam_lengths: Array[float] = []
+	for _i in range(positions.size()):
+		beam_lengths.append(rng.randf_range(54.0, 156.0))
+
+	# Schedule all active pillars to shatter as the inward activation volumes reach them
+	for pillar_node in get_tree().get_nodes_in_group("pillar"):
+		var pillar := pillar_node as Node3D
+		if not is_instance_valid(pillar) or not pillar.has_method("destroy_by_breach"):
+			continue
+		var p_pos := pillar.global_position
+		var dist_from_wall := minf(
+			minf(half - absf(p_pos.x), half - absf(p_pos.z)),
+			minf(p_pos.y, wall_height - p_pos.y)
+		)
+		var frac := clampf(dist_from_wall / 130.0, 0.05, 0.92)
+		var delay := frac * grow_duration
+		get_tree().create_timer(delay).timeout.connect(func() -> void:
+			if is_instance_valid(pillar) and pillar.has_method("destroy_by_breach"):
+				pillar.call("destroy_by_breach", p_pos)
+		)
+
+	var update_beams := func(scale_z_frac: float) -> void:
+		for i in range(positions.size()):
+			var cur_len := maxf(beam_lengths[i] * scale_z_frac, 0.05)
+			var inward := -normals[i]
+			var basis := Basis(axes_x[i] * 1.0, axes_y[i] * 1.0, inward * cur_len)
+			var center := positions[i] + inward * (cur_len * 0.5 + 0.08)
+			mm.set_instance_transform(i, Transform3D(basis, center))
+
+	update_beams.call(0.01)
+	var grow_tw := create_tween()
+	grow_tw.tween_method(update_beams, 0.01, 1.0, grow_duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	await grow_tw.finished
+
+	var recess_tw := create_tween().set_parallel(true)
+	recess_tw.tween_method(update_beams, 1.0, 0.01, recess_duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	recess_tw.tween_property(beam_mat, "albedo_color:a", 0.0, recess_duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	await recess_tw.finished
+
+	if is_instance_valid(mmi):
+		mmi.queue_free()
 
 
 func _set_victory_wobble_amount(value: float, material: ShaderMaterial) -> void:
@@ -720,151 +814,6 @@ func _hide_room_geometry_for_victory() -> void:
 	for node in bounds.find_children("*", "", true, false):
 		if node is GeometryInstance3D:
 			(node as GeometryInstance3D).visible = false
-
-
-func _burst_room_cells(
-	oscillation_duration: float,
-	recovery_duration: float,
-	explosion_duration: float,
-	shatter_sound_count: int
-) -> void:
-	var positions: Array[Vector3] = []
-	var normals: Array[Vector3] = []
-	var axes_x: Array[Vector3] = []
-	var axes_y: Array[Vector3] = []
-	var half := grid_size * 0.5
-	var horizontal_steps := int(grid_size / cell_size)
-	var vertical_steps := int(wall_height / cell_size)
-
-	for ix in range(horizontal_steps):
-		for iz in range(horizontal_steps):
-			var x := -half + (float(ix) + 0.5) * cell_size
-			var z := -half + (float(iz) + 0.5) * cell_size
-			_append_victory_cell(positions, normals, axes_x, axes_y, Vector3(x, 0.0, z), Vector3.DOWN, Vector3.RIGHT, Vector3.BACK)
-			_append_victory_cell(positions, normals, axes_x, axes_y, Vector3(x, wall_height, z), Vector3.UP, Vector3.RIGHT, Vector3.FORWARD)
-
-	for ix in range(horizontal_steps):
-		for iy in range(vertical_steps):
-			var x := -half + (float(ix) + 0.5) * cell_size
-			var y := (float(iy) + 0.5) * cell_size
-			_append_victory_cell(positions, normals, axes_x, axes_y, Vector3(x, y, -half), Vector3.BACK, Vector3.RIGHT, Vector3.UP)
-			_append_victory_cell(positions, normals, axes_x, axes_y, Vector3(x, y, half), Vector3.FORWARD, Vector3.LEFT, Vector3.UP)
-
-	for iz in range(horizontal_steps):
-		for iy in range(vertical_steps):
-			var z := -half + (float(iz) + 0.5) * cell_size
-			var y := (float(iy) + 0.5) * cell_size
-			_append_victory_cell(positions, normals, axes_x, axes_y, Vector3(-half, y, z), Vector3.LEFT, Vector3.FORWARD, Vector3.UP)
-			_append_victory_cell(positions, normals, axes_x, axes_y, Vector3(half, y, z), Vector3.RIGHT, Vector3.BACK, Vector3.UP)
-
-	var cell_mesh := _make_victory_cell_outline_mesh()
-	var cell_material := StandardMaterial3D.new()
-	cell_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	cell_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	cell_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	cell_material.albedo_color = Color(0.68, 0.90, 1.0, 0.42)
-	cell_material.emission_enabled = true
-	cell_material.emission = Color(0.12, 0.72, 1.0)
-	cell_material.emission_energy_multiplier = 6.5
-	cell_mesh.surface_set_material(0, cell_material)
-
-	var multimesh := MultiMesh.new()
-	multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	multimesh.mesh = cell_mesh
-	multimesh.instance_count = positions.size()
-	var burst := MultiMeshInstance3D.new()
-	burst.name = "VictoryRoomCells"
-	burst.multimesh = multimesh
-	get_tree().current_scene.add_child(burst)
-
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 20661224
-	var shrink_scales: Array[float] = []
-	var oscillation_delays: Array[float] = []
-	var pulse_cycles: Array[float] = []
-	var pulse_phases: Array[float] = []
-	var recovery_delays: Array[float] = []
-	var launch_delays: Array[float] = []
-	var velocities: Array[Vector3] = []
-	var spin_axes: Array[Vector3] = []
-	var spin_rates: Array[float] = []
-	for index in range(positions.size()):
-		shrink_scales.append(rng.randf_range(0.88, 0.92))
-		oscillation_delays.append(rng.randf_range(0.0, oscillation_duration * 0.28))
-		pulse_cycles.append(2.5 + 6.5 * float(index) / float(maxi(positions.size() - 1, 1)))
-		pulse_phases.append(rng.randf_range(0.0, TAU))
-		recovery_delays.append(rng.randf_range(0.0, recovery_duration * 0.38))
-		launch_delays.append(rng.randf_range(0.0, 0.32))
-		velocities.append(
-			normals[index] * rng.randf_range(52.0, 88.0)
-			+ axes_x[index] * rng.randf_range(-32.0, 32.0)
-			+ axes_y[index] * rng.randf_range(-32.0, 32.0)
-		)
-		var spin_axis := Vector3(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0)).normalized()
-		spin_axes.append(spin_axis if spin_axis.length_squared() > 0.01 else Vector3.UP)
-		var spin_direction := -1.0 if rng.randi() % 2 == 0 else 1.0
-		spin_rates.append(spin_direction * rng.randf_range(0.65, 4.5))
-
-	var set_cell_transform := func(index: int, position_value: Vector3, size_scale: float, spin_angle: float) -> void:
-		var face_basis := Basis(axes_x[index], axes_y[index], normals[index])
-		var spun_basis := Basis(spin_axes[index], spin_angle) * face_basis
-		var face_size := cell_size * 0.9 * size_scale
-		var basis := Basis(
-			spun_basis.x * face_size,
-			spun_basis.y * face_size,
-			spun_basis.z * 0.32
-		)
-		multimesh.set_instance_transform(index, Transform3D(basis, position_value))
-
-	var update_oscillation := func(progress: float) -> void:
-		var elapsed := progress * oscillation_duration
-		for index in range(positions.size()):
-			var available := maxf(oscillation_duration - oscillation_delays[index], 0.001)
-			var local_progress := clampf((elapsed - oscillation_delays[index]) / available, 0.0, 1.0)
-			var chaotic_pulse := absf(sin(local_progress * PI * pulse_cycles[index] + pulse_phases[index]))
-			var settle := smoothstep(0.86, 1.0, local_progress)
-			var pulse := lerpf(chaotic_pulse, 1.0, settle)
-			var size_scale := lerpf(1.0, shrink_scales[index], pulse)
-			set_cell_transform.call(index, positions[index], size_scale, 0.0)
-
-	update_oscillation.call(0.0)
-	var oscillation_tween := create_tween()
-	oscillation_tween.tween_method(update_oscillation, 0.0, 1.0, oscillation_duration)
-	await oscillation_tween.finished
-
-	var update_recovery := func(progress: float) -> void:
-		var elapsed := progress * recovery_duration
-		for index in range(positions.size()):
-			var available := maxf(recovery_duration - recovery_delays[index], 0.001)
-			var local_progress := clampf((elapsed - recovery_delays[index]) / available, 0.0, 1.0)
-			var eased := sin(local_progress * PI * 0.5)
-			var size_scale := lerpf(shrink_scales[index], 1.0, eased)
-			set_cell_transform.call(index, positions[index], size_scale, 0.0)
-
-	var recovery_tween := create_tween()
-	recovery_tween.tween_method(update_recovery, 0.0, 1.0, recovery_duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	await recovery_tween.finished
-
-	victory_room_cells_launched.emit()
-	_schedule_victory_cell_shatter_sounds(positions, shatter_sound_count, 0.42)
-
-	var update_explosion := func(progress: float) -> void:
-		var movement_progress := 1.0 - pow(1.0 - progress, 2.0)
-		var elapsed := movement_progress * explosion_duration
-		var fade_progress := smoothstep(0.625, 1.0, progress)
-		cell_material.albedo_color = Color(0.68, 0.90, 1.0, 0.42 * (1.0 - fade_progress))
-		cell_material.emission_energy_multiplier = 6.5 * (1.0 - fade_progress)
-		for index in range(positions.size()):
-			var flight_time := maxf(elapsed - launch_delays[index], 0.0)
-			var flight_progress := clampf(flight_time / maxf(explosion_duration - launch_delays[index], 0.001), 0.0, 1.0)
-			var position_value := positions[index] + velocities[index] * flight_time
-			var size_scale := lerpf(1.0, 0.72, flight_progress)
-			set_cell_transform.call(index, position_value, size_scale, spin_rates[index] * flight_time)
-
-	var explosion_tween := create_tween()
-	explosion_tween.tween_method(update_explosion, 0.0, 1.0, explosion_duration)
-	await explosion_tween.finished
-	burst.queue_free()
 
 
 func _schedule_victory_cell_shatter_sounds(positions: Array[Vector3], max_count: int, delay_span: float) -> void:

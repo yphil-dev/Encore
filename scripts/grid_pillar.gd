@@ -101,6 +101,7 @@ func _make_pillar_wobble_mat(col: Color) -> ShaderMaterial:
 shader_type spatial;
 render_mode unshaded;
 uniform vec4 tint : source_color = vec4(0.68, 0.25, 1.0, 1.0);
+uniform float wobble_amount : hint_range(0.0, 1.0) = 1.0;
 void vertex() {
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float phase = wp.x * 0.022 + wp.y * 0.028 + wp.z * 0.022;
@@ -109,7 +110,7 @@ void vertex() {
 		cos(TIME * 1.10 + phase * 1.2) * 7.5,
 		sin(TIME * 1.25 + phase * 0.9 + 1.1) * 9.5
 	);
-	wp += wobble;
+	wp += wobble * wobble_amount;
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(wp, 1.0)).xyz;
 }
 void fragment() {
@@ -118,6 +119,7 @@ void fragment() {
 """
 	smat.shader = sh
 	smat.set_shader_parameter("tint", col)
+	smat.set_shader_parameter("wobble_amount", 1.0)
 	return smat
 
 
@@ -370,6 +372,19 @@ func destroy_by_breach(hit_pos: Vector3) -> void:
 	if _dying or not _launched:
 		return
 	_shatter_pillar(hit_pos, false)
+
+
+func set_victory_wobble_amount(amount: float) -> void:
+	if _core_mat is ShaderMaterial:
+		(_core_mat as ShaderMaterial).set_shader_parameter("wobble_amount", amount)
+	if _line_mat is ShaderMaterial:
+		(_line_mat as ShaderMaterial).set_shader_parameter("wobble_amount", amount)
+	if amount <= 0.001:
+		wobble_enabled = false
+		for s in range(_wobble_colliders.size()):
+			var col := _wobble_colliders[s]
+			if is_instance_valid(col):
+				col.position = Vector3(0.0, _wobble_base_ys[s], 0.0)
 
 
 func destroy_for_victory() -> void:
