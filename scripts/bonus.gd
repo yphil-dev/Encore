@@ -28,11 +28,11 @@ const BONUS_CATALOG := {
 		"surface_mats": [
 			preload("res://materials/life/Face.tres"),
 			preload("res://materials/life/Side.tres"),
-		],
+			],
 		"audio": "life",
 		"levels": [3, 4, 5, 6],
 		"frequency": 0.35, # Rare
-	},
+		},
 	"repair": {
 		"name": "HULL REPAIR",
 		"scene": preload("res://models/repair.glb"),
@@ -41,7 +41,7 @@ const BONUS_CATALOG := {
 		"audio": "repair",
 		"levels": [1, 2, 3, 4, 5, 6],
 		"frequency": 1.4, # Common
-	},
+		},
 	"missiles": {
 		"name": "MISSILES",
 		"scene": preload("res://models/missile.glb"),
@@ -53,11 +53,11 @@ const BONUS_CATALOG := {
 			null,
 			null,
 			null,
-		],
+			],
 		"audio": "missiles",
 		"levels": [2, 3, 4, 5, 6],
 		"frequency": 1.2, # Common
-	},
+		},
 	"homing_missiles": {
 		"name": "HOMING MISSILES",
 		"scene": preload("res://models/missile.glb"),
@@ -68,22 +68,34 @@ const BONUS_CATALOG := {
 			null,
 			null,
 			null,
-		],
+			],
 		"audio": "homing_missiles",
 		"is_weapon": true,
 		"levels": [3, 4, 5, 6],
 		"frequency": 0.8, # Uncommon
-	},
+		},
 	"shield": {
 		"name": "AEGIS SHIELD",
 		"scene": preload("res://models/shield.glb"),
 		"radar_color": Color(0.25, 1.0, 0.78, 1.0), # Ice Mint
 		"use_embedded_mats": true,
 		"audio": "shield",
-		"levels": [4, 5, 6],
+		"levels": [2, 3, 4, 5, 6],
 		"frequency": 1.0, # Standard
-	},
-}
+		},
+	"turret": {
+		"name": "AUTO TURRET",
+		"scene": preload("res://models/turret.glb"),
+		"radar_color": Color(0.35, 1.0, 0.55, 1.0), # Emerald-Lime
+		"use_embedded_mats": true,
+		"is_weapon": true,
+		"scale_mult": 2.2,
+		"center_bounds": true,
+		"audio": "turret",
+		"levels": [4, 5, 6],
+		"frequency": 0.9,
+		},
+	}
 
 
 var bonus_type: String = "life"
@@ -124,6 +136,16 @@ func _ready() -> void:
 			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			mat.albedo_color = entry.get("icon_color", bubble_color)
 			_apply_material_recursive(inst, mat)
+
+		var s_mult := float(entry.get("scale_mult", 1.0))
+		if not is_equal_approx(s_mult, 1.0):
+			inst.scale *= s_mult
+		if bool(entry.get("center_bounds", false)):
+			var aabb := _compute_visual_aabb(inst)
+			if aabb.size.length_squared() > 0.0001:
+				inst.position -= aabb.get_center() * inst.scale
+		if entry.has("offset"):
+			inst.position += entry["offset"]
 
 		_model_holder.add_child(inst)
 
@@ -166,8 +188,12 @@ static func pick_bonus_for_level(level: int, player: Node = null) -> String:
 
 	var is_full_hull := false
 	var is_max_lives := false
+	var blast_capacity := 4
 	if is_instance_valid(player):
-		is_full_hull = player.hull >= player.max_hull
+		blast_capacity = maxi(int(player.get("blast_capacity")), 1)
+		var hull_full: bool = player.hull >= player.max_hull
+		var laser_hot: bool = ("_laser_overheated" in player and player._laser_overheated) or ("_laser_heat" in player and player._laser_heat > 0.25)
+		is_full_hull = hull_full and not laser_hot
 		is_max_lives = player.lives >= player.max_lives
 
 	for key in BONUS_CATALOG.keys():
@@ -175,7 +201,7 @@ static func pick_bonus_for_level(level: int, player: Node = null) -> String:
 			continue
 		if key == "life" and is_max_lives:
 			continue
-		if key == "blast" and GameData.blast_charges >= GameData.MAX_BLAST_CHARGES:
+		if key == "blast" and GameData.blast_charges >= blast_capacity:
 			continue
 
 		var entry: Dictionary = BONUS_CATALOG[key]
@@ -197,6 +223,27 @@ static func pick_bonus_for_level(level: int, player: Node = null) -> String:
 			return candidates[i]
 
 	return candidates.back()
+
+
+func _compute_visual_aabb(root: Node3D) -> AABB:
+	var result := AABB()
+	var first := true
+	for child in root.find_children("*", "VisualInstance3D", true, false):
+		var vi := child as VisualInstance3D
+		# Include the child mesh's local transform (e.g., Blender object location offset)
+		var xform := Transform3D.IDENTITY
+		var cur: Node = vi
+		while cur != null and cur != root:
+			if cur is Node3D:
+				xform = (cur as Node3D).transform * xform
+			cur = cur.get_parent()
+		var b := xform * vi.get_aabb()
+		if first:
+			result = b
+			first = false
+		else:
+			result = result.merge(b)
+	return result
 
 
 
@@ -301,6 +348,10 @@ func _pop_and_collect() -> void:
 			"blast":
 				if _player.has_method("add_blast_charge"):
 					_player.add_blast_charge(1)
+			"turret":
+				var turret_node := _player.get_node_or_null("player_ship/turret")
+				if is_instance_valid(turret_node) and turret_node.has_method("reload_turret"):
+					turret_node.reload_turret()
 
 	# Burst of colored particles + quick pop scale before freeing
 	var tw := create_tween().set_parallel(true)

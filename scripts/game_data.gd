@@ -31,7 +31,6 @@ const DIFFICULTY_PRESETS := {
 
 
 # Self-contained sector definitions ("normal" difficulty baseline).
-# Reading any single entry tells you:
 # - Arena layout & Exos (room_shape, pillar_hp, pillar_spawn_interval, exo_density, breach_hp)
 # - Combat pacing (max_active_enemies, enemy_deploy_interval, enemy_hp_mult, enemy_speed_mult)
 # - Exact wave composition (enemy_waves: each wave spawns 'count' enemies of 'type', rotating types so clones never flood!)
@@ -39,7 +38,7 @@ const LEVELS := [
 	{
 		"num": 1, "name": "SECTOR 01 // EMERALD GRID",
 		"pillar_color": Color(0.15, 1.0, 0.42), "pillar_hp": 4, "pillar_spawn_interval": 4.5,
-		"goal": 8, "exo_density": 14, "breach_hp": 10,
+		"max_pillars": 8, "exo_density": 14, "breach_hp": 10,
 		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 0,
 		"bonus_interval": 10.0, "bonus_duration": 10.0,
 		"max_active_enemies": 7, "enemy_deploy_interval": 5.0,
@@ -53,7 +52,7 @@ const LEVELS := [
 	{
 		"num": 2, "name": "SECTOR 02 // COBALT ATRIX",
 		"pillar_color": Color(0.15, 0.82, 1.0), "pillar_hp": 4, "pillar_spawn_interval": 6.5,
-		"goal": 8, "exo_density": 16, "breach_hp": 12,
+		"max_pillars": 8, "exo_density": 16, "breach_hp": 12,
 		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 1,
 		"bonus_interval": 11.0, "bonus_duration": 9.5,
 		"max_active_enemies": 6, "enemy_deploy_interval": 7.0,
@@ -67,7 +66,7 @@ const LEVELS := [
 	{
 		"num": 3, "name": "SECTOR 03 // SOLAAR MOOON",
 		"pillar_color": Color(1.0, 0.88, 0.15), "pillar_hp": 5, "pillar_spawn_interval": 6.0,
-		"goal": 10, "exo_density": 18, "breach_hp": 16,
+		"max_pillars": 10, "exo_density": 18, "breach_hp": 16,
 		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 2,
 		"bonus_interval": 12.0, "bonus_duration": 9.0,
 		"max_active_enemies": 8, "enemy_deploy_interval": 6.0,
@@ -81,7 +80,7 @@ const LEVELS := [
 	{
 		"num": 4, "name": "SECTOR 04 // AMBERAL CORE",
 		"pillar_color": Color(1.0, 0.48, 0.10), "pillar_hp": 5, "pillar_spawn_interval": 5.5,
-		"goal": 12, "exo_density": 22, "breach_hp": 20,
+		"max_pillars": 12, "exo_density": 22, "breach_hp": 20,
 		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 2,
 		"bonus_interval": 13.0, "bonus_duration": 8.5,
 		"max_active_enemies": 9, "enemy_deploy_interval": 5.5,
@@ -96,7 +95,7 @@ const LEVELS := [
 		"num": 5, "name": "SECTOR 05 // FARAWAY ICO",
 		"room_shape": "sphere",
 		"pillar_color": Color(1.0, 0.18, 0.65), "pillar_hp": 6, "pillar_spawn_interval": 7.0,
-		"goal": 14, "exo_density": 26, "breach_hp": 24,
+		"max_pillars": 14, "exo_density": 26, "breach_hp": 24,
 		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 2,
 		"bonus_interval": 14.0, "bonus_duration": 8.0,
 		"max_active_enemies": 11, "enemy_deploy_interval": 5.0,
@@ -112,7 +111,7 @@ const LEVELS := [
 		"num": 6, "name": "SECTOR 06 // TO SINGULAR",
 		"room_shape": "wobbly_cube",
 		"pillar_color": Color(0.68, 0.25, 1.0), "pillar_hp": 6, "pillar_spawn_interval": 5.5,
-		"goal": 16, "exo_density": 30, "breach_hp": 30,
+		"max_pillars": 16, "exo_density": 30, "breach_hp": 30,
 		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 2,
 		"bonus_interval": 15.0, "bonus_duration": 7.5,
 		"max_active_enemies": 13, "enemy_deploy_interval": 4.5,
@@ -148,22 +147,16 @@ const EXO_PROFILES := {
 var unlocked_weapons: Array[String] = []
 var regular_missiles: int = 0
 var homing_missiles: int = 0
+var turret_ammo: int = 0
 var saved_lives: int = -1 # -1 = use ship's max_lives on fresh run
 var saved_hull: int = -1  # -1 = use ship's max_hull on fresh run
 var voice_muted: bool = false
 var auto_stabilize: bool = false
 
-# Player weapon damage balance
-const PLAYER_LASER_DAMAGE: int = 1
-const PLAYER_MISSILE_DAMAGE: int = 16
-const PLAYER_BOMB_DAMAGE: int = 200
-
 # Room breach balance: a compact random shape of edge-connected grid cells.
 const ROOM_BREACH_CELL_COUNT: int = 9
 const ROOM_BREACH_MAX_SPAN: int = 5
 
-const MISSILE_MAG_CAPACITY := 8
-const MAX_BLAST_CHARGES := 4
 const PLAYER_STARTING_LIVES := 3
 const PLAYER_MAX_LIVES := 8
 var blast_charges: int = 0
@@ -189,6 +182,7 @@ func reset_run() -> void:
 	unlocked_weapons = []
 	regular_missiles = 0
 	homing_missiles = 0
+	turret_ammo = 0
 	saved_lives = -1
 	saved_hull = -1
 	blast_charges = 0

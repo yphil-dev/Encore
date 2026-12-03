@@ -267,12 +267,8 @@ func _spawn_lattice_beam(key: String, start_pos: Vector3, beam_axis: Vector3, be
 	)
 
 
-
 func _get_room_capacity() -> int:
-	var lvl := GameData.get_level_data()
-	var goal := int(lvl.get("goal", 6))
-	# Scales from ~60 beams (Sector 1) to ~120 beams (Sector 6) so overload is a real threat
-	return clampi(24 + (goal * 6), 45, 130)
+	return int(GameData.get_level_data().get("max_pillars", 80))
 
 
 func _make_wobble_material(col: Color) -> ShaderMaterial:

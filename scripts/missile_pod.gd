@@ -1,16 +1,12 @@
 extends Node3D
 
-var max_missiles: int = GameData.MISSILE_MAG_CAPACITY
-@export var reload_time: float = 2.8
-@export var speed: float = 82.0
-@export var turn_rate: float = 3.2
+var max_missiles: int = 8
 
 var regular_missiles: int = 0
 var homing_missiles: int = 0
 var has_regular_mag: bool = false
 var has_homing_mag: bool = false
 
-var _reload_timer: float = 0.0
 var _missiles := Array()
 var _next_left: bool = true
 var _fire_was_pressed: bool = false
@@ -21,10 +17,13 @@ var _fire_was_pressed: bool = false
 @onready var _hud := get_tree().current_scene.get_node_or_null("GameHUD")
 
 func _ready() -> void:
+	max_missiles = maxi(int(_ship.get("missile_mag_capacity")), 1)
 	has_regular_mag = "missiles" in GameData.unlocked_weapons
 	has_homing_mag = "homing_missiles" in GameData.unlocked_weapons
-	regular_missiles = GameData.regular_missiles
-	homing_missiles = GameData.homing_missiles
+	regular_missiles = clampi(GameData.regular_missiles, 0, max_missiles)
+	homing_missiles = clampi(GameData.homing_missiles, 0, max_missiles)
+	GameData.regular_missiles = regular_missiles
+	GameData.homing_missiles = homing_missiles
 	_sync_hud(false)
 
 
@@ -108,15 +107,27 @@ func _launch(target: Area3D, is_homing: bool) -> void:
 
 	missile.look_at(spawn_pos + forward, Vector3.UP)
 
-	var init_vel: Vector3 = (_ship.velocity * 0.25) + (forward * 62.0)
+	var launch_speed := float(_ship.get("homing_launch_speed" if is_homing else "missile_launch_speed"))
+	var max_speed := float(_ship.get("homing_speed" if is_homing else "missile_speed"))
+	var acceleration := float(_ship.get("homing_acceleration" if is_homing else "missile_acceleration"))
+	var acceleration_delay := float(_ship.get("homing_guidance_delay" if is_homing else "missile_acceleration_delay"))
+	var missile_turn_rate := float(_ship.get("homing_turn_rate")) if is_homing else 0.0
+	var damage := int(_ship.get("homing_damage" if is_homing else "missile_damage"))
+	var lifetime := float(_ship.get("homing_lifetime" if is_homing else "missile_lifetime"))
+	var init_vel: Vector3 = (_ship.velocity * 0.25) + (forward * launch_speed)
 	_missiles.append({
 		"node": missile,
 		"vel": init_vel,
 		"target": target,
 		"age": 0.0,
-		"life": 9.0,
+		"life": lifetime,
 		"puff": 0.0,
 		"trail_color": warhead_col,
+		"max_speed": max_speed,
+		"acceleration": acceleration,
+		"acceleration_delay": acceleration_delay,
+		"turn_rate": missile_turn_rate,
+		"damage": damage,
 	})
 
 
@@ -174,15 +185,15 @@ func _update_missiles(delta: float) -> void:
 		m["life"] -= delta
 		m["puff"] += delta
 
-		if m["age"] > 0.16:
-			var spd := move_toward(vel.length(), speed, 95.0 * delta)
+		if m["age"] > float(m.get("acceleration_delay", 0.16)):
+			var spd := move_toward(vel.length(), float(m.get("max_speed", 82.0)), float(m.get("acceleration", 95.0)) * delta)
 			var dir := vel.normalized()
 			var tgt = m.get("target")
 			if is_instance_valid(tgt) and (tgt as Node).is_in_group("target"):
 				var to_t := (tgt as Node3D).global_position - old_pos
 				var dist := to_t.length()
 				if dist > 0.01:
-					var rate := turn_rate * (2.5 if dist < 18.0 else 1.0)
+					var rate := float(m.get("turn_rate", 0.0)) * (2.5 if dist < 18.0 else 1.0)
 					dir = dir.slerp(to_t / dist, clampf(rate * delta, 0.0, 1.0)).normalized()
 			vel = dir * spd
 			m["vel"] = vel
@@ -202,7 +213,7 @@ func _update_missiles(delta: float) -> void:
 		var hit := _check_hit(old_pos, new_pos)
 		if hit != null:
 			if hit.has_method("register_hit"):
-				hit.register_hit(old_pos, GameData.PLAYER_MISSILE_DAMAGE)
+				hit.register_hit(old_pos, int(m.get("damage", 16)))
 			elif spawner and spawner.has_method("destroy_target"):
 				spawner.destroy_target(hit)
 			node.queue_free()

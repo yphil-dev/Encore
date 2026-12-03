@@ -53,6 +53,18 @@ const HUD_PIP_GAP := 4.0
 const HUD_GAUGE_SLOTS := 8
 const HUD_GAUGE_WIDTH := HUD_PIP_WIDTH * HUD_GAUGE_SLOTS + HUD_PIP_GAP * (HUD_GAUGE_SLOTS - 1)
 
+var _blast_mag_holder: Control
+var _blast_mag_row: HBoxContainer
+var _blast_mag_pips: Array[ColorRect] = []
+var _blast_mag_revealed: bool = false
+
+const COLOR_TURRET := Color(0.35, 1.0, 0.55, 1.0)
+var _turret_holder: Control
+var _turret_bar: ColorRect
+var _turret_bg: ColorRect
+var _turret_label: Label
+var _turret_revealed: bool = false
+
 var _reg_mag_holder: Control
 var _reg_mag_row: HBoxContainer
 var _reg_mag_pips: Array[ColorRect] = []
@@ -64,11 +76,6 @@ var _homing_mag_pips: Array[ColorRect] = []
 var _homing_mag_revealed: bool = false
 
 const COLOR_BLAST := Color(1.0, 0.14, 0.36, 1.0)
-
-var _blast_mag_holder: Control
-var _blast_mag_row: HBoxContainer
-var _blast_mag_pips: Array[ColorRect] = []
-var _blast_mag_revealed: bool = false
 
 var _radar: TacticalRadar
 
@@ -221,17 +228,48 @@ func _build_hud() -> void:
 	_laser_card.visible = "laser" in GameData.unlocked_weapons
 	_weapons_stack.add_child(_laser_card)
 
-	_reg_mag_row = _build_aligned_mag_row("MISSILES", COLOR_REG_MISSILE, font_small, _reg_mag_pips, GameData.MISSILE_MAG_CAPACITY)
+	var player_ship := get_tree().current_scene.get_node_or_null("PlayerShip")
+	var missile_capacity := maxi(int(player_ship.get("missile_mag_capacity")), 1) if is_instance_valid(player_ship) else 8
+	var blast_capacity := maxi(int(player_ship.get("blast_capacity")), 1) if is_instance_valid(player_ship) else 4
+
+	_reg_mag_row = _build_aligned_mag_row("MISSILES", COLOR_REG_MISSILE, font_small, _reg_mag_pips, missile_capacity)
 	_reg_mag_holder = _make_mag_holder(_reg_mag_row, COLOR_REG_MISSILE)
 	_weapons_stack.add_child(_reg_mag_holder)
 
-	_homing_mag_row = _build_aligned_mag_row("HOMING", COLOR_HOMING_MISSILE, font_small, _homing_mag_pips, GameData.MISSILE_MAG_CAPACITY)
+	_homing_mag_row = _build_aligned_mag_row("HOMING", COLOR_HOMING_MISSILE, font_small, _homing_mag_pips, missile_capacity)
 	_homing_mag_holder = _make_mag_holder(_homing_mag_row, COLOR_HOMING_MISSILE)
 	_weapons_stack.add_child(_homing_mag_holder)
 
-	_blast_mag_row = _build_aligned_mag_row("BLAST", COLOR_BLAST, font_small, _blast_mag_pips, GameData.MAX_BLAST_CHARGES)
+	_blast_mag_row = _build_aligned_mag_row("BLAST", COLOR_BLAST, font_small, _blast_mag_pips, blast_capacity)
 	_blast_mag_holder = _make_mag_holder(_blast_mag_row, COLOR_BLAST)
 	_weapons_stack.add_child(_blast_mag_holder)
+
+	var turret_row := HBoxContainer.new()
+	turret_row.add_theme_constant_override("separation", 6)
+	_turret_bg = ColorRect.new()
+	_turret_bg.custom_minimum_size = Vector2(HUD_GAUGE_WIDTH, HUD_PIP_HEIGHT)
+	_turret_bg.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_turret_bg.color = Color(0.05, 0.14, 0.10, 0.9)
+	turret_row.add_child(_turret_bg)
+	_turret_bar = ColorRect.new()
+	_turret_bar.anchor_left = 1.0
+	_turret_bar.anchor_right = 1.0
+	_turret_bar.anchor_bottom = 1.0
+	_turret_bar.offset_left = -HUD_GAUGE_WIDTH
+	_turret_bar.offset_right = 0.0
+	_turret_bar.offset_bottom = 0.0
+	_turret_bar.color = COLOR_TURRET
+	_turret_bg.add_child(_turret_bar)
+	_turret_label = Label.new()
+	_turret_label.text = "TURRET"
+	_turret_label.custom_minimum_size = Vector2(82, 0)
+	_turret_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_turret_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_turret_label.add_theme_font_override("font", font_small)
+	_turret_label.add_theme_color_override("font_color", COLOR_TURRET)
+	turret_row.add_child(_turret_label)
+	_turret_holder = _make_mag_holder(turret_row, COLOR_TURRET)
+	_weapons_stack.add_child(_turret_holder)
 
 	# TOP-CENTER: Lattice Density Counter + Danger Warning
 	var top_center := VBoxContainer.new()
@@ -1585,6 +1623,30 @@ func update_blast_magazine(count: int, max_charges: int, just_unlocked: bool = f
 		_animate_mag_slide_in(_blast_mag_holder, _blast_mag_pips, COLOR_BLAST)
 	elif just_unlocked or count > 0:
 		_animate_mag_reload(_blast_mag_row, _blast_mag_pips, COLOR_BLAST)
+
+
+func update_turret_ammo(current: int, max_val: int, is_active: bool, just_collected: bool = false) -> void:
+	_ensure_built()
+	if not is_instance_valid(_turret_holder) or not is_instance_valid(_turret_bar):
+		return
+	var ratio := clampf(float(current) / float(maxi(max_val, 1)), 0.0, 1.0)
+	_turret_bar.offset_left = -HUD_GAUGE_WIDTH * ratio
+	var bar_col := COLOR_TURRET if ratio > 0.2 else Color(1.0, 0.25, 0.25).lerp(COLOR_TURRET, ratio / 0.2)
+	_turret_bar.color = bar_col
+	if is_instance_valid(_turret_label):
+		_turret_label.add_theme_color_override("font_color", bar_col)
+
+	if is_active and current > 0:
+		if not _turret_revealed:
+			_turret_revealed = true
+			_animate_mag_slide_in(_turret_holder, [], COLOR_TURRET)
+		elif just_collected:
+			var card := _turret_holder.get_child(0) as Control
+			if is_instance_valid(card):
+				_animate_mag_reload(card, [], COLOR_TURRET)
+	else:
+		_turret_holder.visible = false
+		_turret_revealed = false
 
 
 func _on_splash_play_pressed() -> void:

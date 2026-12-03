@@ -3,8 +3,8 @@ extends Node3D
 
 @export var max_ammo: int = 100
 @export var laser_speed: float = 240.0
-@export var rate_of_fire: float = 5.5 # shots per second
-@export var rotation_speed: float = 7.5 # rad/s
+@export var rate_of_fire: float = 2.5 # shots per second
+@export var rotation_speed: float = 3.5 # rad/s
 @export var laser_damage: int = 1
 @export var max_range: float = 220.0
 @export var min_pitch_deg: float = -12.0 # slight downward depression without hitting ship hull
@@ -57,7 +57,9 @@ func reload_turret() -> void:
 	ammo = max_ammo
 	GameData.turret_ammo = ammo
 	visible = true
-	_sync_hud(was_locked or true)
+	if was_locked and is_instance_valid(_ship) and _ship.has_method("reveal_weapon_attachment"):
+		_ship.reveal_weapon_attachment(self, Color(0.2, 1.0, 0.45), true)
+	_sync_hud(true)
 
 
 func _sync_hud(just_collected: bool) -> void:

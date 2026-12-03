@@ -26,9 +26,10 @@ signal play_pressed
 
 @onready var _reset_btn: Button = $OptionsView/Panel/Margin/VBox/HeaderRow/ResetBtn
 @onready var _back_btn: Button = $OptionsView/Panel/Margin/VBox/HeaderRow/BackBtn
-@onready var _reset_confirmation: Control = $ResetConfirmation
-@onready var _reset_cancel_btn: Button = $ResetConfirmation/Center/Panel/Margin/VBox/Buttons/CancelBtn
-@onready var _reset_confirm_btn: Button = $ResetConfirmation/Center/Panel/Margin/VBox/Buttons/ConfirmBtn
+
+const RESET_CONFIRM_DURATION: float = 3.0
+var _reset_confirm_timer: float = 0.0
+var _reset_original_text: String = "RESET DEFAULTS"
 
 @onready var _diagram_canvas: Control = $OptionsView/Panel/Margin/VBox/DiagramCanvas
 @onready var _center_actions: VBoxContainer = $OptionsView/Panel/Margin/VBox/DiagramCanvas/MouseCol/CenterActions
@@ -83,11 +84,14 @@ func _ready() -> void:
 	_bind_slider_selection_font(_music_slider, _music_val_lbl)
 	_bind_slider_selection_font(_sfx_slider, _sfx_val_lbl)
 
+	if is_instance_valid(_reset_btn):
+		_reset_original_text = _reset_btn.text
+		_reset_btn.draw.connect(_on_reset_btn_draw)
+
 	_bind_menu_hover_sfx([
 		_play_btn, _options_btn,
 		_cadet_btn, _pilot_btn, _ace_btn,
 		_reset_btn, _back_btn,
-		_reset_cancel_btn, _reset_confirm_btn,
 		_invert_btn, _stabilize_btn,
 		_music_slider, _sfx_slider,
 		$MainView/MenuBox/CreditsRow/YPhilBtn,
@@ -125,8 +129,6 @@ func _ready() -> void:
 	)
 	_options_btn.pressed.connect(_show_options_view)
 	_reset_btn.pressed.connect(_on_reset_requested)
-	_reset_cancel_btn.pressed.connect(_hide_reset_confirmation)
-	_reset_confirm_btn.pressed.connect(_on_reset_pressed)
 	_back_btn.pressed.connect(_show_main_view)
 
 	_music_slider.value_changed.connect(_on_music_changed)
@@ -177,6 +179,13 @@ func _process(delta: float) -> void:
 				_title_lbl.queue_redraw()
 		_update_title_electric_style()
 
+	if _reset_confirm_timer > 0.0:
+		_reset_confirm_timer -= delta
+		if _reset_confirm_timer <= 0.0:
+			_cancel_reset_confirm()
+		elif is_instance_valid(_reset_btn):
+			_reset_btn.queue_redraw()
+
 	if is_instance_valid(_diagram_canvas) and _diagram_canvas.is_visible_in_tree():
 		_diagram_canvas.queue_redraw()
 
@@ -217,10 +226,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	var esc: bool = event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE
 	var joy_back: bool = event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_B
-	if _reset_confirmation.visible:
-		if esc or joy_back or event.is_action_pressed("ui_cancel"):
-			_hide_reset_confirmation()
-			get_viewport().set_input_as_handled()
+	if _reset_confirm_timer > 0.0 and (esc or joy_back or event.is_action_pressed("ui_cancel")):
+		_cancel_reset_confirm()
+		get_viewport().set_input_as_handled()
 		return
 
 	# Allow ESC or Circle/B in Options to return to Main Title view
@@ -233,7 +241,7 @@ func _show_main_view() -> void:
 	if GameData.show_splash:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		_update_title_for_display()
-	_hide_reset_confirmation(false)
+	_cancel_reset_confirm()
 	_cancel_rebind()
 	_arc_burst_timer = randf_range(2.0, 5.6)
 	_arc_active_timer = 0.0
@@ -665,25 +673,55 @@ func _joy_axis_to_marker_name(axis: JoyAxis) -> String:
 func _on_reset_requested() -> void:
 	if GameData.are_settings_default():
 		_on_reset_pressed()
+	elif _reset_confirm_timer > 0.0:
+		_on_reset_pressed()
 	else:
-		_show_reset_confirmation()
+		_start_reset_confirm()
 
 
-func _show_reset_confirmation() -> void:
+func _start_reset_confirm() -> void:
 	_cancel_rebind()
-	_reset_confirmation.visible = true
-	_reset_cancel_btn.grab_focus()
+	_reset_confirm_timer = RESET_CONFIRM_DURATION
+	if is_instance_valid(_reset_btn):
+		# Lock current button width so switching text to "CONFIRM" never resizes the header row
+		_reset_btn.custom_minimum_size.x = maxf(_reset_btn.custom_minimum_size.x, _reset_btn.size.x)
+		_reset_btn.text = "CONFIRM"
+		_reset_btn.queue_redraw()
 	SFX.play("ui_beep", -4.0, 0.0)
 
 
-func _hide_reset_confirmation(restore_focus: bool = true) -> void:
-	_reset_confirmation.visible = false
-	if restore_focus and _options_view.visible:
-		_reset_btn.grab_focus()
+func _cancel_reset_confirm() -> void:
+	_reset_confirm_timer = 0.0
+	if is_instance_valid(_reset_btn):
+		_reset_btn.text = _reset_original_text
+		_reset_btn.queue_redraw()
+
+
+func _on_reset_btn_draw() -> void:
+	if _reset_confirm_timer <= 0.0 or not is_instance_valid(_reset_btn):
+		return
+	var progress := clampf(1.0 - (_reset_confirm_timer / RESET_CONFIRM_DURATION), 0.0, 1.0)
+	var pad := 2.0
+	var inner_w := maxf(_reset_btn.size.x - pad * 2.0, 0.0)
+	var inner_h := maxf(_reset_btn.size.y - pad * 2.0, 0.0)
+	if inner_w <= 0.0 or inner_h <= 0.0:
+		return
+	_reset_btn.draw_rect(
+		Rect2(pad, pad, inner_w * progress, inner_h),
+		Color(1.0, 0.22, 0.16, 0.34),
+		true
+	)
+	var edge_x := pad + inner_w * progress
+	_reset_btn.draw_line(
+		Vector2(edge_x, pad),
+		Vector2(edge_x, pad + inner_h),
+		Color(1.0, 0.42, 0.32, 0.95),
+		2.0
+	)
 
 
 func _on_reset_pressed() -> void:
-	_hide_reset_confirmation(false)
+	_cancel_reset_confirm()
 	GameData.reset_to_defaults()
 
 	_music_slider.value = GameData.music_volume

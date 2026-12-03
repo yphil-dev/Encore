@@ -1,0 +1,8 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://cd40jen04sv3a"]
+
+[resource]
+resource_name = "Hull.001"
+cull_mode = 2
+albedo_color = Color(0.86280936, 0.88625735, 0.9097749, 1)
+metallic = 0.25
+roughness = 0.4

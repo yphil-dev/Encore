@@ -1,9 +1,9 @@
 extends CharacterBody3D
 
+@export_group("Flight")
 @export var max_speed: float = 42.0
 @export var thrust_acceleration: float = 72.0
 @export var space_drag: float = 2.4
-
 @export var pitch_speed: float = 2.8
 @export var yaw_speed: float = 2.6
 @export var roll_speed: float = 3.2
@@ -12,21 +12,43 @@ extends CharacterBody3D
 
 var _mouse_look_delta := Vector2.ZERO
 
-@export var base_speed: float = 36.0
-@export var boost_speed: float = 64.0
-@export var brake_speed: float = 16.0
-
-@export var laser_speed: float = 300.0
-@export var laser_max_range: float = 1360.0
-
+@export_group("Laser")
+@export var laser_speed: float = 380.0
+@export var laser_damage: int = 1
+@export var laser_fire_cooldown: float = 0.14
+@export var laser_lifetime: float = 3.5
 @export var laser_enemy_hit_radius: float = 3.2
-@export var missile_speed: float = 135.0
-@export var homing_speed: float = 115.0
+@export var laser_heat_per_shot: float = 0.09
+@export var laser_cool_rate: float = 0.32
+@export var laser_overheat_cool_rate: float = 0.24
+@export var laser_core_size: Vector3 = Vector3(0.14, 0.14, 54.0)
+@export var laser_glow_size: Vector3 = Vector3(0.42, 0.42, 58.0)
+@export var laser_core_color: Color = Color(3.0, 2.2, 2.8, 1.0)
+@export var laser_glow_color: Color = Color(3.0, 0.15, 1.8, 0.6)
 
-@export var fire_cooldown: float = 0.14
+@export_group("Regular Missile")
+@export var missile_launch_speed: float = 162.0
+@export var missile_speed: float = 800.0
+@export var missile_acceleration: float = 600.0
+@export var missile_acceleration_delay: float = 0.16
+@export var missile_damage: int = 16
+@export var missile_lifetime: float = 9.0
 
-var max_missiles: int = GameData.MISSILE_MAG_CAPACITY
-@export var missile_reload_time: float = 2.5
+@export_group("Homing Missile")
+@export var homing_launch_speed: float = 62.0
+@export var homing_speed: float = 515.0
+@export var homing_acceleration: float = 95.0
+@export var homing_guidance_delay: float = 0.16
+@export var homing_turn_rate: float = 3.2
+@export var homing_damage: int = 16
+@export var homing_lifetime: float = 9.0
+
+@export_group("Ammunition")
+@export var missile_mag_capacity: int = 8
+@export var blast_capacity: int = 4
+
+@export_group("Blast")
+@export var blast_damage: int = 200
 
 @export_group("Exhaust")
 @export var exhaust_idle_speed_min: float = 4.0
@@ -39,14 +61,13 @@ var max_missiles: int = GameData.MISSILE_MAG_CAPACITY
 @onready var exhaust: GPUParticles3D = $player_ship/ExhaustParticles
 @onready var left_gun: Marker3D = $player_ship/LeftGun
 @onready var right_gun: Marker3D = $player_ship/RightGun
+@onready var laser_guns: Node3D = $player_ship/laser_guns
 
+@export_group("Ship")
 var max_lives: int = GameData.PLAYER_MAX_LIVES
 @export var max_hull: int = 8
 var lives: int = GameData.PLAYER_STARTING_LIVES
 var hull: int = 8
-@export var heat_per_shot: float = 0.09       # ~11 rapid shots before overheat
-@export var cool_rate: float = 0.32           # Normal cooling speed per second
-@export var overheat_cool_rate: float = 0.24  # Locked-out cooling recovery speed
 @onready var _hud := get_tree().current_scene.get_node_or_null("GameHUD")
 
 var _gun_pod_mat: StandardMaterial3D
@@ -63,6 +84,7 @@ var _laser_overheated: bool = false
 var _hit_burst: GPUParticles3D
 
 var turn_velocity := Vector3.ZERO
+var _visual_turn_vel := Vector2.ZERO
 
 var _fire_timer: float = 0.0
 var _laser_was_pressed: bool = false
@@ -74,15 +96,9 @@ var _reticle_root: Node3D
 var _reticle_mat: StandardMaterial3D
 var _aim_candidate: Area3D = null
 var _locked_target: Area3D = null
-var _lock_marker: MeshInstance3D
 var _idle_timer: float = 2.0
 
-var missiles_loaded: int = GameData.MISSILE_MAG_CAPACITY
-var _reload_timer: float = 0.0
-var _missiles: Array[Dictionary] = []
-var _next_wing_left: bool = true
 var _lock_was_pressed: bool = false
-var _fire_missile_was_pressed: bool = false
 var _hit_sound_timer: float = 0.0
 
 var _exhaust_cut_timer: float = 0.0
@@ -95,16 +111,7 @@ var _base_mesh_scale: Vector3 = Vector3.ONE
 var _base_cam_rot: Vector3
 var _base_cam_fov: float
 
-var laser_lifetime: float = 3.5
-
-var _intro_active: bool = false
-
 var _intro_timer: float = 1.2
-
-var laser_core_size: Vector3 = Vector3(0.14, 0.14, 54.0)
-var laser_glow_size: Vector3 = Vector3(0.42, 0.42, 58.0)   # Wider & longer than core so it wraps around it
-var laser_core_color: Color = Color(3.0, 2.2, 2.8, 1.0)
-var laser_glow_color: Color = Color(3.0, 0.15, 1.8, 0.6)
 
 var _shield_timer: float = 0.0
 var _shield_visual: Node3D
@@ -122,6 +129,7 @@ func _ready() -> void:
 	hull = GameData.saved_hull if GameData.saved_hull > 0 else max_hull
 	GameData.saved_lives = lives
 	GameData.saved_hull = hull
+	GameData.blast_charges = clampi(GameData.blast_charges, 0, blast_capacity)
 
 	if is_instance_valid(_hud):
 		_hud.update_lives(lives)
@@ -129,7 +137,7 @@ func _ready() -> void:
 			_hud.update_hull(hull, max_hull)
 
 	if is_instance_valid(_hud) and _hud.has_method("update_blast_magazine") and "blast" in GameData.unlocked_weapons:
-		_hud.update_blast_magazine(GameData.blast_charges, GameData.MAX_BLAST_CHARGES, false)
+		_hud.update_blast_magazine(GameData.blast_charges, blast_capacity, false)
 
 	# Keep "laser" locked on Level 1 until the post-intro grant_weapon_bonus("laser", true) triggers;
 	# on later levels (2+), ensure it is already unlocked silently.
@@ -175,7 +183,6 @@ func _ready() -> void:
 	_init_hit_burst()
 	_init_shield_visual()
 
-	missiles_loaded = max_missiles
 	_build_reticle()
 	var hurtbox := Area3D.new()
 	var hurt_col := CollisionShape3D.new()
@@ -307,11 +314,17 @@ func _physics_process(delta: float) -> void:
 	rotate_object_local(Vector3.FORWARD, turn_velocity.z * delta)
 
 	# Always-on Mouse Look (pitch & yaw directly from relative mouse motion)
+	var mouse_turn_rate := Vector2.ZERO
 	if _mouse_look_delta.length_squared() > 0.0:
 		var m_pitch := (-_mouse_look_delta.y if use_invert else _mouse_look_delta.y) * mouse_sensitivity
 		var m_yaw := -_mouse_look_delta.x * mouse_sensitivity
 		rotate_object_local(Vector3.RIGHT, m_pitch)
 		rotate_object_local(Vector3.UP, m_yaw)
+		if delta > 0.0:
+			mouse_turn_rate = Vector2(
+				clampf(m_pitch / delta, -pitch_speed, pitch_speed),
+				clampf(m_yaw / delta, -yaw_speed, yaw_speed)
+			)
 		_mouse_look_delta = Vector2.ZERO
 
 	# Auto-stabilize roll back upright when enabled in Options and not actively banking
@@ -395,14 +408,19 @@ func _physics_process(delta: float) -> void:
 		var rest_col := Color(0.37, 0.29, 0.02, 1.0)
 		_gun_pod_mat.albedo_color = _gun_pod_mat.albedo_color.lerp(rest_col, 22.0 * delta)
 
-	ship_mesh.rotation.z = lerpf(ship_mesh.rotation.z, (turn_velocity.y / yaw_speed) * 0.14, 8.0 * delta)
-	ship_mesh.rotation.x = lerpf(ship_mesh.rotation.x, (turn_velocity.x / pitch_speed) * 0.12, 8.0 * delta)
+	var combined_pitch := clampf(turn_velocity.x + mouse_turn_rate.x, -pitch_speed, pitch_speed)
+	var combined_yaw := clampf(turn_velocity.y + mouse_turn_rate.y, -yaw_speed, yaw_speed)
+	_visual_turn_vel.x = lerpf(_visual_turn_vel.x, combined_pitch, turn_inertia * delta)
+	_visual_turn_vel.y = lerpf(_visual_turn_vel.y, combined_yaw, turn_inertia * delta)
 
-	var sway_offset := Vector3((turn_velocity.y / yaw_speed) * 0.25, -(turn_velocity.x / pitch_speed) * 0.18, 0.0)
+	ship_mesh.rotation.z = lerpf(ship_mesh.rotation.z, (_visual_turn_vel.y / yaw_speed) * 0.14, 8.0 * delta)
+	ship_mesh.rotation.x = lerpf(ship_mesh.rotation.x, (_visual_turn_vel.x / pitch_speed) * 0.12, 8.0 * delta)
+
+	var sway_offset := Vector3((_visual_turn_vel.y / yaw_speed) * 0.25, -(_visual_turn_vel.x / pitch_speed) * 0.18, 0.0)
 	camera.position = camera.position.lerp(_base_cam_pos + sway_offset, 6.0 * delta)
 	camera.rotation.x = _base_cam_rot.x
 	camera.rotation.y = _base_cam_rot.y
-	camera.rotation.z = lerpf(camera.rotation.z, _base_cam_rot.z - (turn_velocity.y / yaw_speed) * 0.04, 6.0 * delta)
+	camera.rotation.z = lerpf(camera.rotation.z, _base_cam_rot.z - (_visual_turn_vel.y / yaw_speed) * 0.04, 6.0 * delta)
 
 	var safe_base_fov := clampf(_base_cam_fov, 40.0, 110.0)
 	var speed_t := clampf(velocity.length() / maxf(max_speed, 1.0), 0.0, 1.2)
@@ -477,6 +495,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					"DEBUG: GOD MODE ON" if god_mode else "DEBUG: GOD MODE OFF",
 					Color(1.0, 0.85, 0.2)
 				)
+		elif event.keycode == KEY_O:
+			_spawn_bonus_showcase()
+			get_viewport().set_input_as_handled()
 
 
 func enter_victory_free_flight() -> void:
@@ -555,12 +576,16 @@ func _activate_god_mode_loadout() -> void:
 			child.fill_all_magazines()
 			break
 
+	var turret_node := get_node_or_null("player_ship/turret")
+	if is_instance_valid(turret_node) and turret_node.has_method("reload_turret"):
+		turret_node.reload_turret()
+
 	var blast_was_locked := not ("blast" in GameData.unlocked_weapons)
 	if blast_was_locked:
 		GameData.unlocked_weapons.append("blast")
-	GameData.blast_charges = GameData.MAX_BLAST_CHARGES
+	GameData.blast_charges = blast_capacity
 	if is_instance_valid(_hud) and _hud.has_method("update_blast_magazine"):
-		_hud.update_blast_magazine(GameData.blast_charges, GameData.MAX_BLAST_CHARGES, blast_was_locked)
+		_hud.update_blast_magazine(GameData.blast_charges, blast_capacity, blast_was_locked)
 
 
 func _build_reticle() -> void:
@@ -693,14 +718,14 @@ func _handle_weapons(delta: float) -> void:
 		elif GameData.blast_charges > 0:
 			GameData.blast_charges -= 1
 			if is_instance_valid(_hud) and _hud.has_method("update_blast_magazine"):
-				_hud.update_blast_magazine(GameData.blast_charges, GameData.MAX_BLAST_CHARGES, false)
+				_hud.update_blast_magazine(GameData.blast_charges, blast_capacity, false)
 			SFX.play("blast_boom", 3.5, 0.04)
 			trigger_nova_blast()
 		else:
 			SFX.play("dry_fire", -2.0, 0.0)
 	_blast_was_pressed = blast_pressed
 
-	var active_cool := overheat_cool_rate if _laser_overheated else cool_rate
+	var active_cool := laser_overheat_cool_rate if _laser_overheated else laser_cool_rate
 	_laser_heat = maxf(0.0, _laser_heat - active_cool * delta)
 	if _laser_overheated and _laser_heat <= 0.0:
 		_laser_overheated = false
@@ -720,14 +745,14 @@ func _handle_weapons(delta: float) -> void:
 
 	if firing and _fire_timer <= 0.0 and not _laser_overheated and has_laser:
 		_gun_flash_timer = 0.08
-		_fire_timer = fire_cooldown
+		_fire_timer = laser_fire_cooldown
 		_spawn_laser_bolt(left_gun.global_position)
 		_spawn_laser_bolt(right_gun.global_position)
 		_flash_gun_muzzle(left_gun)
 		_flash_gun_muzzle(right_gun)
 		SFX.play("laser", -6.0, 0.1)
 
-		_laser_heat += heat_per_shot
+		_laser_heat += laser_heat_per_shot
 		if _laser_heat >= 1.0:
 			_laser_heat = 1.0
 			_laser_overheated = true
@@ -785,7 +810,7 @@ func _handle_weapons(delta: float) -> void:
 		if hit_target != null:
 			_spawn_big_impact_flare(hit_pos, Color(0.3, 2.8, 3.0, 1.0))
 			if hit_target.has_method("register_hit"):
-				hit_target.register_hit(global_position, GameData.PLAYER_LASER_DAMAGE)
+				hit_target.register_hit(global_position, laser_damage)
 			else:
 				if spawner and spawner.has_method("destroy_target"):
 					spawner.destroy_target(hit_target)
@@ -1179,7 +1204,11 @@ func _spawn_bonus_showcase() -> void:
 	var right: Vector3 = cam.global_transform.basis.x.normalized()
 	var base_center: Vector3 = cam.global_position + fwd * 110.0
 
-	var types := ["life", "repair", "missiles", "homing_missiles", "shield", "blast"]
+	# var types := ["life", "repair", "missiles", "homing_missiles", "shield", "blast"]
+
+	var types := ["turret"]
+
+
 	for i in range(types.size()):
 		var b := Bonus.new()
 		b.bonus_type = types[i]
@@ -1303,9 +1332,13 @@ func heal_hull(amount: int = 4) -> void:
 	if _is_dead:
 		return
 	hull = mini(max_hull, hull + amount)
+	_laser_heat = 0.0
+	_laser_overheated = false
 	if is_instance_valid(_hud):
 		if _hud.has_method("update_hull"):
 			_hud.update_hull(hull, max_hull)
+		if _hud.has_method("update_laser_heat"):
+			_hud.update_laser_heat(_laser_heat, _laser_overheated)
 		_hud.trigger_flash(Color(1.0, 0.72, 0.12, 0.3))
 	GameData.saved_hull = hull
 
@@ -1407,10 +1440,13 @@ func _pop_shield_bubble() -> void:
 
 
 func grant_weapon_bonus(weapon_id: String, announce: bool = true) -> void:
-	if not (weapon_id in GameData.unlocked_weapons):
+	var was_locked := not (weapon_id in GameData.unlocked_weapons)
+	if was_locked:
 		GameData.unlocked_weapons.append(weapon_id)
-	if weapon_id == "laser" and is_instance_valid(_reticle_root):
-		_reticle_root.visible = true
+	if weapon_id == "laser":
+		reveal_weapon_attachment(laser_guns, Color(0.15, 0.95, 1.0), announce and was_locked)
+		if is_instance_valid(_reticle_root):
+			_reticle_root.visible = true
 	var entry: Dictionary = Bonus.BONUS_CATALOG.get(weapon_id, {})
 	if announce and not entry.is_empty():
 		var audio_key: String = entry.get("audio", weapon_id)
@@ -1426,13 +1462,71 @@ func grant_weapon_bonus(weapon_id: String, announce: bool = true) -> void:
 			)
 
 
+func reveal_weapon_attachment(attachment: Node3D, color: Color, animate: bool = true) -> void:
+	if not is_instance_valid(attachment):
+		return
+	if not attachment.has_meta("reveal_base_scale"):
+		attachment.set_meta("reveal_base_scale", attachment.scale)
+	var base_scale: Vector3 = attachment.get_meta("reveal_base_scale")
+	attachment.visible = true
+	attachment.scale = base_scale
+	if not animate:
+		return
+
+	attachment.scale = base_scale * 0.08
+	var attachment_tween := create_tween()
+	attachment_tween.tween_property(attachment, "scale", base_scale * 1.14, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	attachment_tween.tween_property(attachment, "scale", base_scale, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+
+	var fx_root := Node3D.new()
+	attachment.add_child(fx_root)
+
+	for ring_index in range(3):
+		var ring := MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.92 + (ring_index * 0.13)
+		torus.outer_radius = torus.inner_radius + 0.055
+		torus.rings = 32
+		torus.ring_segments = 8
+		ring.mesh = torus
+		ring.rotation = Vector3(
+			deg_to_rad(90.0 if ring_index == 1 else 0.0),
+			deg_to_rad(90.0 if ring_index == 2 else 0.0),
+			deg_to_rad(ring_index * 24.0)
+		)
+		var ring_mat := StandardMaterial3D.new()
+		ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		ring_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		ring_mat.no_depth_test = true
+		ring_mat.albedo_color = Color(color.r, color.g, color.b, 0.9)
+		ring.material_override = ring_mat
+		ring.scale = Vector3.ONE * 0.16
+		fx_root.add_child(ring)
+
+		var ring_tween := create_tween().set_parallel(true)
+		ring_tween.tween_property(ring, "scale", Vector3.ONE * (1.55 + ring_index * 0.24), 0.52 + ring_index * 0.04).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+		ring_tween.tween_property(ring, "rotation:z", ring.rotation.z + deg_to_rad(110.0 + ring_index * 35.0), 0.58)
+		ring_tween.tween_property(ring_mat, "albedo_color:a", 0.0, 0.58)
+
+	var flash := OmniLight3D.new()
+	flash.light_color = color
+	flash.light_energy = 7.0
+	flash.omni_range = 7.0
+	fx_root.add_child(flash)
+	var flash_tween := create_tween()
+	flash_tween.tween_property(flash, "light_energy", 0.0, 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+	get_tree().create_timer(0.7).timeout.connect(fx_root.queue_free)
+
+
 func add_blast_charge(amount: int = 1) -> void:
 	var was_locked := not ("blast" in GameData.unlocked_weapons)
 	if was_locked:
 		GameData.unlocked_weapons.append("blast")
-	GameData.blast_charges = clampi(GameData.blast_charges + amount, 0, GameData.MAX_BLAST_CHARGES)
+	GameData.blast_charges = clampi(GameData.blast_charges + amount, 0, blast_capacity)
 	if is_instance_valid(_hud) and _hud.has_method("update_blast_magazine"):
-		_hud.update_blast_magazine(GameData.blast_charges, GameData.MAX_BLAST_CHARGES, was_locked)
+		_hud.update_blast_magazine(GameData.blast_charges, blast_capacity, was_locked)
 
 
 
@@ -1457,21 +1551,21 @@ func trigger_nova_blast() -> void:
 		_hud.trigger_flash(Color(1.0, 0.25, 0.45, 0.65))
 
 	var total_blast_points := 0
-	var blast_damage := maxi(GameData.PLAYER_BOMB_DAMAGE, 0)
+	var damage_amount := maxi(blast_damage, 0)
 	var enemies := get_tree().get_nodes_in_group("enemy_drone").duplicate()
 	for enemy in enemies:
 		if not is_instance_valid(enemy):
 			continue
 		var current_hp := maxi(int(enemy.get("hp")), 1)
-		if blast_damage < current_hp:
-			enemy.set("hp", current_hp - blast_damage)
+		if damage_amount < current_hp:
+			enemy.set("hp", current_hp - damage_amount)
 			continue
 		var pts := int(enemy.get("score_value"))
 		total_blast_points += pts if pts > 0 else 100
 		if enemy.has_method("_die"):
 			enemy._die(true)
 		elif enemy.has_method("take_damage"):
-			enemy.take_damage(blast_damage)
+			enemy.take_damage(damage_amount)
 		else:
 			enemy.queue_free()
 

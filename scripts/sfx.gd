@@ -15,7 +15,7 @@ var _victory_music_player: AudioStreamPlayer = null
 @export_range(0.1, 1.0, 0.05) var laser_gain: float = 0.85
 
 const RADIO_SOUNDS := [
-	"life", "repair", "missiles", "homing_missiles", "shield", "blast",
+	"life", "repair", "missiles", "homing_missiles", "shield", "blast", "turret",
 	"voice_laser", "weapon_prefix", "voice_enemy_locked", "shoot_the_brains", "radio_squelch"
 ]
 
@@ -134,6 +134,9 @@ func _ready() -> void:
 
 	if ResourceLoader.exists("res://audio/blast.wav"):
 		_sounds["blast"] = load("res://audio/blast.wav")
+
+	if ResourceLoader.exists("res://audio/turret.wav"):
+		_sounds["turret"] = load("res://audio/turret.wav")
 
 	if ResourceLoader.exists("res://audio/weapon.wav"):
 		_sounds["weapon_prefix"] = load("res://audio/weapon.wav")

@@ -1,7 +1,9 @@
 [gd_scene format=3 uid="uid://cbj8my02m85fs"]
 
 [ext_resource type="PackedScene" uid="uid://bhify3brp70lq" path="res://models/player_ship.glb" id="1_wbtlb"]
-[ext_resource type="Shader" path="res://shaders/exhaust_tumble.gdshader" id="2_shader"]
+[ext_resource type="Shader" uid="uid://blse5lbsa82gq" path="res://shaders/exhaust_tumble.gdshader" id="2_shader"]
+[ext_resource type="PackedScene" uid="uid://b57jfrnfv3op4" path="res://scenes/turret.tscn" id="3_7t0u0"]
+[ext_resource type="PackedScene" uid="uid://ogqxtksefgnj" path="res://scenes/laser_guns.tscn" id="4_ys4te"]
 
 [sub_resource type="Gradient" id="Gradient_ys4te"]
 offsets = PackedFloat32Array(0, 0.35, 0.7, 1)
@@ -25,6 +27,7 @@ shader_parameter/spread_deg = 1.5
 shader_parameter/scale_min = 0.28
 shader_parameter/scale_max = 0.48
 shader_parameter/spin_speed = 9.0
+shader_parameter/ship_velocity = Vector3(0, 0, 0)
 shader_parameter/scale_curve = SubResource("CurveTexture_ye4q7")
 shader_parameter/color_ramp = SubResource("GradientTexture1D_ye4q7")
 
@@ -55,14 +58,20 @@ light_energy = 3.0
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1.4557123)
 amount = 900
 lifetime = 0.28
-local_coords = false
-draw_passes = 2
 process_material = SubResource("ShaderMaterial_tumble")
+draw_passes = 2
 draw_pass_1 = SubResource("BoxMesh_cube")
 draw_pass_2 = SubResource("CylinderMesh_pyramid")
 
 [node name="LeftGun" type="Marker3D" parent="." index="3" unique_id=1670100296]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.510384, 0.63948333, -2.4826474)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.138, 0.639, -2.48)
 
 [node name="RightGun" type="Marker3D" parent="." index="4" unique_id=1772993782]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5122042, 0.63948333, -2.4826474)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.14, 0.639, -2.48)
+
+[node name="turret" parent="." index="5" unique_id=567966720 instance=ExtResource("3_7t0u0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.33077115, 0)
+visible = false
+
+[node name="laser_guns" parent="." index="6" unique_id=832272691 instance=ExtResource("4_ys4te")]
+visible = false
