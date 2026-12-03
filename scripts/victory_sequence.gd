@@ -24,12 +24,14 @@ func _run_sequence(grid_floor: Node) -> void:
 	var spawner := scene.get_node_or_null("CourseSpawner")
 	var hud := scene.get_node_or_null("GameHUD")
 
-	# 1. Immediately halt all bonus/wave spawning & clear active bonus bubbles during the 2.6s wobble settling
+	# AUDIO CUE: final Exo is gone; room decompression and wobble settling begin.
+	SFX.play("room_depression", 1.0, 0.0)
+
 	if is_instance_valid(spawner):
 		spawner.process_mode = Node.PROCESS_MODE_DISABLED
-	for b in get_tree().get_nodes_in_group("bonus").duplicate():
-		if is_instance_valid(b):
-			b.queue_free()
+	for bonus in get_tree().get_nodes_in_group("bonus").duplicate():
+		if is_instance_valid(bonus):
+			bonus.queue_free()
 
 	if is_instance_valid(player) and player.has_method("enter_victory_free_flight"):
 		player.call("enter_victory_free_flight")
@@ -42,60 +44,66 @@ func _run_sequence(grid_floor: Node) -> void:
 	if not is_instance_valid(scene):
 		return
 
-	# 2. Exact end of wobble: take ship control, wipe enemies & projectiles, run full-room breach activation
-
-	_destroy_all_enemies_and_projectiles(spawner)
-
-	# Start slower full-room breach activation (6.8s grow + 0.7s recess = 7.5s) in parallel
-	var activation_done := false
+	# AUDIO CUE: wobble ends; enemies vanish and full-room breach activation begins.
+	_destroy_all_enemies_and_projectiles()
+	var activation_state = null
 	if is_instance_valid(grid_floor) and grid_floor.has_method("run_full_room_breach_activation"):
-		grid_floor.call("run_full_room_breach_activation", 6.8, 0.7)
+		activation_state = grid_floor.call(
+			"run_full_room_breach_activation",
+			GameData.VICTORY_ACTIVATION_GROW_DURATION,
+			GameData.VICTORY_ACTIVATION_RECESS_DURATION
+		)
 
-	# Ship flies into showcase pose (2.4s approach + 1.8s idle = 4.2s)
 	if is_instance_valid(player) and player.has_method("start_victory_showcase_flight"):
-		player.call("start_victory_showcase_flight", 2.4, 1.8)
-
-	await get_tree().create_timer(4.2).timeout
-	if not is_instance_valid(scene):
-		return
-
-	# 3. Ship begins escaping top-right (+Z toward camera) while room is still saturating
-	if is_instance_valid(player) and player.has_method("start_victory_escape_boost"):
-		player.call("start_victory_escape_boost", 2.6)
-
-	# Wait for the remaining breach saturation/recess (~3.3s) to complete
-	await get_tree().create_timer(3.3).timeout
-	if not is_instance_valid(scene):
-		return
-
-	# 4. Fade to black, then show existing VICTORY / YOU DID IT / MENU panel
-	if is_instance_valid(hud) and hud.has_method("fade_to_black_for_victory"):
-		await hud.call("fade_to_black_for_victory", 0.8)
+		await player.call(
+			"start_victory_showcase_flight",
+			GameData.VICTORY_SHIP_APPROACH_DURATION,
+			GameData.VICTORY_SHIP_IDLE_DURATION
+		)
 	else:
-		await get_tree().create_timer(0.8).timeout
+		await get_tree().create_timer(
+			GameData.VICTORY_SHIP_APPROACH_DURATION + GameData.VICTORY_SHIP_IDLE_DURATION
+		).timeout
 
+	if not is_instance_valid(scene):
+		return
+
+	# AUDIO CUE: ship escape boost begins while room activation is still running.
+	if is_instance_valid(player) and player.has_method("start_victory_escape_boost"):
+		player.call("start_victory_escape_boost", GameData.VICTORY_SHIP_ESCAPE_DURATION)
+		if player.has_signal("victory_ship_left_screen"):
+			await player.victory_ship_left_screen
+		else:
+			await get_tree().create_timer(GameData.VICTORY_SHIP_ESCAPE_DURATION).timeout
+	else:
+		await get_tree().create_timer(GameData.VICTORY_SHIP_ESCAPE_DURATION).timeout
+
+	# The activation coroutine remains referenced in this scope while the ship escapes.
+
+	# AUDIO CUE: ship has left frame; begin the slow white-out.
+	if is_instance_valid(hud) and hud.has_method("roll_credits"):
+		await hud.call("roll_credits", GameData.VICTORY_WHITE_FADE_DURATION)
+	else:
+		await get_tree().create_timer(GameData.VICTORY_WHITE_FADE_DURATION).timeout
+
+	# AUDIO CUE: white-out is complete; reveal the final victory menu.
 	if is_instance_valid(hud) and hud.has_method("begin_victory_cinematic"):
 		hud.call("begin_victory_cinematic")
 	if is_instance_valid(hud) and hud.has_method("show_final_victory_menu"):
 		hud.call("show_final_victory_menu")
 
 
-func _destroy_all_enemies_and_projectiles(spawner: Node) -> void:
-	var enemies := get_tree().get_nodes_in_group("enemy_drone").duplicate()
-	if enemies.is_empty():
-		enemies = get_tree().get_nodes_in_group("enemies").duplicate()
-
-	for enemy in enemies:
-		if not is_instance_valid(enemy):
-			continue
-		if enemy.has_method("_die"):
-			enemy.call("_die", true)
-		elif is_instance_valid(spawner) and spawner.has_method("destroy_enemy_for_victory"):
-			spawner.call("destroy_enemy_for_victory", enemy)
-		else:
+func _destroy_all_enemies_and_projectiles() -> void:
+	var enemies: Dictionary = {}
+	for group_name in [&"enemy_drone", &"enemies"]:
+		for enemy in get_tree().get_nodes_in_group(group_name):
+			if is_instance_valid(enemy):
+				enemies[enemy.get_instance_id()] = enemy
+	for enemy in enemies.values():
+		if is_instance_valid(enemy):
 			enemy.queue_free()
 
 	for group_name in [&"enemy_projectile", &"enemy_projectile_trail"]:
-		for proj in get_tree().get_nodes_in_group(group_name).duplicate():
-			if is_instance_valid(proj):
-				proj.queue_free()
+		for projectile in get_tree().get_nodes_in_group(group_name).duplicate():
+			if is_instance_valid(projectile):
+				projectile.queue_free()

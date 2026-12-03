@@ -282,13 +282,15 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, blend_mix;
 uniform vec4 tint : source_color = vec4(0.68, 0.25, 1.0, 0.8);
 uniform float wobble_amount : hint_range(0.0, 1.0) = 1.0;
+uniform float wobble_speed = 1.0;
 void vertex() {
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float phase = wp.x * 0.022 + wp.y * 0.028 + wp.z * 0.022;
+	float t = TIME * wobble_speed;
 	vec3 wobble = vec3(
-		sin(TIME * 1.35 + phase) * 9.5,
-		cos(TIME * 1.10 + phase * 1.2) * 7.5,
-		sin(TIME * 1.25 + phase * 0.9 + 1.1) * 9.5
+		sin(t * 1.35 + phase) * 9.5,
+		cos(t * 1.10 + phase * 1.2) * 7.5,
+		sin(t * 1.25 + phase * 0.9 + 1.1) * 9.5
 	);
 	wp += wobble * wobble_amount;
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(wp, 1.0)).xyz;
@@ -669,9 +671,13 @@ func stop_victory_wobble(wobble_duration: float) -> void:
 		for material in _wobbly_wall_mats:
 			if is_instance_valid(material):
 				stop_tween.tween_method(_set_victory_wobble_amount.bind(material), 1.0, 0.0, wobble_duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+				stop_tween.tween_method(_set_victory_wobble_speed.bind(material), 1.7, 0.35, wobble_duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 		for pillar in pillars:
-			if is_instance_valid(pillar) and pillar.has_method("set_victory_wobble_amount"):
-				stop_tween.tween_method(Callable(pillar, "set_victory_wobble_amount"), 1.0, 0.0, wobble_duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			if is_instance_valid(pillar):
+				if pillar.has_method("set_victory_wobble_amount"):
+					stop_tween.tween_method(Callable(pillar, "set_victory_wobble_amount"), 1.0, 0.0, wobble_duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+				if pillar.has_method("set_victory_wobble_speed"):
+					stop_tween.tween_method(Callable(pillar, "set_victory_wobble_speed"), 1.7, 0.35, wobble_duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 		await stop_tween.finished
 	else:
 		await get_tree().create_timer(wobble_duration).timeout
@@ -773,6 +779,12 @@ func run_full_room_breach_activation(grow_duration: float = 4.5, recess_duration
 	grow_tw.tween_method(update_beams, 0.01, 1.0, grow_duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	await grow_tw.finished
 
+	# Room is completely consumed at peak saturation—hide all room geometry before beams fade out
+	_hide_room_geometry_for_victory()
+	var bounds := get_node_or_null("ArenaBounds")
+	if is_instance_valid(bounds):
+		bounds.visible = false
+
 	var recess_tw := create_tween().set_parallel(true)
 	recess_tw.tween_method(update_beams, 1.0, 0.01, recess_duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	recess_tw.tween_property(beam_mat, "albedo_color:a", 0.0, recess_duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
@@ -785,6 +797,11 @@ func run_full_room_breach_activation(grow_duration: float = 4.5, recess_duration
 func _set_victory_wobble_amount(value: float, material: ShaderMaterial) -> void:
 	if is_instance_valid(material):
 		material.set_shader_parameter("wobble_amount", value)
+
+
+func _set_victory_wobble_speed(value: float, material: ShaderMaterial) -> void:
+	if is_instance_valid(material):
+		material.set_shader_parameter("wobble_speed", value)
 
 
 func _disable_room_collisions_for_victory() -> void:

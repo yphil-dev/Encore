@@ -34,6 +34,7 @@ var _line_mat: Material
 var _core_mat: Material
 var _wobble_colliders: Array[CollisionShape3D] = []
 var _wobble_base_ys: Array[float] = []
+var _wobble_ports: Array[Dictionary] = []
 var _age: float = 0.0
 var _hit_flash: float = 0.0
 
@@ -102,13 +103,15 @@ shader_type spatial;
 render_mode unshaded;
 uniform vec4 tint : source_color = vec4(0.68, 0.25, 1.0, 1.0);
 uniform float wobble_amount : hint_range(0.0, 1.0) = 1.0;
+uniform float wobble_speed = 1.0;
 void vertex() {
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float phase = wp.x * 0.022 + wp.y * 0.028 + wp.z * 0.022;
+	float t = TIME * wobble_speed;
 	vec3 wobble = vec3(
-		sin(TIME * 1.35 + phase) * 9.5,
-		cos(TIME * 1.10 + phase * 1.2) * 7.5,
-		sin(TIME * 1.25 + phase * 0.9 + 1.1) * 9.5
+		sin(t * 1.35 + phase) * 9.5,
+		cos(t * 1.10 + phase * 1.2) * 7.5,
+		sin(t * 1.25 + phase * 0.9 + 1.1) * 9.5
 	);
 	wp += wobble * wobble_amount;
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(wp, 1.0)).xyz;
@@ -120,6 +123,7 @@ void fragment() {
 	smat.shader = sh
 	smat.set_shader_parameter("tint", col)
 	smat.set_shader_parameter("wobble_amount", 1.0)
+	smat.set_shader_parameter("wobble_speed", 1.0)
 	return smat
 
 
@@ -268,7 +272,22 @@ func _process(delta: float) -> void:
 				continue
 			var wp := global_transform * Vector3(0.0, _wobble_base_ys[s], 0.0)
 			col.position = inv_xform * (wp + _compute_wobble_offset(wp, t_sec))
+		_update_wobble_ports(t_sec)
 	_update_active_state(delta)
+
+
+func _update_wobble_ports(t_sec: float) -> void:
+	var inverse_basis := global_transform.basis.inverse()
+	for index in range(_wobble_ports.size() - 1, -1, -1):
+		var entry: Dictionary = _wobble_ports[index]
+		var port_root := entry.get("root") as Node3D
+		if not is_instance_valid(port_root):
+			_wobble_ports.remove_at(index)
+			continue
+		var base_position: Vector3 = entry.get("base_position", Vector3.ZERO)
+		var world_position := global_transform * base_position
+		var local_offset := inverse_basis * _compute_wobble_offset(world_position, t_sec)
+		port_root.position = base_position + local_offset
 
 static var _last_deployed_enemy_type: String = ""
 
@@ -387,6 +406,13 @@ func set_victory_wobble_amount(amount: float) -> void:
 				col.position = Vector3(0.0, _wobble_base_ys[s], 0.0)
 
 
+func set_victory_wobble_speed(speed_val: float) -> void:
+	if _core_mat is ShaderMaterial:
+		(_core_mat as ShaderMaterial).set_shader_parameter("wobble_speed", speed_val)
+	if _line_mat is ShaderMaterial:
+		(_line_mat as ShaderMaterial).set_shader_parameter("wobble_speed", speed_val)
+
+
 func destroy_for_victory() -> void:
 	if _dying:
 		return
@@ -471,6 +497,11 @@ func _deploy_enemy() -> void:
 	port_root.position = (local_normal * (hw + 0.08)) + Vector3(0.0, local_dist, 0.0)
 	port_root.rotation = local_rot
 	add_child(port_root)
+	if wobble_enabled:
+		_wobble_ports.append({
+			"root": port_root,
+			"base_position": port_root.position,
+		})
 
 	var port_mat := StandardMaterial3D.new()
 	port_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

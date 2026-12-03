@@ -1,5 +1,7 @@
 extends CharacterBody3D
 
+signal victory_ship_left_screen
+
 @export_group("Flight")
 @export var max_speed: float = 42.0
 @export var thrust_acceleration: float = 72.0
@@ -130,6 +132,9 @@ var _victory_weapons_locked: bool = false
 var _victory_profile_reached: bool = false
 var _victory_rest_rotation := Vector3.ZERO
 var _victory_sway_time: float = 0.0
+var _victory_escape_active: bool = false
+var _victory_ship_was_on_screen: bool = false
+var _victory_ship_left_emitted: bool = false
 
 func _ready() -> void:
 
@@ -241,6 +246,7 @@ func _physics_process(delta: float) -> void:
 				ship_mesh.rotation.x = _victory_rest_rotation.x + deg_to_rad(sin(_victory_sway_time * 1.3) * 1.2)
 				ship_mesh.rotation.y = _victory_rest_rotation.y + deg_to_rad(sin(_victory_sway_time * 0.9) * 1.8)
 				ship_mesh.rotation.z = _victory_rest_rotation.z + deg_to_rad(sin(_victory_sway_time * 1.6) * 3.2)
+		_update_victory_escape_visibility()
 		return
 
 	if _intro_timer > 0.0:
@@ -543,20 +549,21 @@ func enter_victory_cinematic() -> void:
 	SFX.stop_engine()
 
 
-func start_victory_showcase_flight(approach_duration: float = 2.4, idle_duration: float = 1.8) -> void:
+func start_victory_showcase_flight(approach_duration: float = 2.4, idle_duration: float = 1.0) -> void:
 	enter_victory_cinematic()
 	if not is_instance_valid(ship_mesh):
 		return
 	_victory_profile_reached = false
 
-	# Fly avionically into Euler (12.2, 220, -12.2) in front of the camera
+	# Fly avionically into Euler (12.2, 220, -12.2) lower in the screen
 	var target_rotation := Vector3(deg_to_rad(12.2), deg_to_rad(220.0), deg_to_rad(-12.2))
-	var target_position := _base_cam_pos + Vector3(-0.6, -0.35, -7.2)
+	var target_position := _base_cam_pos + Vector3(-0.6, -1.55, -7.2)
 
 	# Mid-turn avionic bank roll before settling cleanly onto Z = -12.2 deg
 	var bank_z := deg_to_rad(-36.0)
 	var half_dur := approach_duration * 0.5
 
+	# AUDIO CUE: automated showcase approach and avionic turn begin.
 	var tween := create_tween().set_parallel(true)
 	tween.tween_property(ship_mesh, "position", target_position, approach_duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tween.tween_property(ship_mesh, "rotation:x", target_rotation.x, approach_duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -571,19 +578,26 @@ func start_victory_showcase_flight(approach_duration: float = 2.4, idle_duration
 		s_mat.set_shader_parameter("speed_min", exhaust_idle_speed_min)
 		s_mat.set_shader_parameter("speed_max", exhaust_idle_speed_max)
 
-	tween.finished.connect(func() -> void:
-		if is_instance_valid(self) and _victory_cinematic:
-			_victory_rest_rotation = target_rotation
-			_victory_sway_time = 0.0
-			_victory_profile_reached = true
-	)
+	await tween.finished
+	if not is_instance_valid(self) or not _victory_cinematic:
+		return
+	_victory_rest_rotation = target_rotation
+	_victory_sway_time = 0.0
+	_victory_profile_reached = true
+	# AUDIO CUE: ship reaches its camera pose and begins the idle hold.
+	if idle_duration > 0.0:
+		await get_tree().create_timer(idle_duration).timeout
 
 
 func start_victory_escape_boost(duration: float = 2.6) -> void:
 	if not is_instance_valid(ship_mesh):
 		return
 	_victory_profile_reached = false
+	_victory_escape_active = true
+	_victory_ship_was_on_screen = false
+	_victory_ship_left_emitted = false
 
+	# AUDIO CUE: escape boost ignition.
 	# Crank exhaust to full afterburner for the escape boost
 	if is_instance_valid(exhaust):
 		exhaust.emitting = true
@@ -610,6 +624,26 @@ func start_victory_escape_boost(duration: float = 2.6) -> void:
 		var nose_forward := -ship_mesh.basis.z.normalized()
 		ship_mesh.position += nose_forward * speed * dt
 	, 0.0, 1.0, duration)
+
+
+func _update_victory_escape_visibility() -> void:
+	if not _victory_escape_active or _victory_ship_left_emitted:
+		return
+	if not is_instance_valid(camera) or not is_instance_valid(ship_mesh):
+		return
+	var behind_camera := camera.is_position_behind(ship_mesh.global_position)
+	var on_screen := false
+	if not behind_camera:
+		var screen_position := camera.unproject_position(ship_mesh.global_position)
+		var screen_rect := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size).grow(96.0)
+		on_screen = screen_rect.has_point(screen_position)
+	if on_screen:
+		_victory_ship_was_on_screen = true
+	elif _victory_ship_was_on_screen:
+		_victory_ship_left_emitted = true
+		_victory_escape_active = false
+		# AUDIO CUE: escaping ship has fully left the camera view.
+		victory_ship_left_screen.emit()
 
 
 func victory_turn_to_profile(duration: float) -> void:

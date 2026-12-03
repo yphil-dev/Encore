@@ -144,6 +144,12 @@ func _ready() -> void:
 	if ResourceLoader.exists("res://audio/laser.wav"):
 		_sounds["voice_laser"] = load("res://audio/laser.wav")
 
+	if ResourceLoader.exists("res://audio/room_depression.wav"):
+		_sounds["room_depression"] = load("res://audio/room_depression.wav")
+
+	if ResourceLoader.exists("res://audio/lights_out.wav"):
+		_sounds["lights_out"] = load("res://audio/lights_out.wav")
+
 	if ResourceLoader.exists("res://audio/bonus.ogg"):
 		var bonus_stream := load("res://audio/bonus.ogg")
 		if bonus_stream is AudioStreamOggVorbis:
