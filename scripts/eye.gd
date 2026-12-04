@@ -9,8 +9,8 @@ extends Node3D
 @export var auto_focus: bool = true
 @export var focus_distance: float = 35.0
 @export var release_distance: float = 50.0
-@export var pupil_rest_z: float = -1.6
-@export var pupil_focus_z: float = -1.32
+@export var pupil_max_z: float = -1.6   # 0° rotation = pupil at max forward position
+@export var pupil_min_z: float = -1.32  # 360° rotation = pupil at min retracted position
 
 @onready var _eye_gun: Node3D = get_node_or_null("EyeGun")
 @onready var _pupil: Node3D = get_node_or_null("EyeGun/Pupil")
@@ -18,7 +18,8 @@ extends Node3D
 
 var _focus_target: Node3D = null
 var _focus_tween: Tween = null
-var _gun_rest_rotation_z: float = 0.0
+var _gun_zero_rotation_z: float = 0.0
+var _lens_angle: float = 0.0 # Strictly bounded [0.0 .. TAU] (0° to 360°)
 var _is_focused: bool = false
 var _prev_pos: Vector3 = Vector3.ZERO
 var _has_prev_pos: bool = false
@@ -28,9 +29,8 @@ var _blade_mat: StandardMaterial3D = null
 
 func _ready() -> void:
 	if is_instance_valid(_eye_gun):
-		_gun_rest_rotation_z = _eye_gun.rotation.z
-	if is_instance_valid(_pupil):
-		_pupil.position.z = pupil_rest_z
+		_gun_zero_rotation_z = _eye_gun.rotation.z
+	_set_lens_angle(0.0)
 	if is_instance_valid(_exhaust_blades):
 		_blade_mat = StandardMaterial3D.new()
 		_blade_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -86,44 +86,47 @@ func _process(delta: float) -> void:
 		eye_focus(false, distance)
 
 
-func eye_focus(enabled: bool = true, target_distance: float = 65.0) -> void:
+func _set_lens_angle(angle_rad: float) -> void:
+	# Hard mechanical stops: 0° (0.0) = pupil max, 360° (TAU) = pupil min
+	_lens_angle = clampf(angle_rad, 0.0, TAU)
+	var ratio := _lens_angle / TAU
+	if is_instance_valid(_eye_gun):
+		_eye_gun.rotation.z = _gun_zero_rotation_z + _lens_angle
+	if is_instance_valid(_pupil):
+		_pupil.position.z = lerpf(pupil_max_z, pupil_min_z, ratio)
+
+
+## Focuses the lens to a target angle inside [10°..360°] (or back to 0° when enabled=false).
+## Supports small/big sweeps and fast/slow speeds while keeping pupil locked 1:1 to ring rotation.
+func eye_focus(enabled: bool = true, target_distance: float = 65.0, custom_deg: float = -1.0, speed_mult: float = 1.0) -> void:
 	_is_focused = enabled
 	if not is_node_ready() or not is_instance_valid(_eye_gun) or not is_instance_valid(_pupil):
 		return
 	if is_instance_valid(_focus_tween):
 		_focus_tween.kill()
 
-	var dist_t := clampf((target_distance - 25.0) / 95.0, 0.0, 1.0)
-	var duration := lerpf(0.42, 0.82, dist_t)
-	var start_rot := _gun_rest_rotation_z
-	var start_pupil := _pupil.position.z
+	var target_angle := 0.0
+	if enabled:
+		if custom_deg >= 0.0:
+			target_angle = deg_to_rad(clampf(custom_deg, 10.0, 360.0))
+		else:
+			# Close targets -> big focus near 360°; far targets -> smaller focus turn (at least 15°)
+			var close_t := 1.0 - clampf((target_distance - 20.0) / 100.0, 0.0, 1.0)
+			var deg := lerpf(25.0, 360.0, close_t)
+			# Ensure at least a 12° micro-focus step if already near that angle
+			if absf(deg_to_rad(deg) - _lens_angle) < deg_to_rad(12.0):
+				deg = clampf(deg + (45.0 if deg < 300.0 else -65.0), 10.0, 360.0)
+			target_angle = deg_to_rad(deg)
 
-	if not enabled:
-		var end_rot := _gun_rest_rotation_z - TAU
-		_focus_tween = create_tween()
-		_focus_tween.tween_method(func(t: float) -> void:
-			if is_instance_valid(_eye_gun) and is_instance_valid(_pupil):
-				_eye_gun.rotation.z = lerpf(start_rot, end_rot, t)
-				_pupil.position.z = lerpf(start_pupil, pupil_rest_z, t)
-		, 0.0, 1.0, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-		_focus_tween.tween_callback(func() -> void:
-			if is_instance_valid(_eye_gun):
-				_eye_gun.rotation.z = _gun_rest_rotation_z
-		)
-		return
+	var travel_frac := absf(target_angle - _lens_angle) / TAU
+	# Duration scales naturally with how far the ring turns (small turn = fast, full 360° = ~0.65s)
+	var duration := clampf(lerpf(0.14, 0.68, travel_frac) / maxf(speed_mult, 0.25), 0.10, 0.95)
+	var start_angle := _lens_angle
 
-	var target_pupil := lerpf(pupil_focus_z, lerpf(pupil_rest_z, pupil_focus_z, 0.55), dist_t)
-	var end_rot := _gun_rest_rotation_z + TAU
 	_focus_tween = create_tween()
 	_focus_tween.tween_method(func(t: float) -> void:
-		if is_instance_valid(_eye_gun) and is_instance_valid(_pupil):
-			_eye_gun.rotation.z = lerpf(start_rot, end_rot, t)
-			_pupil.position.z = lerpf(start_pupil, target_pupil, t)
-	, 0.0, 1.0, duration).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_focus_tween.tween_callback(func() -> void:
-		if is_instance_valid(_eye_gun):
-			_eye_gun.rotation.z = _gun_rest_rotation_z
-	)
+		_set_lens_angle(lerpf(start_angle, target_angle, t))
+	, 0.0, 1.0, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 func set_focused(enabled: bool) -> void:
