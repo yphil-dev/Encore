@@ -4,6 +4,7 @@
 [ext_resource type="Shader" uid="uid://blse5lbsa82gq" path="res://shaders/exhaust_tumble.gdshader" id="2_shader"]
 [ext_resource type="PackedScene" uid="uid://b57jfrnfv3op4" path="res://scenes/turret.tscn" id="3_7t0u0"]
 [ext_resource type="PackedScene" uid="uid://ogqxtksefgnj" path="res://scenes/laser_guns.tscn" id="4_ys4te"]
+[ext_resource type="PackedScene" uid="uid://m71xn62mbgia" path="res://scenes/missile.tscn" id="5_7ni5w"]
 
 [sub_resource type="Gradient" id="Gradient_ys4te"]
 offsets = PackedFloat32Array(0, 0.35, 0.7, 1)
@@ -81,3 +82,11 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.0291004, 0.247442, -0.0466
 
 [node name="WoundR" type="Marker3D" parent="." index="8" unique_id=1156895032]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.4428005, 0.41628402, -0.059099913)
+
+[node name="missileL" parent="." index="9" unique_id=1688587632 instance=ExtResource("5_7ni5w")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.05, 0, -0.52942055)
+visible = false
+
+[node name="missileR" parent="." index="10" unique_id=1312646159 instance=ExtResource("5_7ni5w")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.05, 0, -0.52942055)
+visible = false

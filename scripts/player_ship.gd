@@ -1576,9 +1576,9 @@ func _spawn_bonus_showcase() -> void:
 	var right: Vector3 = cam.global_transform.basis.x.normalized()
 	var base_center: Vector3 = cam.global_position + fwd * 110.0
 
-	# var types := ["life", "repair", "missiles", "homing_missiles", "shield", "blast"]
+	# var types := ["life", "repair", "missiles", "homing_missiles", "shield", "blast", "turret"]
 
-	var types := ["turret"]
+	var types := ["missiles", "homing_missiles"]
 
 
 	for i in range(types.size()):

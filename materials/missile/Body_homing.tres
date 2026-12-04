@@ -1,7 +1,7 @@
-[gd_resource type="StandardMaterial3D" format=3 uid="uid://cxah8t75b2rtd"]
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://db5x0qh8gj7r4"]
 
 [resource]
 resource_name = "Body"
 cull_mode = 2
-albedo_color = Color(1, 0.40784314, 0, 1)
+albedo_color = Color(0.43137255, 0.5254902, 0.15294118, 1)
 roughness = 0.5

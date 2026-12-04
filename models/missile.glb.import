@@ -3,7 +3,7 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dq225lty1gu6e"
+uid="uid://b6n332l1jrj1f"
 path="res://.godot/imported/missile.glb-a1d1c2cdc4af97d0f027c4946853a04c.scn"
 
 [deps]
@@ -42,25 +42,20 @@ materials/extract_format=0
 materials/extract_path=""
 _subresources={
 "materials": {
+"Ass": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://materials/missile/Ass.tres",
+"use_external/path": "uid://cc1he8nk5mxo3"
+},
 "Body": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/missile/Body.tres",
-"use_external/path": "uid://cts5rstq8fjp4"
+"use_external/fallback_path": "res://materials/missile/Body_homing.tres",
+"use_external/path": "uid://db5x0qh8gj7r4"
 },
-"Exhaust": {
+"Rim": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://materials/missile/Exhaust.tres",
-"use_external/path": "uid://cynmqey2brirn"
-},
-"Fin": {
-"use_external/enabled": true,
-"use_external/fallback_path": "res://materials/missile/Fin.tres",
-"use_external/path": "uid://dqosyt5b5gy7f"
-},
-"Head": {
-"use_external/enabled": true,
-"use_external/fallback_path": "res://materials/missile/Head.tres",
-"use_external/path": "uid://6lbgbhb14ote"
+"use_external/fallback_path": "res://materials/missile/Rim.tres",
+"use_external/path": "uid://banj7pipatf6p"
 }
 }
 }

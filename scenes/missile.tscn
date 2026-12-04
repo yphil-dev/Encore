@@ -1,0 +1,11 @@
+[gd_scene format=3 uid="uid://m71xn62mbgia"]
+
+[ext_resource type="PackedScene" uid="uid://b6n332l1jrj1f" path="res://models/missile.glb" id="1_np454"]
+
+[node name="missile" unique_id=1312646159 instance=ExtResource("1_np454")]
+
+[node name="Missile" parent="." index="0" unique_id=501023556]
+transform = Transform3D(0.6688511, 0, 0, 0, 0.6688511, 0, 0, 0, 0.6688511, 0, 0, 0)
+
+[node name="Exhaust" type="Marker3D" parent="." index="1" unique_id=1543322665]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.32242596)
