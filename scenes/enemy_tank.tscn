@@ -1,0 +1,8 @@
+[gd_scene format=3 uid="uid://djrdxgeeuxj7n"]
+
+[ext_resource type="PackedScene" uid="uid://d2ejj71di1jbp" path="res://scenes/enemy.tscn" id="1_qrlly"]
+[ext_resource type="PackedScene" uid="uid://235d3ydrvvt6" path="res://scenes/enemies/tank.tscn" id="2_tnyut"]
+
+[node name="EnemyTank" unique_id=1709268551 instance=ExtResource("1_qrlly")]
+
+[node name="ModelRoot" parent="." index="1" unique_id=1684898696 instance=ExtResource("2_tnyut")]

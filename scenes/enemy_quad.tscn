@@ -1,0 +1,8 @@
+[gd_scene format=3 uid="uid://btwn7y6mnrv3"]
+
+[ext_resource type="PackedScene" uid="uid://d2ejj71di1jbp" path="res://scenes/enemy.tscn" id="1_i7vdq"]
+[ext_resource type="PackedScene" uid="uid://dbmbucx30tlt1" path="res://scenes/enemies/quad.tscn" id="2_ebpbh"]
+
+[node name="EnemyQuad" unique_id=1709268551 instance=ExtResource("1_i7vdq")]
+
+[node name="ModelRoot" parent="." index="1" unique_id=155865470 instance=ExtResource("2_ebpbh")]

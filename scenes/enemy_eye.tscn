@@ -1,0 +1,8 @@
+[gd_scene format=3 uid="uid://jpufmc0vfcg5"]
+
+[ext_resource type="PackedScene" uid="uid://d2ejj71di1jbp" path="res://scenes/enemy.tscn" id="1_ibab6"]
+[ext_resource type="PackedScene" uid="uid://bur8nfe0gn2xe" path="res://scenes/enemies/eye.tscn" id="2_2wdqc"]
+
+[node name="EnemyEye" unique_id=1709268551 instance=ExtResource("1_ibab6")]
+
+[node name="ModelRoot" parent="." index="1" unique_id=1646964672 instance=ExtResource("2_2wdqc")]
