@@ -176,7 +176,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if OS.has_feature("release"):
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_Y:
-		spawn_squadron_by_name("tank")
+		spawn_squadron_by_name("eye")
 		get_viewport().set_input_as_handled()
 
 

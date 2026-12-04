@@ -5,15 +5,8 @@ extends Node3D
 @export var auto_focus: bool = true
 @export var focus_distance: float = 35.0
 @export var release_distance: float = 50.0
-@export var focus_full_rotation_degrees: float = -360.0
-@export var focus_hunt_rotation_degrees: float = 105.0
 @export var pupil_rest_z: float = -1.6
-@export var pupil_focus_z: float = -1.4
-@export var pupil_hunt_z: float = -1.5
-@export var focus_acquire_duration: float = 0.28
-@export var focus_overshoot_duration: float = 0.14
-@export var focus_lock_duration: float = 0.20
-@export var release_duration: float = 0.78
+@export var pupil_focus_z: float = -1.32
 
 @onready var _eye_gun: Node3D = get_node_or_null("EyeGun")
 @onready var _pupil: Node3D = get_node_or_null("EyeGun/Pupil")
@@ -30,7 +23,7 @@ func _ready() -> void:
 	if is_instance_valid(_pupil):
 		_pupil.position.z = pupil_rest_z
 	if _is_focused:
-		_animate_focus(true)
+		eye_focus(true)
 
 
 func _process(_delta: float) -> void:
@@ -45,18 +38,18 @@ func _process(_delta: float) -> void:
 
 	var distance := global_position.distance_to(_focus_target.global_position)
 	if not _is_focused and distance <= focus_distance:
-		eye_focus(true)
+		eye_focus(true, distance)
 	elif _is_focused and distance >= maxf(release_distance, focus_distance):
-		eye_focus(false)
+		eye_focus(false, distance)
 
 
 ## Public trigger for gameplay, title-screen, or scripted use.
-## Call eye_focus() to focus and eye_focus(false) to release.
-func eye_focus(enabled: bool = true) -> void:
+## 1 full gun rotation = 1 full pupil stroke, strictly <= 1.0s, scaled by distance.
+func eye_focus(enabled: bool = true, target_distance: float = 65.0) -> void:
 	_is_focused = enabled
 	if not is_node_ready():
 		return
-	_animate_focus(enabled)
+	_animate_focus(enabled, target_distance)
 
 
 func set_focused(enabled: bool) -> void:
@@ -73,45 +66,46 @@ func _resolve_player_target() -> void:
 		_focus_target = scene.get_node_or_null("PlayerShip") as Node3D
 
 
-func _animate_focus(enabled: bool) -> void:
+func _animate_focus(enabled: bool, target_distance: float = 65.0) -> void:
 	if not is_instance_valid(_eye_gun) or not is_instance_valid(_pupil):
 		return
 	if is_instance_valid(_focus_tween):
 		_focus_tween.kill()
 
+	# Normalize distance: 0.0 = point-blank (25m), 1.0 = long range (120m+)
+	var dist_t := clampf((target_distance - 25.0) / 95.0, 0.0, 1.0)
+	# Strictly <= 0.85s so a focus cycle NEVER exceeds 1.0 second
+	var duration := lerpf(0.42, 0.82, dist_t)
+	var start_rot := _gun_rest_rotation_z
+	var start_pupil := _pupil.position.z
+
 	if not enabled:
-		# Collapse completed revolutions before returning so release never unwinds a full turn.
-		_eye_gun.rotation.z = _gun_rest_rotation_z + wrapf(
-			_eye_gun.rotation.z - _gun_rest_rotation_z,
-			-PI,
-			PI
+		# Release: 1 full unwind rotation synced 1:1 with pupil returning to rest
+		var end_rot := _gun_rest_rotation_z - TAU
+		_focus_tween = create_tween()
+		_focus_tween.tween_method(func(t: float) -> void:
+			if not is_instance_valid(_eye_gun) or not is_instance_valid(_pupil):
+				return
+			_eye_gun.rotation.z = lerpf(start_rot, end_rot, t)
+			_pupil.position.z = lerpf(start_pupil, pupil_rest_z, t)
+		, 0.0, 1.0, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		_focus_tween.tween_callback(func() -> void:
+			if is_instance_valid(_eye_gun):
+				_eye_gun.rotation.z = _gun_rest_rotation_z
 		)
-		_focus_tween = create_tween().set_parallel(true)
-		_focus_tween.tween_property(_eye_gun, "rotation:z", _gun_rest_rotation_z, release_duration) \
-			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-		_focus_tween.tween_property(_pupil, "position:z", pupil_rest_z, release_duration) \
-			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 		return
 
-	var full_turn_target := _gun_rest_rotation_z + deg_to_rad(focus_full_rotation_degrees)
-	var overshoot_target := full_turn_target + deg_to_rad(focus_hunt_rotation_degrees)
-
+	# Engage: 1 full 360° rotation synced 1:1 with 1 full pupil stroke (deeper stroke when close)
+	var target_pupil := lerpf(pupil_focus_z, lerpf(pupil_rest_z, pupil_focus_z, 0.55), dist_t)
+	var end_rot := _gun_rest_rotation_z + TAU
 	_focus_tween = create_tween()
-	# Acquire: pupil drives inward while the brows complete one full roll.
-	_focus_tween.tween_property(_eye_gun, "rotation:z", full_turn_target, focus_acquire_duration) \
-		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	_focus_tween.parallel().tween_property(_pupil, "position:z", pupil_focus_z, focus_acquire_duration) \
-		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	# Overshoot: autofocus hunts backward with a short counter-rotation.
-	_focus_tween.tween_property(_eye_gun, "rotation:z", overshoot_target, focus_overshoot_duration) \
-		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	_focus_tween.parallel().tween_property(_pupil, "position:z", pupil_hunt_z, focus_overshoot_duration) \
-		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	# Lock: return the brows to the completed-turn orientation as the pupil settles.
-	_focus_tween.tween_property(_eye_gun, "rotation:z", full_turn_target, focus_lock_duration) \
-		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	_focus_tween.parallel().tween_property(_pupil, "position:z", pupil_focus_z, focus_lock_duration) \
-		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_focus_tween.tween_method(func(t: float) -> void:
+		if not is_instance_valid(_eye_gun) or not is_instance_valid(_pupil):
+			return
+		# Single unified curve drives both gun Z-rotation and pupil Z-stroke together
+		_eye_gun.rotation.z = lerpf(start_rot, end_rot, t)
+		_pupil.position.z = lerpf(start_pupil, target_pupil, t)
+	, 0.0, 1.0, duration).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_focus_tween.tween_callback(func() -> void:
 		if is_instance_valid(_eye_gun):
 			_eye_gun.rotation.z = _gun_rest_rotation_z
