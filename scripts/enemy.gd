@@ -13,14 +13,15 @@ const ENEMY_CATALOG := [
 	{ "name": "tank", "wireframe": false, "attack_mode": "tank_heavy", "scene": preload("res://scenes/enemies/tank.tscn"), "color": Color("#ff5500"), "is_tank": true, "scale": 4.4, "has_missile_cannon": true },
 ]
 
-var _projectile_speed: float = 65.0
-var _attack_cadence: float = 2.0
+var _projectile_speed: float = 0.0
+var _volley_interval: float = 1.0
 var _burst_shot_count: int = 1
-var _shots_per_second: float = 5.0
+var _burst_shot_interval: float = 0.2
 var _burst_shots_remaining: int = 0
 var _burst_shot_timer: float = 0.0
 var _burst_spread: float = 0.0
 var _burst_speed_multiplier: float = 1.0
+var _fire_alignment_retry: float = 0.08
 
 @export var _is_ship: bool = false
 @export var _is_tank: bool = false
@@ -79,11 +80,13 @@ var _muzzle_mats: Array[StandardMaterial3D] = []
 var _center_muzzle: Marker3D = null
 var _center_muzzle_mat: StandardMaterial3D = null
 var _has_missile_cannon: bool = false
-var _missile_cadence: float = 4.5455
-var _missile_speed: float = 58.0
-var _missile_damage: int = 2
+var _missile_cadence: float = 0.0
+var _missile_speed: float = 0.0
+var _missile_launch_speed_ratio: float = 0.0
+var _missile_alignment_retry: float = 0.0
+var _missile_damage: int = 0
 var _missile_is_homing: bool = false
-var _missile_timer: float = 3.2
+var _missile_timer: float = 0.0
 
 var _muzzle_points: Array[Marker3D] = []
 
@@ -97,10 +100,10 @@ func _ready() -> void:
 
 	_preferred_range = randf_range(36.0, 52.0)
 	_build_enemy_visual()
-	_fire_timer = randf_range(_attack_cadence * 0.7, _attack_cadence * 1.3)
+	_fire_timer = randf_range(_volley_interval * 0.7, _volley_interval * 1.3)
 	if attack_mode == "patrol_and_defend":
 		_wing_altitude_offset = randf_range(-12.0, 18.0)
-		_wing_attack_cooldown = randf_range(_attack_cadence * 0.7, _attack_cadence * 1.3)
+		_wing_attack_cooldown = randf_range(_volley_interval * 0.7, _volley_interval * 1.3)
 	_spin_axis = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized()
 	if _spin_axis.length() < 0.1:
 		_spin_axis = Vector3.UP
@@ -341,7 +344,7 @@ func _update_patrol_and_defend(delta: float, to_player: Vector3, dist: float, pr
 			if _wing_state_timer <= 0.0:
 				_strafe_sign *= -1.0
 				_wing_state = WingAttackState.PATROL
-				_wing_attack_cooldown = _attack_cadence
+				_wing_attack_cooldown = _volley_interval
 
 	_enforce_player_clearance()
 	_update_propulsion_trail()
@@ -467,15 +470,9 @@ static func get_squad_count(entry: Dictionary) -> int:
 func _execute_attack_volley(_dist: float) -> void:
 	if _burst_shots_remaining > 0:
 		return
-	_burst_spread = 0.0
-	_burst_speed_multiplier = 1.0
-	match attack_mode:
-		"lead_volley", "tank_heavy":
-			_burst_spread = 0.07
-			_burst_speed_multiplier = 1.08
-	_burst_shots_remaining = maxi(1, _burst_shot_count)
+	_burst_shots_remaining = _burst_shot_count
 	_burst_shot_timer = 0.0
-	_fire_timer = _attack_cadence
+	_fire_timer = _volley_interval
 	_fire_next_burst_shot()
 
 
@@ -493,14 +490,14 @@ func _fire_next_burst_shot() -> void:
 	if _burst_spread > 0.0:
 		yaw_spread = -_burst_spread if shot_index % 2 == 0 else _burst_spread
 	if not _fire_enemy_bolt(_projectile_speed * _burst_speed_multiplier, yaw_spread):
-		_burst_shot_timer = 0.05
+		_burst_shot_timer = _fire_alignment_retry
 		return
 	_burst_shots_remaining -= 1
 	if _burst_shots_remaining > 0:
-		_burst_shot_timer = 1.0 / maxf(_shots_per_second, 0.01)
+		_burst_shot_timer = _burst_shot_interval
 
 
-func _fire_enemy_bolt(bolt_speed: float = 82.0, yaw_spread_rad: float = 0.0) -> bool:
+func _fire_enemy_bolt(bolt_speed: float, yaw_spread_rad: float = 0.0) -> bool:
 	if not is_instance_valid(_player):
 		return false
 
@@ -508,7 +505,7 @@ func _fire_enemy_bolt(bolt_speed: float = 82.0, yaw_spread_rad: float = 0.0) -> 
 	var nose_fwd := -global_transform.basis.z.normalized()
 	var to_player_dir := (_player.global_position - global_position).normalized()
 	if nose_fwd.dot(to_player_dir) < 0.88:
-		_fire_timer = 0.08
+		_fire_timer = _fire_alignment_retry
 		return false
 
 	var valid_muzzles: Array[Marker3D] = []
@@ -589,20 +586,26 @@ func _build_enemy_visual() -> void:
 
 	var is_wireframe: bool = bool(entry.get("wireframe", false))
 	attack_mode = str(entry.get("attack_mode", "orbit_shot"))
-	_projectile_speed = float(profile.get("projectile_speed", 65.0))
-	_attack_cadence = float(profile.get("attack_cadence", 2.0))
-	_burst_shot_count = maxi(1, int(profile.get("burst_shot_count", 1)))
-	_shots_per_second = maxf(0.01, float(profile.get("shots_per_second", 5.0)))
+	_projectile_speed = maxf(0.01, float(profile["projectile_speed"]))
+	_volley_interval = 1.0 / maxf(0.01, float(profile["volleys_per_second"]))
+	_burst_shot_count = maxi(1, int(profile["burst_shot_count"]))
+	_burst_shot_interval = 1.0 / maxf(0.01, float(profile["burst_shots_per_second"]))
+	_burst_spread = maxf(0.0, float(profile["burst_spread"]))
+	_burst_speed_multiplier = maxf(0.01, float(profile["burst_speed_multiplier"]))
+	_fire_alignment_retry = maxf(0.01, float(profile["fire_alignment_retry"]))
 	_wing_patrol_radius = float(profile.get("patrol_radius", 120.0))
 	_wing_approach_distance = float(profile.get("approach_distance", 14.0))
 	_wing_post_attack_evasion_duration = float(profile.get("post_attack_evasion_duration", 1.1))
 
 	_has_missile_cannon = bool(entry.get("has_missile_cannon", false))
-	_missile_cadence = float(profile.get("missile_cadence", 4.5455))
-	_missile_speed = float(profile.get("missile_speed", 58.0))
-	_missile_damage = int(profile.get("missile_damage", 2))
-	_missile_is_homing = bool(profile.get("missile_is_homing", false))
-	_missile_timer = _missile_cadence * randf_range(0.75, 1.15)
+	if _has_missile_cannon:
+		_missile_cadence = maxf(0.01, float(profile["missile_cadence"]))
+		_missile_speed = maxf(0.01, float(profile["missile_speed"]))
+		_missile_launch_speed_ratio = clampf(float(profile["missile_launch_speed_ratio"]), 0.0, 1.0)
+		_missile_alignment_retry = maxf(0.01, float(profile["missile_alignment_retry"]))
+		_missile_damage = maxi(1, int(profile["missile_damage"]))
+		_missile_is_homing = bool(profile["missile_is_homing"])
+		_missile_timer = _missile_cadence * randf_range(0.75, 1.15)
 
 	var packed: PackedScene = entry.get("scene")
 	if packed:
@@ -996,7 +999,7 @@ func _update_missile_cannon(delta: float, dist: float) -> void:
 		var muzzle_fwd := -muzzle_node.global_transform.basis.z.normalized()
 		var to_target := (_player.global_position - muzzle_node.global_position).normalized()
 		if muzzle_fwd.dot(to_target) < 0.90:
-			_missile_timer = 0.05 # Hold fire at full charge until rotated into alignment
+			_missile_timer = _missile_alignment_retry # Hold fire at full charge until rotated into alignment
 			return
 
 		var homing_target: Node3D = _player if _missile_is_homing else null
@@ -1004,7 +1007,7 @@ func _update_missile_cannon(delta: float, dist: float) -> void:
 			get_tree().current_scene,
 			muzzle_node.global_position,
 			muzzle_fwd,
-			_missile_speed * 0.7,
+			_missile_speed * _missile_launch_speed_ratio,
 			_missile_speed,
 			1.8 if _missile_is_homing else 0.0,
 			_missile_damage,

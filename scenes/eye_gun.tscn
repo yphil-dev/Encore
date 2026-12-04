@@ -2,4 +2,15 @@
 
 [ext_resource type="PackedScene" uid="uid://cvpm2moqwn5py" path="res://models/EyeGun.glb" id="1_85hg4"]
 
-[node name="EyeGun" unique_id=1947091981 instance=ExtResource("1_85hg4")]
+[sub_resource type="SphereMesh" id="SphereMesh_85hg4"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_yi0qy"]
+shading_mode = 0
+albedo_color = Color(1, 0.1254902, 0.015686275, 1)
+
+[node name="EyeGun" unique_id=1195630668 instance=ExtResource("1_85hg4")]
+
+[node name="Pupil" type="MeshInstance3D" parent="." index="1" unique_id=792740002]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -1.6)
+mesh = SubResource("SphereMesh_85hg4")
+surface_material_override/0 = SubResource("StandardMaterial3D_yi0qy")

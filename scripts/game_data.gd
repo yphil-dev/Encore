@@ -133,10 +133,41 @@ const LEVELS := [
 
 # Intrinsic enemy archetype stats (spawn counts & pacing belong to LEVELS above, not here).
 const ENEMY_PROFILES := {
-	"quad": { "hit_points": 1, "movement_speed": 40.0, "ship_distance": 5.0, "horiz_level_time": 0.65, "steering_response": 3.4, "aim_evasion_strength": 2.0, "score_value": 100, "projectile_speed": 62.0, "attack_cadence": 1.1765, "burst_shot_count": 1, "shots_per_second": 5.0, "friendly_fire_vulnerable": true, "radar_blip_radius": 3.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.05 },
-	"eye":  { "hit_points": 2, "movement_speed": 36.0, "ship_distance": 5.0, "horiz_level_time": 0.65, "steering_response": 26.4, "aim_evasion_strength": 6.0, "score_value": 150, "projectile_speed": 120.0, "attack_cadence": 0.4167, "burst_shot_count": 1, "shots_per_second": 5.0, "friendly_fire_vulnerable": true, "radar_blip_radius": 3.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.05 },
-	"wing": { "hit_points": 3, "movement_speed": 50.0, "ship_distance": 5.0, "horiz_level_time": 0.65, "steering_response": 1.4, "aim_evasion_strength": 1.0, "score_value": 100, "projectile_speed": 74.0, "attack_cadence": 2.6, "burst_shot_count": 2, "shots_per_second": 6.0, "friendly_fire_vulnerable": true, "radar_blip_radius": 3.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.05, "patrol_radius": 120.0, "approach_distance": 14.0, "post_attack_evasion_duration": 1.1 },
-	"tank": { "hit_points": 10, "movement_speed": 42.0, "ship_distance": 60.0, "horiz_level_time": 0.25, "steering_response": 3.4, "aim_evasion_strength": 10.0, "score_value": 400, "projectile_speed": 68.0, "attack_cadence": 3.0, "burst_shot_count": 4, "shots_per_second": 200.0, "friendly_fire_vulnerable": true, "radar_blip_radius": 3.6, "aim_evasion_enabled": false, "hit_retreat_duration": 0.08, "missile_cadence": 4.5, "missile_speed": 58.0, "missile_damage": 2, "missile_is_homing": true },
+	"quad": {
+		"hit_points": 1, "movement_speed": 40.0, "ship_distance": 5.0, "horiz_level_time": 0.65,
+		"steering_response": 3.4, "aim_evasion_strength": 2.0, "score_value": 100,
+		"projectile_speed": 62.0, "volleys_per_second": 0.85, "burst_shot_count": 1,
+		"burst_shots_per_second": 5.0, "burst_spread": 0.0, "burst_speed_multiplier": 1.0,
+		"fire_alignment_retry": 0.08, "friendly_fire_vulnerable": true,
+		"radar_blip_radius": 3.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.05,
+	},
+	"eye": {
+		"hit_points": 2, "movement_speed": 36.0, "ship_distance": 5.0, "horiz_level_time": 0.65,
+		"steering_response": 26.4, "aim_evasion_strength": 6.0, "score_value": 150,
+		"projectile_speed": 120.0, "volleys_per_second": 0.5, "burst_shot_count": 1,
+		"burst_shots_per_second": 5.0, "burst_spread": 0.0, "burst_speed_multiplier": 1.0,
+		"fire_alignment_retry": 0.08, "friendly_fire_vulnerable": true,
+		"radar_blip_radius": 3.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.05,
+	},
+	"wing": {
+		"hit_points": 3, "movement_speed": 50.0, "ship_distance": 5.0, "horiz_level_time": 0.65,
+		"steering_response": 1.4, "aim_evasion_strength": 1.0, "score_value": 100,
+		"projectile_speed": 74.0, "volleys_per_second": 0.3846, "burst_shot_count": 2,
+		"burst_shots_per_second": 6.0, "burst_spread": 0.0, "burst_speed_multiplier": 1.0,
+		"fire_alignment_retry": 0.08, "friendly_fire_vulnerable": true,
+		"radar_blip_radius": 3.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.05,
+		"patrol_radius": 120.0, "approach_distance": 14.0, "post_attack_evasion_duration": 1.1,
+	},
+	"tank": {
+		"hit_points": 10, "movement_speed": 42.0, "ship_distance": 60.0, "horiz_level_time": 0.25,
+		"steering_response": 3.4, "aim_evasion_strength": 10.0, "score_value": 400,
+		"projectile_speed": 68.0, "volleys_per_second": 0.3333, "burst_shot_count": 4,
+		"burst_shots_per_second": 200.0, "burst_spread": 0.07, "burst_speed_multiplier": 1.08,
+		"fire_alignment_retry": 0.08, "friendly_fire_vulnerable": true,
+		"radar_blip_radius": 3.6, "aim_evasion_enabled": false, "hit_retreat_duration": 0.08,
+		"missile_cadence": 4.5, "missile_speed": 58.0, "missile_launch_speed_ratio": 0.7,
+		"missile_alignment_retry": 0.05, "missile_damage": 2, "missile_is_homing": true,
+	},
 }
 
 # Level-specific Exo presentation and durability. Colors are applied to the generated wire/core shaders.

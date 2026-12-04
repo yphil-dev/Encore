@@ -1,13 +1,18 @@
 [gd_scene format=3 uid="uid://bur8nfe0gn2xe"]
 
 [ext_resource type="PackedScene" uid="uid://ca128gnwfsj2n" path="res://models/EyeOne.glb" id="1_uqbe7"]
+[ext_resource type="PackedScene" uid="uid://budtamudi5bnf" path="res://scenes/eye_gun.tscn" id="2_ipb26"]
+[ext_resource type="Script" uid="uid://fhlp7e0uh2b" path="res://scripts/eye.gd" id="3_eye"]
 
 [node name="EyeOne" unique_id=1646964672 instance=ExtResource("1_uqbe7")]
+script = ExtResource("3_eye")
 
 [node name="Muzzle" type="Node3D" parent="." index="1" unique_id=1171751790]
 
 [node name="Left" type="Marker3D" parent="Muzzle" index="0" unique_id=1566571560]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.1562252, 0, -1.1782211)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.6600854, 0, -2.1906238)
 
 [node name="Right" type="Marker3D" parent="Muzzle" index="1" unique_id=604305951]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.1515977, 0, -1.1782211)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.6358001, 0, -2.2201114)
+
+[node name="EyeGun" parent="." index="2" unique_id=1195630668 instance=ExtResource("2_ipb26")]

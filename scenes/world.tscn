@@ -52,7 +52,7 @@ mesh = SubResource("ImmediateMesh_4mrxx")
 script = ExtResource("1_nnsk1")
 
 [node name="PlayerShip" type="CharacterBody3D" parent="." unique_id=861431238]
-transform = Transform3D(-0.72003835, -0.29465342, -0.6282708, -0.20655222, 0.9553419, -0.2113248, 0.66248095, -0.022391245, -0.7487441, 0, 12.544193, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 12.544193, 0)
 script = ExtResource("3_4wyf3")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="PlayerShip" unique_id=1483498992]

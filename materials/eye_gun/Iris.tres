@@ -4,4 +4,4 @@
 resource_name = "Iris"
 cull_mode = 2
 shading_mode = 0
-albedo_color = Color(0, 0.73333335, 0.9764706, 1)
+albedo_color = Color(1.92523e-06, 0.36907756, 0.49987108, 1)
