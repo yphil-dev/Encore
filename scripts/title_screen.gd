@@ -248,6 +248,9 @@ func _show_main_view() -> void:
 	_title_flicker = 0.0
 	_main_view.visible = true
 	_options_view.visible = false
+	var two_intro := get_node_or_null("MainView/TwoViewportContainer/SubViewport/TwoIntro")
+	if is_instance_valid(two_intro) and two_intro.has_method("start_intro_sequence"):
+		two_intro.call("start_intro_sequence")
 	if not Engine.is_editor_hint() and is_instance_valid(_play_btn):
 		_play_btn.grab_focus()
 

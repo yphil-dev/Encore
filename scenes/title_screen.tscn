@@ -8,6 +8,7 @@
 [ext_resource type="Texture2D" uid="uid://cwnjg0hkfwpvc" path="res://sprites/keyboard.svg" id="5_tex_kbd"]
 [ext_resource type="Texture2D" uid="uid://dtgqeocgksd0u" path="res://sprites/mouse.svg" id="6_3yumr"]
 [ext_resource type="Texture2D" uid="uid://dn0jwimpbplvr" path="res://sprites/ps4.svg" id="6_tex_ps4"]
+[ext_resource type="PackedScene" path="res://scenes/two.tscn" id="7_two_intro"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_normal"]
 content_margin_left = 18.0
@@ -183,6 +184,7 @@ horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="TWO" type="Label" parent="MainView" unique_id=919863782]
+visible = false
 layout_mode = 1
 anchors_preset = -1
 anchor_left = 0.78489584
@@ -201,6 +203,26 @@ theme_override_font_sizes/font_size = 852
 text = "2"
 horizontal_alignment = 1
 vertical_alignment = 2
+
+[node name="TwoViewportContainer" type="SubViewportContainer" parent="MainView" unique_id=1948120901]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+stretch = true
+
+[node name="SubViewport" type="SubViewport" parent="MainView/TwoViewportContainer" unique_id=1948120902]
+own_world_3d = true
+transparent_bg = true
+handle_input_locally = false
+msaa_3d = 2
+size = Vector2i(1920, 1080)
+render_target_update_mode = 4
+
+[node name="TwoIntro" parent="MainView/TwoViewportContainer/SubViewport" unique_id=1948120903 instance=ExtResource("7_two_intro")]
 
 [node name="MenuBox" type="VBoxContainer" parent="MainView" unique_id=1831550721]
 layout_mode = 1
