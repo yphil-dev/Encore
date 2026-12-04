@@ -8,7 +8,7 @@
 [ext_resource type="Texture2D" uid="uid://cwnjg0hkfwpvc" path="res://sprites/keyboard.svg" id="5_tex_kbd"]
 [ext_resource type="Texture2D" uid="uid://dtgqeocgksd0u" path="res://sprites/mouse.svg" id="6_3yumr"]
 [ext_resource type="Texture2D" uid="uid://dn0jwimpbplvr" path="res://sprites/ps4.svg" id="6_tex_ps4"]
-[ext_resource type="PackedScene" path="res://scenes/two.tscn" id="7_two_intro"]
+[ext_resource type="PackedScene" uid="uid://dgekkysqq5gv" path="res://scenes/two.tscn" id="7_two_intro"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_normal"]
 content_margin_left = 18.0
@@ -223,6 +223,9 @@ size = Vector2i(1920, 1080)
 render_target_update_mode = 4
 
 [node name="TwoIntro" parent="MainView/TwoViewportContainer/SubViewport" unique_id=1948120903 instance=ExtResource("7_two_intro")]
+rotation_period = null
+rotations_inside = null
+eye_scale = null
 
 [node name="MenuBox" type="VBoxContainer" parent="MainView" unique_id=1831550721]
 layout_mode = 1
@@ -330,6 +333,7 @@ theme_override_font_sizes/font_size = 18
 text = " Studio"
 
 [node name="OptionsView" type="CenterContainer" parent="." unique_id=459198579]
+visible = false
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0

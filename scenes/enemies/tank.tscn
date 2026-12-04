@@ -1,8 +1,10 @@
 [gd_scene format=3 uid="uid://235d3ydrvvt6"]
 
 [ext_resource type="PackedScene" uid="uid://c6m2jidpmj3vl" path="res://models/TankOne.glb" id="1_6knvm"]
+[ext_resource type="Script" path="res://scripts/enemies/tank.gd" id="2_tank_script"]
 
 [node name="TankOne" unique_id=1684898696 instance=ExtResource("1_6knvm")]
+script = ExtResource("2_tank_script")
 
 [node name="Muzzle" type="Node3D" parent="." index="1" unique_id=774646591]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.1622318, -0.6012392, -1.1237444)
