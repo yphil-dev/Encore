@@ -1258,7 +1258,6 @@ func _build_enemy_visual() -> void:
 			_init_propulsion_trail(Color("#ff5500"))
 		"eye":
 			_attach_engine_audio("drone_loop", 4.0, 130.0)
-			_init_propulsion_trail(Color("#00bbf9"))
 		"wing":
 			_attach_engine_audio("drone_loop", 2.5, 145.0)
 			_init_propulsion_trail(Color("#ff2a55"))

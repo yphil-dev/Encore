@@ -17,7 +17,6 @@ var _eye: Node3D
 var _spin_phase: float = 0.0
 var _spin_active: bool = true
 var _sequence_running: bool = false
-var _next_from_right: bool = true
 
 
 func _ready() -> void:
@@ -26,6 +25,24 @@ func _ready() -> void:
 	# _smooth_tube_curve(0.32)
 	_spawn_eye()
 	start_intro_sequence()
+
+
+func _spawn_eye() -> void:
+	if is_instance_valid(_eye):
+		_eye.queue_free()
+	_eye = EYE_SCENE.instantiate() as Node3D
+	_eye.set("auto_focus", false)
+	_eye_stage.add_child(_eye)
+	_eye.scale = Vector3.ONE * eye_scale
+	_eye.global_position = Vector3(2.25, -0.175, 0.0)
+
+
+func _process(delta: float) -> void:
+	if not _spin_active or not is_instance_valid(_pivot_2):
+		return
+	_spin_phase = fmod(_spin_phase + delta / maxf(rotation_period, 0.5), 1.0)
+	_pivot_2.rotation.y = _eval_dwell_yaw(_spin_phase)
+
 
 
 func _smooth_tube_curve(tension: float = 0.32) -> void:
@@ -41,23 +58,6 @@ func _smooth_tube_curve(tension: float = 0.32) -> void:
 		var tangent := (next_p - prev_p) * (tension * 0.5)
 		c.set_point_in(i, -tangent)
 		c.set_point_out(i, tangent)
-
-
-func _spawn_eye() -> void:
-	if is_instance_valid(_eye):
-		_eye.queue_free()
-	_eye = EYE_SCENE.instantiate() as Node3D
-	_eye.set("auto_focus", false)
-	_eye_stage.add_child(_eye)
-	_eye.scale = Vector3.ONE * eye_scale
-	_eye.global_position = Vector3(1.55, -0.175, 0.0)
-
-
-func _process(delta: float) -> void:
-	if not _spin_active or not is_instance_valid(_pivot_2):
-		return
-	_spin_phase = fmod(_spin_phase + delta / maxf(rotation_period, 0.5), 1.0)
-	_pivot_2.rotation.y = _eval_dwell_yaw(_spin_phase)
 
 
 ## Maps phase [0..1] -> [0..TAU] with a slow dwell plateau around 0 / TAU (facing the camera)
@@ -88,17 +88,15 @@ func _run_choreography() -> void:
 	if not is_instance_valid(_eye):
 		_spawn_eye()
 
-	var from_right := _next_from_right
-	_next_from_right = not _next_from_right
+	var from_right := randf() > 0.5
 
 	var entry_door := _door_2 if from_right else _door_1
 	var exit_door := _door_1 if from_right else _door_2
 	var entry_ratio := _get_door_ratio(entry_door, 0.0 if from_right else 1.0)
 	var exit_ratio := _get_door_ratio(exit_door, 1.0 if from_right else 0.0)
 
-	# Snap phase near front-facing so entry door world Y is accurate and level
 	var entry_y := entry_door.global_position.y if is_instance_valid(entry_door) else (-0.175 if from_right else -0.009)
-	var start_x := 1.45 if from_right else -1.45
+	var start_x := 2.25 if from_right else -2.25
 	var hover_x := 0.58 if from_right else -0.58
 	var inward_dir := Vector3.LEFT if from_right else Vector3.RIGHT
 
@@ -108,19 +106,20 @@ func _run_choreography() -> void:
 	_eye.global_position = Vector3(start_x, entry_y, 0.06)
 	_eye.global_rotation = Vector3(0.0, PI * 0.5 if from_right else -PI * 0.5, 0.0)
 
-	# 1. Fast, angular horizontal dash from stage right (or stage left) with rot.x = 0 and rot.z sway
+	# 1. Smooth horizontal entry from well off-screen (left or right randomly) with rot.x = 0 and gentle rot.z sway
 	var hover_pos := Vector3(hover_x, entry_y, 0.06)
 	var sway_sign := 1.0 if from_right else -1.0
 	var tw := create_tween().set_parallel(true)
-	tw.tween_property(_eye, "global_position", hover_pos, 0.52).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_eye, "global_position", hover_pos, 1.55).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_method(func(t: float) -> void:
 		if is_instance_valid(_eye):
 			_eye.global_rotation.x = 0.0
-			_eye.global_rotation.z = sin(t * PI) * 0.24 * sway_sign
-	, 0.0, 1.0, 0.52)
+			_eye.global_rotation.z = sin(t * PI) * 0.16 * sway_sign
+	, 0.0, 1.0, 1.55)
 	await tw.finished
-	_eye.global_rotation.x = 0.0
-	_eye.global_rotation.z = 0.0
+	if is_instance_valid(_eye):
+		_eye.global_rotation.x = 0.0
+		_eye.global_rotation.z = 0.0
 
 	# 2. Quick angular bird-like look-around before entering
 	await _eye_look_around(hover_pos, inward_dir)
@@ -129,30 +128,28 @@ func _run_choreography() -> void:
 	while _spin_phase > 0.12 and _spin_phase < 0.86:
 		await get_tree().process_frame
 
-	# 4. Crisp angular snap-dash into the entry door (rot.x = 0, subtle rot.z bank)
+	# 4. Crisp angular glide into the entry door (rot.x = 0, subtle rot.z bank)
 	_path_follow.progress_ratio = entry_ratio
 	var door_world := entry_door.global_position if is_instance_valid(entry_door) else _path_follow.global_position
 	var enter_tw := create_tween().set_parallel(true)
-	enter_tw.tween_property(_eye, "global_position", door_world, 0.22).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_IN_OUT)
+	enter_tw.tween_property(_eye, "global_position", door_world, 0.38).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	enter_tw.tween_method(func(t: float) -> void:
 		if is_instance_valid(_eye):
 			_eye.global_rotation.x = 0.0
 			_eye.global_rotation.z = sin(t * PI) * 0.22 * sway_sign
-	, 0.0, 1.0, 0.22)
+	, 0.0, 1.0, 0.38)
 	await enter_tw.finished
-	_eye.global_rotation.x = 0.0
-	_eye.global_rotation.z = 0.0
+	if is_instance_valid(_eye):
+		_eye.global_rotation.x = 0.0
+		_eye.global_rotation.z = 0.0
 
-	# 5. Attach inside Pivot2/TubePath and explore for 3 full rotations with angular looks & focus!
-	_eye.reparent(_path_follow, false)
-	_eye.position = Vector3.ZERO
+	# 5. Keep Eye in EyeStage (uniform scale, never squashed by Pivot2) and follow TubePath world position!
 	_eye.scale = Vector3.ONE * (eye_scale * 0.9)
 
 	var total_inside_time := rotation_period * float(maxi(rotations_inside, 1))
 	await _patrol_inside_two(entry_ratio, exit_ratio, total_inside_time)
 
-	# 6. Escape out the exit door and bolt off the opposite side (no forced alignment, rot.x = 0 + rot.z sway)
-	_eye.reparent(_eye_stage, true)
+	# 6. Escape out the exit door and fly off the opposite side (rot.x = 0 + rot.z sway)
 	_eye.scale = Vector3.ONE * eye_scale
 	_eye.global_rotation.x = 0.0
 	if _eye.has_method("eye_focus"):
@@ -161,19 +158,19 @@ func _run_choreography() -> void:
 	var exit_y := _eye.global_position.y
 	var exit_pos := Vector3(-start_x * 1.15, exit_y + 0.05, 0.10)
 	var exit_tw := create_tween().set_parallel(true)
-	exit_tw.tween_property(_eye, "global_position", exit_pos, 0.62).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
+	exit_tw.tween_property(_eye, "global_position", exit_pos, 1.15).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	exit_tw.tween_method(func(t: float) -> void:
 		if is_instance_valid(_eye):
 			_eye.global_rotation.x = 0.0
-			_eye.global_rotation.z = sin(t * PI) * 0.26 * sway_sign
-	, 0.0, 1.0, 0.62)
+			_eye.global_rotation.z = sin(t * PI) * 0.24 * sway_sign
+	, 0.0, 1.0, 1.15)
 	await exit_tw.finished
 
 	if _eye.has_method("eye_focus"):
 		_eye.call("eye_focus", false, 90.0)
 	_sequence_running = false
 
-	# Replay after a pause (will automatically reverse entry/exit direction next run!)
+	# Replay after a pause (picks random left/right entry again next run)
 	await get_tree().create_timer(4.5).timeout
 	if is_inside_tree() and is_visible_in_tree():
 		start_intro_sequence()
@@ -187,10 +184,10 @@ func _patrol_inside_two(start_ratio: float, end_ratio: float, duration: float) -
 	var mid_back := lerpf(start_ratio, end_ratio, 0.30)
 
 	var legs := [
-		{ "to": mid_a, "move": duration * 0.15, "look": duration * 0.18 },
-		{ "to": mid_b, "move": duration * 0.14, "look": duration * 0.18 },
-		{ "to": mid_back, "move": duration * 0.12, "look": duration * 0.10 },
-		{ "to": end_ratio, "move": duration * 0.13, "look": 0.0 },
+		{ "to": mid_a, "move": duration * 0.19, "look": duration * 0.15 },
+		{ "to": mid_b, "move": duration * 0.18, "look": duration * 0.15 },
+		{ "to": mid_back, "move": duration * 0.16, "look": 0.0 },
+		{ "to": end_ratio, "move": duration * 0.17, "look": 0.0 },
 	]
 
 	var cur_ratio := start_ratio
@@ -206,6 +203,7 @@ func _patrol_inside_two(start_ratio: float, end_ratio: float, duration: float) -
 		leg_tw.tween_method(func(r: float) -> void:
 			_path_follow.progress_ratio = r
 			if is_instance_valid(_eye):
+				_eye.global_position = _path_follow.global_position
 				var u := absf(r - cur_ratio) / maxf(absf(target_ratio - cur_ratio), 0.0001)
 				_eye.global_rotation.x = 0.0
 				_eye.global_rotation.z = sin(u * PI) * 0.22 * dir_sign
@@ -242,6 +240,7 @@ func _inside_random_looks(total_time: float) -> void:
 		var look_tw := create_tween()
 		look_tw.tween_method(func(t: float) -> void:
 			if is_instance_valid(_eye):
+				_eye.global_position = _path_follow.global_position
 				_eye.global_transform.basis = start_rot.slerp(end_basis, t)
 				_eye.scale = target_scale
 		, 0.0, 1.0, snap_dur).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
@@ -249,7 +248,12 @@ func _inside_random_looks(total_time: float) -> void:
 
 		var hold := maxf(0.0, step_time - snap_dur)
 		if hold > 0.01:
-			await get_tree().create_timer(hold).timeout
+			var hold_tw := create_tween()
+			hold_tw.tween_method(func(_t: float) -> void:
+				if is_instance_valid(_eye):
+					_eye.global_position = _path_follow.global_position
+			, 0.0, 1.0, hold)
+			await hold_tw.finished
 
 	if is_instance_valid(_eye) and _eye.has_method("eye_focus"):
 		_eye.call("eye_focus", false, 80.0)
