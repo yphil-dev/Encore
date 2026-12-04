@@ -17,24 +17,44 @@ var _eye: Node3D
 var _spin_phase: float = 0.0
 var _spin_active: bool = true
 var _sequence_running: bool = false
+var _sequence_id: int = 0
 
 
 func _ready() -> void:
 	_path_follow.loop = false
 	_path_follow.rotation_mode = PathFollow3D.ROTATION_NONE
 	# _smooth_tube_curve(0.32)
-	_spawn_eye()
 	start_intro_sequence()
 
 
 func _spawn_eye() -> void:
 	if is_instance_valid(_eye):
 		_eye.queue_free()
+		_eye = null
 	_eye = EYE_SCENE.instantiate() as Node3D
 	_eye.set("auto_focus", false)
 	_eye_stage.add_child(_eye)
 	_eye.scale = Vector3.ONE * eye_scale
 	_eye.global_position = Vector3(2.25, -0.175, 0.0)
+
+
+func _exit_tree() -> void:
+	stop_intro_sequence()
+
+
+func stop_intro_sequence() -> void:
+	_sequence_id += 1
+	_sequence_running = false
+	_spin_active = false
+	if is_instance_valid(_eye):
+		_eye.queue_free()
+		_eye = null
+	if is_instance_valid(_eye_stage):
+		for child in _eye_stage.get_children():
+			child.queue_free()
+	if is_instance_valid(_path_follow):
+		for child in _path_follow.get_children():
+			child.queue_free()
 
 
 func _process(delta: float) -> void:
@@ -70,8 +90,10 @@ func _eval_dwell_yaw(u: float) -> float:
 func start_intro_sequence() -> void:
 	if _sequence_running:
 		return
+	_spin_active = true
+	_sequence_id += 1
 	_sequence_running = true
-	_run_choreography()
+	_run_choreography(_sequence_id)
 
 
 func _get_door_ratio(door: Marker3D, fallback_ratio: float) -> float:
@@ -84,7 +106,7 @@ func _get_door_ratio(door: Marker3D, fallback_ratio: float) -> float:
 	return clampf(offset / curve_len, 0.0, 1.0)
 
 
-func _run_choreography() -> void:
+func _run_choreography(run_id: int) -> void:
 	if not is_instance_valid(_eye):
 		_spawn_eye()
 
@@ -117,16 +139,21 @@ func _run_choreography() -> void:
 			_eye.global_rotation.z = sin(t * PI) * 0.16 * sway_sign
 	, 0.0, 1.0, 1.55)
 	await tw.finished
-	if is_instance_valid(_eye):
-		_eye.global_rotation.x = 0.0
-		_eye.global_rotation.z = 0.0
+	if run_id != _sequence_id or not is_instance_valid(_eye):
+		return
+	_eye.global_rotation.x = 0.0
+	_eye.global_rotation.z = 0.0
 
 	# 2. Quick angular bird-like look-around before entering
-	await _eye_look_around(hover_pos, inward_dir)
+	await _eye_look_around(run_id, hover_pos, inward_dir)
+	if run_id != _sequence_id or not is_instance_valid(_eye):
+		return
 
 	# 3. Wait until the "2" faces front so the door aligns cleanly
 	while _spin_phase > 0.12 and _spin_phase < 0.86:
 		await get_tree().process_frame
+		if run_id != _sequence_id or not is_instance_valid(_eye):
+			return
 
 	# 4. Crisp angular glide into the entry door (rot.x = 0, subtle rot.z bank)
 	_path_follow.progress_ratio = entry_ratio
@@ -139,15 +166,18 @@ func _run_choreography() -> void:
 			_eye.global_rotation.z = sin(t * PI) * 0.22 * sway_sign
 	, 0.0, 1.0, 0.38)
 	await enter_tw.finished
-	if is_instance_valid(_eye):
-		_eye.global_rotation.x = 0.0
-		_eye.global_rotation.z = 0.0
+	if run_id != _sequence_id or not is_instance_valid(_eye):
+		return
+	_eye.global_rotation.x = 0.0
+	_eye.global_rotation.z = 0.0
 
 	# 5. Keep Eye in EyeStage (uniform scale, never squashed by Pivot2) and follow TubePath world position!
 	_eye.scale = Vector3.ONE * (eye_scale * 0.9)
 
 	var total_inside_time := rotation_period * float(maxi(rotations_inside, 1))
-	await _patrol_inside_two(entry_ratio, exit_ratio, total_inside_time)
+	await _patrol_inside_two(run_id, entry_ratio, exit_ratio, total_inside_time)
+	if run_id != _sequence_id or not is_instance_valid(_eye):
+		return
 
 	# 6. Escape out the exit door and fly off the opposite side (rot.x = 0 + rot.z sway)
 	_eye.scale = Vector3.ONE * eye_scale
@@ -166,19 +196,22 @@ func _run_choreography() -> void:
 	, 0.0, 1.0, 1.15)
 	await exit_tw.finished
 
-	if _eye.has_method("eye_focus"):
-		_eye.call("eye_focus", false, 90.0)
+	if run_id != _sequence_id:
+		return
+	if is_instance_valid(_eye):
+		if _eye.has_method("eye_focus"):
+			_eye.call("eye_focus", false, 90.0)
+		_eye.queue_free()
+		_eye = null
 	_sequence_running = false
 
-	# Replay after a pause (picks random left/right entry again next run)
+	# Replay after a pause only if this sequence wasn't stopped
 	await get_tree().create_timer(4.5).timeout
-	if is_inside_tree() and is_visible_in_tree():
+	if run_id == _sequence_id and is_inside_tree() and is_visible_in_tree():
 		start_intro_sequence()
 
 
-func _patrol_inside_two(start_ratio: float, end_ratio: float, duration: float) -> void:
-	# Fast, angular drone darts along the path (never turning to align to path, rot.x = 0, rot.z sway)
-	# interleaved with crisp bird-head look pivots + pupil focus
+func _patrol_inside_two(run_id: int, start_ratio: float, end_ratio: float, duration: float) -> void:
 	var mid_a := lerpf(start_ratio, end_ratio, 0.42)
 	var mid_b := lerpf(start_ratio, end_ratio, 0.78)
 	var mid_back := lerpf(start_ratio, end_ratio, 0.30)
@@ -192,6 +225,8 @@ func _patrol_inside_two(start_ratio: float, end_ratio: float, duration: float) -
 
 	var cur_ratio := start_ratio
 	for leg in legs:
+		if run_id != _sequence_id or not is_instance_valid(_eye):
+			return
 		var target_ratio: float = leg["to"]
 		var move_dur: float = leg["move"]
 		var look_dur: float = leg["look"]
@@ -209,23 +244,27 @@ func _patrol_inside_two(start_ratio: float, end_ratio: float, duration: float) -
 				_eye.global_rotation.z = sin(u * PI) * 0.22 * dir_sign
 		, cur_ratio, target_ratio, move_dur).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_IN_OUT)
 		await leg_tw.finished
-		if is_instance_valid(_eye):
-			_eye.global_rotation.x = 0.0
-			_eye.global_rotation.z = 0.0
+		if run_id != _sequence_id or not is_instance_valid(_eye):
+			return
+		_eye.global_rotation.x = 0.0
+		_eye.global_rotation.z = 0.0
 		cur_ratio = target_ratio
 
 		if look_dur > 0.05:
-			await _inside_random_looks(look_dur)
+			await _inside_random_looks(run_id, look_dur)
 
 
-func _inside_random_looks(total_time: float) -> void:
+func _inside_random_looks(run_id: int, total_time: float) -> void:
 	var remaining := total_time
-	while remaining > 0.15 and is_instance_valid(_eye):
+	while remaining > 0.15 and run_id == _sequence_id and is_instance_valid(_eye):
 		var step_time := minf(remaining, randf_range(0.45, 0.75))
 		remaining -= step_time
 
 		if _eye.has_method("eye_focus"):
-			_eye.call("eye_focus", randf() > 0.25, randf_range(28.0, 75.0))
+			if randf() > 0.2:
+				_eye.call("eye_focus", true, 50.0, randf_range(20.0, 360.0), randf_range(0.8, 1.6))
+			else:
+				_eye.call("eye_focus", false, 50.0, -1.0, randf_range(0.9, 1.5))
 
 		var rand_dir := Vector3(
 			randf_range(-1.0, 1.0),
@@ -245,6 +284,8 @@ func _inside_random_looks(total_time: float) -> void:
 				_eye.scale = target_scale
 		, 0.0, 1.0, snap_dur).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
 		await look_tw.finished
+		if run_id != _sequence_id or not is_instance_valid(_eye):
+			return
 
 		var hold := maxf(0.0, step_time - snap_dur)
 		if hold > 0.01:
@@ -255,19 +296,23 @@ func _inside_random_looks(total_time: float) -> void:
 			, 0.0, 1.0, hold)
 			await hold_tw.finished
 
-	if is_instance_valid(_eye) and _eye.has_method("eye_focus"):
+	if run_id == _sequence_id and is_instance_valid(_eye) and _eye.has_method("eye_focus"):
 		_eye.call("eye_focus", false, 80.0)
 
 
-func _eye_look_around(base_pos: Vector3, inward_dir: Vector3) -> void:
+func _eye_look_around(run_id: int, base_pos: Vector3, inward_dir: Vector3) -> void:
 	var looks := [
 		base_pos + inward_dir * 0.25 + Vector3(0.0, 0.14, 0.10),
 		base_pos + Vector3(0.0, -0.02, 0.65),
 		base_pos + inward_dir * 0.35,
 	]
+	var focus_angles := [55.0, 340.0, 140.0]
+	var focus_speeds := [1.4, 0.95, 1.25]
 	for idx in range(looks.size()):
-		if idx == 1 and _eye.has_method("eye_focus"):
-			_eye.call("eye_focus", true, 35.0)
+		if run_id != _sequence_id or not is_instance_valid(_eye):
+			return
+		if _eye.has_method("eye_focus"):
+			_eye.call("eye_focus", true, 45.0, focus_angles[idx], focus_speeds[idx])
 		var target_pt: Vector3 = looks[idx]
 		var start_rot := _eye.global_transform.basis.orthonormalized()
 		var end_basis := Transform3D().looking_at((target_pt - _eye.global_position).normalized(), Vector3.UP).basis
@@ -279,6 +324,8 @@ func _eye_look_around(base_pos: Vector3, inward_dir: Vector3) -> void:
 				_eye.scale = target_scale
 		, 0.0, 1.0, 0.14).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
 		await look_tw.finished
+		if run_id != _sequence_id or not is_instance_valid(_eye):
+			return
 		await get_tree().create_timer(0.14).timeout
-	if is_instance_valid(_eye) and _eye.has_method("eye_focus"):
+	if run_id == _sequence_id and is_instance_valid(_eye) and _eye.has_method("eye_focus"):
 		_eye.call("eye_focus", false, 80.0)

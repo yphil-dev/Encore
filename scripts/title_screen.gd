@@ -118,6 +118,7 @@ func _ready() -> void:
 
 	# Connect signals
 	_play_btn.pressed.connect(func() -> void:
+		_stop_two_intro()
 		_arc_active_timer = 0.35
 		_arc_flicker_timer = 0.0
 		if is_instance_valid(_title_lbl):
@@ -265,7 +266,14 @@ func _update_title_for_display() -> void:
 	_title_lbl.text = TITLE_TEXTS.pick_random()
 
 
+func _stop_two_intro() -> void:
+	var two_intro := get_node_or_null("MainView/TwoViewportContainer/SubViewport/TwoIntro")
+	if is_instance_valid(two_intro) and two_intro.has_method("stop_intro_sequence"):
+		two_intro.call("stop_intro_sequence")
+
+
 func _show_options_view() -> void:
+	_stop_two_intro()
 	_main_view.visible = false
 	_options_view.visible = true
 	if not Engine.is_editor_hint() and is_instance_valid(_back_btn):

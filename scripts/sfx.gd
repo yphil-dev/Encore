@@ -104,6 +104,9 @@ func _ready() -> void:
 	_sounds["radio_squelch"] = _gen_radio_squelch()
 	_sounds["ship_intro"] = _gen_ship_intro()
 	_sounds["drone_loop"] = _gen_drone_loop()
+	_sounds["eye_hum"] = _gen_eye_hum()
+	_sounds["eye_click"] = _gen_eye_click()
+	_sounds["eye_lens_whir"] = _gen_eye_lens_whir()
 
 	if ResourceLoader.exists("res://audio/breach_explosion.wav"):
 		_sounds["breach_explosion"] = load("res://audio/breach_explosion.wav")
@@ -1452,6 +1455,101 @@ func _gen_drone_loop(volume_db: float = 0.0) -> AudioStreamWAV:
 		var air_chop := bp_band * 0.22
 
 		var sig := tanh((blade_hum + prop_buzz + air_chop) * 1.25) * 0.72
+		var s16 := int(clampf(sig, -1.0, 1.0) * 32767.0)
+		data[i * 2] = s16 & 0xFF
+		data[i * 2 + 1] = (s16 >> 8) & 0xFF
+
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = sample_rate
+	wav.stereo = false
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = samples
+	wav.data = data
+	wav.set_meta(&"volume_db", volume_db)
+	return wav
+
+
+func _gen_eye_hum(volume_db: float = -6.0) -> AudioStreamWAV:
+	# Seamless 1.0s electric magnetic-drive / displacement motor hum (110 Hz + 220 Hz + 330 Hz PWM buzz)
+	var sample_rate := 22050
+	var duration := 1.0
+	var samples := int(sample_rate * duration)
+	var data := PackedByteArray()
+	data.resize(samples * 2)
+
+	for i in range(samples):
+		var t := float(i) / float(sample_rate)
+		# Clean electric coil fundamental (110 Hz) + 2nd/3rd harmonics + 55 Hz subtle magnetic pulse
+		var coil_1 := sin(TAU * 110.0 * t) * 0.52
+		var coil_2 := sin(TAU * 220.0 * t) * 0.28
+		var coil_3 := sin(TAU * 330.0 * t) * 0.12
+		var pwm_buzz := ((1.0 if fmod(440.0 * t, 1.0) < 0.15 else -0.15) * 0.08) * (0.85 + 0.15 * sin(TAU * 4.0 * t))
+		var sig := tanh((coil_1 + coil_2 + coil_3 + pwm_buzz) * 1.15) * 0.65
+		var s16 := int(clampf(sig, -1.0, 1.0) * 32767.0)
+		data[i * 2] = s16 & 0xFF
+		data[i * 2 + 1] = (s16 >> 8) & 0xFF
+
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = sample_rate
+	wav.stereo = false
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = samples
+	wav.data = data
+	wav.set_meta(&"volume_db", volume_db)
+	return wav
+
+
+func _gen_eye_click(volume_db: float = -4.0) -> AudioStreamWAV:
+	# Crisp 28ms mechanical micro-switch / relay detent click (no synth sweep)
+	var sample_rate := 22050
+	var duration := 0.028
+	var samples := int(sample_rate * duration)
+	var data := PackedByteArray()
+	data.resize(samples * 2)
+
+	for i in range(samples):
+		var t := float(i) / float(sample_rate)
+		# Sharp 2ms mechanical contact impulse + damped tiny metal housing resonance (1650 Hz & 3400 Hz)
+		var impulse := (1.0 if i < 18 else 0.0) * (1.0 - float(i) / 18.0)
+		var click_body := sin(TAU * 1650.0 * t) * exp(-t * 210.0) * 0.55
+		var ping_hi := sin(TAU * 3420.0 * t) * exp(-t * 320.0) * 0.35
+		var grit := randf_range(-1.0, 1.0) * exp(-t * 450.0) * 0.45
+		var sig := clampf((impulse * 0.8 + click_body + ping_hi + grit) * 0.85, -1.0, 1.0)
+		var s16 := int(sig * 32767.0)
+		data[i * 2] = s16 & 0xFF
+		data[i * 2 + 1] = (s16 >> 8) & 0xFF
+
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = sample_rate
+	wav.stereo = false
+	wav.loop_mode = AudioStreamWAV.LOOP_DISABLED
+	wav.data = data
+	wav.set_meta(&"volume_db", volume_db)
+	return wav
+
+
+func _gen_eye_lens_whir(volume_db: float = -7.0) -> AudioStreamWAV:
+	# Seamless 0.5s low-mid mechanical lens gear & brushed motor whirr
+	var sample_rate := 22050
+	var duration := 0.5
+	var samples := int(sample_rate * duration)
+	var data := PackedByteArray()
+	data.resize(samples * 2)
+
+	for i in range(samples):
+		var t := float(i) / float(sample_rate)
+		# Lower-frequency DC motor armature (190 Hz + 380 Hz) + warm gear mesh (570 Hz + 950 Hz)
+		var motor := sin(TAU * 190.0 * t) * 0.42 + sin(TAU * 380.0 * t) * 0.28
+		var gear_teeth := sin(TAU * 570.0 * t) * 0.20 + sin(TAU * 950.0 * t) * 0.10
+		# Subtle gear-train ripple (48 Hz amplitude modulation)
+		var tooth_ripple := 0.80 + 0.20 * sin(TAU * 48.0 * t)
+		var brush_noise := randf_range(-1.0, 1.0) * 0.04
+		var sig := tanh(((motor + gear_teeth) * tooth_ripple + brush_noise) * 1.25) * 0.58
 		var s16 := int(clampf(sig, -1.0, 1.0) * 32767.0)
 		data[i * 2] = s16 & 0xFF
 		data[i * 2 + 1] = (s16 >> 8) & 0xFF
