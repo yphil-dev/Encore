@@ -966,6 +966,9 @@ func _apply_player_avoidance(desired: Vector3, dir_to_player: Vector3, dist: flo
 func _enforce_player_clearance() -> void:
 	if _is_tank or not is_instance_valid(_player):
 		return
+	var shield_val = _player.get("_shield_timer")
+	if shield_val != null and float(shield_val) > 0.0:
+		return
 	var from_player := global_position - _player.global_position
 	var dist := from_player.length()
 	if dist >= ship_distance:

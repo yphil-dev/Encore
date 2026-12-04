@@ -285,6 +285,7 @@ func _physics_process(delta: float) -> void:
 
 	if _shield_timer > 0.0:
 		_shield_timer = maxf(0.0, _shield_timer - delta)
+		_process_shield_ram_damage()
 		if is_instance_valid(_shield_visual):
 			# Subtle energy shimmer
 			var pulse := 1.0 + sin(Time.get_ticks_msec() * 0.008) * 0.03
@@ -1393,6 +1394,9 @@ func _on_ship_area_entered(area: Area3D) -> void:
 	if area.is_in_group("player_laser") or area.is_in_group("player_missile"):
 		return
 	if area.is_in_group("enemies") or area.is_in_group("target") or area.is_in_group("asteroid"):
+		if _shield_timer > 0.0:
+			_apply_shield_impact_to_target(area)
+			return
 		take_damage(1)
 		var push := (global_position - area.global_position).normalized()
 		if push.length_squared() > 0.01:
@@ -1403,6 +1407,144 @@ func _on_ship_area_entered(area: Area3D) -> void:
 			var spawner := get_tree().current_scene.get_node_or_null("CourseSpawner")
 			if spawner and spawner.has_method("destroy_target"):
 				spawner.destroy_target(area)
+
+
+func _process_shield_ram_damage() -> void:
+	var shield_radius := 4.6
+	for node in get_tree().get_nodes_in_group("target"):
+		if not is_instance_valid(node) or not (node is Area3D):
+			continue
+		var target_area := node as Area3D
+		var target_r := 3.2
+		if target_area.has_method("get_hit_radius"):
+			target_r = float(target_area.call("get_hit_radius"))
+		elif target_area.is_in_group("enemy_drone") and target_area.has_method("get_hitbox_scale"):
+			target_r *= float(target_area.call("get_hitbox_scale"))
+		if global_position.distance_to(target_area.global_position) <= shield_radius + target_r:
+			_apply_shield_impact_to_target(target_area)
+
+
+func _apply_shield_impact_to_target(target_area: Area3D) -> void:
+	if not is_instance_valid(target_area) or target_area.is_queued_for_deletion():
+		return
+	var now_ms := Time.get_ticks_msec()
+	var last_hit_ms := int(target_area.get_meta(&"shield_ram_ms", 0))
+	if now_ms - last_hit_ms < 220:
+		return
+	target_area.set_meta(&"shield_ram_ms", now_ms)
+
+	var to_target := target_area.global_position - global_position
+	var dir := to_target.normalized() if to_target.length_squared() > 0.001 else -global_transform.basis.z.normalized()
+	var contact_pos := global_position + dir * 2.6
+
+	_spawn_shield_discharge(contact_pos, dir)
+	SFX.play("hull_hit", 3.5, 0.12)
+
+	# Heavy shield ram deals 4 damage (shatters Exos and light/medium enemies visibly)
+	if target_area.has_method("register_hit"):
+		target_area.register_hit(global_position, 4)
+	else:
+		var spawner := get_tree().current_scene.get_node_or_null("CourseSpawner")
+		if spawner and spawner.has_method("destroy_target"):
+			spawner.destroy_target(target_area)
+
+	# Knock surviving heavy enemies (like Tanks) away from the shield
+	if is_instance_valid(target_area) and not target_area.is_queued_for_deletion():
+		var enemy_vel = target_area.get("_vel")
+		if enemy_vel is Vector3:
+			target_area.set("_vel", (enemy_vel as Vector3) + dir * 32.0)
+
+
+func _spawn_shield_discharge(contact_pos: Vector3, normal_dir: Vector3) -> void:
+	var root := get_tree().current_scene
+	if root == null:
+		return
+
+	# 1. Flare the player's shield bubble bright white-mint on impact
+	if is_instance_valid(_shield_visual):
+		var bubble := _shield_visual.get_node_or_null("BubbleMesh") as MeshInstance3D
+		if is_instance_valid(bubble) and bubble.material_override is StandardMaterial3D:
+			var b_mat := bubble.material_override as StandardMaterial3D
+			b_mat.albedo_color = Color(1.4, 2.2, 2.0, 0.72)
+			var flare_tw := create_tween()
+			flare_tw.tween_property(b_mat, "albedo_color", Color(0.18, 0.95, 1.0, 0.22), 0.18)
+
+	# 2. Bright cyan-white shock flash + expanding ring at the point of impact
+	var flash := MeshInstance3D.new()
+	var sph := SphereMesh.new()
+	sph.radius = 1.6
+	sph.height = 3.2
+	var f_mat := StandardMaterial3D.new()
+	f_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	f_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	f_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	f_mat.albedo_color = Color(1.6, 2.8, 2.5, 0.95)
+	sph.material = f_mat
+	flash.mesh = sph
+	root.add_child(flash)
+	flash.global_position = contact_pos
+
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 1.1
+	torus.outer_radius = 1.45
+	torus.rings = 24
+	torus.ring_segments = 6
+	var r_mat := StandardMaterial3D.new()
+	r_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	r_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	r_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	r_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	r_mat.albedo_color = Color(0.5, 2.6, 2.2, 0.95)
+	torus.material = r_mat
+	ring.mesh = torus
+	root.add_child(ring)
+	ring.global_position = contact_pos
+	var look_up := Vector3.UP if absf(normal_dir.dot(Vector3.UP)) < 0.95 else Vector3.RIGHT
+	ring.look_at(contact_pos + normal_dir, look_up)
+	ring.rotate_object_local(Vector3.RIGHT, PI * 0.5)
+
+	var tw := flash.create_tween().set_parallel(true)
+	tw.tween_property(flash, "scale", Vector3.ONE * 2.5, 0.18)
+	tw.tween_property(f_mat, "albedo_color:a", 0.0, 0.18)
+	tw.tween_property(ring, "scale", Vector3.ONE * 3.4, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(r_mat, "albedo_color:a", 0.0, 0.24)
+	tw.chain().tween_callback(func() -> void:
+		if is_instance_valid(flash):
+			flash.queue_free()
+		if is_instance_valid(ring):
+			ring.queue_free()
+	)
+
+	# 3. Electric mint-cyan spark streaks bursting off the shield
+	var sparks := GPUParticles3D.new()
+	sparks.amount = 18
+	sparks.lifetime = 0.28
+	sparks.one_shot = true
+	sparks.explosiveness = 0.95
+	sparks.emitting = true
+
+	var p_mat := ParticleProcessMaterial.new()
+	p_mat.direction = normal_dir
+	p_mat.spread = 70.0
+	p_mat.initial_velocity_min = 16.0
+	p_mat.initial_velocity_max = 34.0
+	p_mat.gravity = Vector3.ZERO
+	p_mat.color = Color(0.6, 2.5, 2.2, 1.0)
+	sparks.process_material = p_mat
+
+	var spark_mesh := BoxMesh.new()
+	spark_mesh.size = Vector3(0.14, 0.14, 0.65)
+	var s_mat := StandardMaterial3D.new()
+	s_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	s_mat.albedo_color = Color(0.8, 2.8, 2.5, 1.0)
+	spark_mesh.material = s_mat
+	sparks.draw_pass_1 = spark_mesh
+
+	root.add_child(sparks)
+	sparks.global_position = contact_pos
+	sparks.finished.connect(sparks.queue_free)
+
 
 func _spawn_enemy_showcase() -> void:
 	var enemy_scene: PackedScene = null

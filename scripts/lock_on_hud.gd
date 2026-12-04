@@ -58,7 +58,7 @@ func _draw() -> void:
 
 		# 2. Modern Fighter HUD Callout Leader Line + "$W LOCKED" + HP Pips + Distance
 		var raw_name = enemy.get("enemy_name")
-		var e_name := str(raw_name).to_upper() if raw_name != null else "ROCK"
+		var e_name := str(raw_name).to_upper() if raw_name != null else "EXO"
 
 		if e_name.is_empty() or e_name == "NULL":
 			e_name = "TARGET"

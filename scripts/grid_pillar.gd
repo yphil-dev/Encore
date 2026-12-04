@@ -280,14 +280,16 @@ func _update_wobble_ports(t_sec: float) -> void:
 	var inverse_basis := global_transform.basis.inverse()
 	for index in range(_wobble_ports.size() - 1, -1, -1):
 		var entry: Dictionary = _wobble_ports[index]
-		var port_root := entry.get("root") as Node3D
-		if not is_instance_valid(port_root):
+		var raw_root = entry.get("root")
+		if not is_instance_valid(raw_root):
 			_wobble_ports.remove_at(index)
 			continue
+		var port_root := raw_root as Node3D
 		var base_position: Vector3 = entry.get("base_position", Vector3.ZERO)
 		var world_position := global_transform * base_position
 		var local_offset := inverse_basis * _compute_wobble_offset(world_position, t_sec)
 		port_root.position = base_position + local_offset
+
 
 static var _last_deployed_enemy_type: String = ""
 
