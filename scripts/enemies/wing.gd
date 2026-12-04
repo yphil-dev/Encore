@@ -11,6 +11,7 @@ var _exhaust_mats: Array[StandardMaterial3D] = []
 var _prev_pos: Vector3 = Vector3.ZERO
 var _has_prev_pos: bool = false
 var _throttle: float = 0.0
+var align_to_velocity: bool = false
 var _bank_roll: float = 0.0
 var _pitch_tilt: float = 0.0
 var _roll_override: float = 0.0
@@ -49,6 +50,13 @@ func _process(delta: float) -> void:
 		var scale_x := maxf(global_transform.basis.get_scale().x, 0.001)
 		var world_vel := (global_position - _prev_pos) / delta
 		speed_norm = world_vel.length() / scale_x
+		if align_to_velocity and world_vel.length_squared() > 0.0001:
+			var fwd := world_vel.normalized()
+			var target_basis := Transform3D().looking_at(fwd, Vector3.UP).basis
+			var cur_rot := global_transform.basis.orthonormalized()
+			var s := scale
+			global_transform.basis = cur_rot.slerp(target_basis, clampf(delta * 10.0, 0.0, 1.0))
+			scale = s
 		local_vel = (global_transform.basis.orthonormalized().inverse() * world_vel) / scale_x
 	_prev_pos = global_position
 	_has_prev_pos = true

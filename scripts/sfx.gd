@@ -1534,22 +1534,41 @@ func _gen_eye_click(volume_db: float = -4.0) -> AudioStreamWAV:
 
 
 func _gen_eye_lens_whir(volume_db: float = -7.0) -> AudioStreamWAV:
-	# Seamless 0.5s low-mid mechanical lens gear & brushed motor whirr
+	# Snappy 0.18s high-speed micro-servo "wiiii!" zip
 	var sample_rate := 22050
-	var duration := 0.5
+	var duration := 0.18
 	var samples := int(sample_rate * duration)
 	var data := PackedByteArray()
 	data.resize(samples * 2)
 
+	var gain := db_to_linear(volume_db)
+	var phase := 0.0
+	var ripple_phase := 0.0
+
 	for i in range(samples):
 		var t := float(i) / float(sample_rate)
-		# Lower-frequency DC motor armature (190 Hz + 380 Hz) + warm gear mesh (570 Hz + 950 Hz)
-		var motor := sin(TAU * 190.0 * t) * 0.42 + sin(TAU * 380.0 * t) * 0.28
-		var gear_teeth := sin(TAU * 570.0 * t) * 0.20 + sin(TAU * 950.0 * t) * 0.10
-		# Subtle gear-train ripple (48 Hz amplitude modulation)
-		var tooth_ripple := 0.80 + 0.20 * sin(TAU * 48.0 * t)
-		var brush_noise := randf_range(-1.0, 1.0) * 0.04
-		var sig := tanh(((motor + gear_teeth) * tooth_ripple + brush_noise) * 1.25) * 0.58
+		var progress := t / duration
+
+		# Fast exponential pitch ramp: jumps from 420 Hz -> 1350 Hz ("wiiii!")
+		var pitch_curve := 1.0 - pow(1.0 - progress, 3.0)
+		var freq := lerpf(420.0, 1350.0, pitch_curve)
+
+		# Accumulate phase for click-free pitch sliding
+		phase += TAU * freq / float(sample_rate)
+		ripple_phase += TAU * (freq * 0.25) / float(sample_rate)
+
+		# High-RPM micro-motor harmonics (fundamental + 2nd + whine harmonic)
+		var motor := sin(phase) * 0.50 + sin(phase * 2.0) * 0.30 + sin(phase * 3.0) * 0.14
+		# Fast micro-gear flutter
+		var gear_flutter := 0.85 + 0.15 * sin(ripple_phase)
+		var brush_noise := randf_range(-1.0, 1.0) * 0.03
+
+		# Very fast 6ms attack + clean 30ms release tail
+		var attack := clampf(t / 0.006, 0.0, 1.0)
+		var release := clampf((duration - t) / 0.030, 0.0, 1.0)
+		var env := attack * release
+
+		var sig := tanh((motor * gear_flutter + brush_noise) * 1.4) * 0.65 * env * gain
 		var s16 := int(clampf(sig, -1.0, 1.0) * 32767.0)
 		data[i * 2] = s16 & 0xFF
 		data[i * 2 + 1] = (s16 >> 8) & 0xFF
@@ -1558,9 +1577,7 @@ func _gen_eye_lens_whir(volume_db: float = -7.0) -> AudioStreamWAV:
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = sample_rate
 	wav.stereo = false
-	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	wav.loop_begin = 0
-	wav.loop_end = samples
+	wav.loop_mode = AudioStreamWAV.LOOP_DISABLED
 	wav.data = data
 	wav.set_meta(&"volume_db", volume_db)
 	return wav

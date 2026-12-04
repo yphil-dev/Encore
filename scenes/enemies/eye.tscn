@@ -2,7 +2,7 @@
 
 [ext_resource type="PackedScene" uid="uid://ca128gnwfsj2n" path="res://models/EyeOne.glb" id="1_uqbe7"]
 [ext_resource type="PackedScene" uid="uid://budtamudi5bnf" path="res://scenes/eye_gun.tscn" id="2_ipb26"]
-[ext_resource type="Script" uid="uid://fhlp7e0uh2b" path="res://scripts/eye.gd" id="3_eye"]
+[ext_resource type="Script" uid="uid://fhlp7e0uh2b" path="res://scripts/enemies/eye.gd" id="3_eye"]
 
 [sub_resource type="QuadMesh" id="QuadMesh_817ua"]
 size = Vector2(2.4, 2)

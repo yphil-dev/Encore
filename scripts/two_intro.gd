@@ -47,6 +47,15 @@ func _spawn_drone() -> void:
 	_active_drone_name = str(entry.get("name", "eye"))
 	if "auto_focus" in _drone:
 		_drone.set("auto_focus", false)
+	if "lock_yaw_in_intro" in _drone:
+		_drone.set("lock_yaw_in_intro", true)
+	if "align_to_velocity" in _drone:
+		_drone.set("align_to_velocity", _active_drone_name != "wing")
+	if _active_drone_name == "wing":
+		if "max_pitch_tilt_deg" in _drone:
+			_drone.set("max_pitch_tilt_deg", 0.0)
+		if "max_roll_bank_deg" in _drone:
+			_drone.set("max_roll_bank_deg", 5.0)
 	_active_drone_scale = eye_scale * float(entry.get("scale_mult", 1.0))
 	_eye_stage.add_child(_drone)
 	_drone.scale = Vector3.ONE * _active_drone_scale
@@ -136,25 +145,16 @@ func _run_choreography(run_id: int) -> void:
 	if _drone.get_parent() != _eye_stage:
 		_drone.reparent(_eye_stage, false)
 	_drone.scale = Vector3.ONE * _active_drone_scale
-	_drone.global_position = Vector3(start_x, entry_y, 0.06)
-	_drone.global_rotation = Vector3(0.0, PI * 0.5 if from_right else -PI * 0.5, 0.0)
+	_drone.global_position = Vector3(start_x, entry_y, 0.0)
+	_drone.global_rotation = Vector3.ZERO if "lock_yaw_in_intro" in _drone else Vector3(0.0, PI * 0.5 if from_right else -PI * 0.5, 0.0)
 
-	var is_tank := _active_drone_name == "tank"
-	var entry_dur := 2.35 if is_tank else 1.55
-	var max_sway := 0.06 if is_tank else 0.16
-	var entry_trans := Tween.TRANS_SINE if is_tank else Tween.TRANS_CUBIC
+	# 1. Smooth horizontal entry on Z = 0.0 (each drone class handles its own attitude)
+	var hover_pos := Vector3(hover_x, entry_y, 0.0)
+	var tw := create_tween()
+	tw.tween_property(_drone, "global_position", hover_pos, 1.65).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
-	# 1. Smooth horizontal entry from well off-screen with rot.x = 0 and gentle rot.z sway
-	var hover_pos := Vector3(hover_x, entry_y, 0.06)
-	var sway_sign := 1.0 if from_right else -1.0
-	var tw := create_tween().set_parallel(true)
-	tw.tween_property(_drone, "global_position", hover_pos, entry_dur).set_trans(entry_trans).set_ease(Tween.EASE_OUT)
-	tw.tween_method(func(t: float) -> void:
-		if is_instance_valid(_drone):
-			_drone.global_rotation.x = 0.0
-			_drone.global_rotation.z = sin(t * PI) * max_sway * sway_sign
-	, 0.0, 1.0, entry_dur)
 	await tw.finished
+
 	if run_id != _sequence_id:
 		return
 	if not is_instance_valid(_drone):
@@ -178,28 +178,17 @@ func _run_choreography(run_id: int) -> void:
 			return
 
 	# 4. Glide into the entry door
-	var door_dur := 0.68 if is_tank else 0.38
-	var door_sway := 0.07 if is_tank else 0.22
 	_path_follow.progress_ratio = entry_ratio
 	var door_world := entry_door.global_position if is_instance_valid(entry_door) else _path_follow.global_position
-	var enter_tw := create_tween().set_parallel(true)
-	enter_tw.tween_property(_drone, "global_position", door_world, door_dur).set_trans(Tween.TRANS_SINE if is_tank else Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	enter_tw.tween_method(func(t: float) -> void:
-		if is_instance_valid(_drone):
-			_drone.global_rotation.x = 0.0
-			_drone.global_rotation.z = sin(t * PI) * door_sway * sway_sign
-	, 0.0, 1.0, door_dur)
+	var enter_tw := create_tween()
+	enter_tw.tween_property(_drone, "global_position", door_world, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	await enter_tw.finished
 	if run_id != _sequence_id:
 		return
 	if not is_instance_valid(_drone):
 		return
-	_drone.global_rotation.x = 0.0
-	_drone.global_rotation.z = 0.0
 
 	# 5. Follow TubePath world position inside Pivot2 for 3 full rotations
-	_drone.scale = Vector3.ONE * (_active_drone_scale * 0.9)
-
 	var total_inside_time := rotation_period * float(maxi(rotations_inside, 1))
 	await _patrol_inside_two(run_id, entry_ratio, exit_ratio, total_inside_time)
 	if run_id != _sequence_id:
@@ -208,24 +197,15 @@ func _run_choreography(run_id: int) -> void:
 		return
 
 	# 6. Escape out the exit door and fly off the opposite side
-	var exit_dur := 1.75 if is_tank else 1.15
-	var exit_sway := 0.08 if is_tank else 0.24
-	_drone.scale = Vector3.ONE * _active_drone_scale
-	_drone.global_rotation.x = 0.0
 	if _drone.has_method("eye_focus"):
 		_drone.call("eye_focus", true, 40.0)
 	elif _drone.has_method("charge_cannon"):
 		_drone.call("charge_cannon", 1.1)
 
 	var exit_y := _drone.global_position.y
-	var exit_pos := Vector3(-start_x * 1.15, exit_y + 0.05, 0.10)
-	var exit_tw := create_tween().set_parallel(true)
-	exit_tw.tween_property(_drone, "global_position", exit_pos, exit_dur).set_trans(Tween.TRANS_SINE if is_tank else Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	exit_tw.tween_method(func(t: float) -> void:
-		if is_instance_valid(_drone):
-			_drone.global_rotation.x = 0.0
-			_drone.global_rotation.z = sin(t * PI) * exit_sway * sway_sign
-	, 0.0, 1.0, exit_dur)
+	var exit_pos := Vector3(-start_x * 1.15, exit_y, 0.0)
+	var exit_tw := create_tween()
+	exit_tw.tween_property(_drone, "global_position", exit_pos, 1.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	await exit_tw.finished
 
 	if run_id != _sequence_id:
@@ -249,6 +229,11 @@ func _run_choreography(run_id: int) -> void:
 
 
 func _patrol_inside_two(run_id: int, start_ratio: float, end_ratio: float, duration: float) -> void:
+	# Wing never stops mid-air: continuous sweeping avionic flight with a figure-8 loop-back
+	if _active_drone_name == "wing":
+		await _wing_avionic_patrol(run_id, start_ratio, end_ratio, duration * 0.72)
+		return
+
 	var mid_a := lerpf(start_ratio, end_ratio, 0.42)
 	var mid_b := lerpf(start_ratio, end_ratio, 0.78)
 	var mid_back := lerpf(start_ratio, end_ratio, 0.30)
@@ -281,9 +266,10 @@ func _patrol_inside_two(run_id: int, start_ratio: float, end_ratio: float, durat
 			_path_follow.progress_ratio = r
 			if is_instance_valid(_drone):
 				_drone.global_position = _path_follow.global_position
-				var u := absf(r - cur_ratio) / maxf(absf(target_ratio - cur_ratio), 0.0001)
-				_drone.global_rotation.x = 0.0
-				_drone.global_rotation.z = sin(u * PI) * leg_sway * dir_sign
+				if _active_drone_name != "quad":
+					var u := absf(r - cur_ratio) / maxf(absf(target_ratio - cur_ratio), 0.0001)
+					_drone.global_rotation.x = 0.0
+					_drone.global_rotation.z = sin(u * PI) * leg_sway * dir_sign
 		, cur_ratio, target_ratio, move_dur).set_trans(leg_trans).set_ease(Tween.EASE_IN_OUT)
 		await leg_tw.finished
 		if run_id != _sequence_id:
@@ -298,6 +284,53 @@ func _patrol_inside_two(run_id: int, start_ratio: float, end_ratio: float, durat
 			await _inside_random_looks(run_id, look_dur)
 
 
+func _wing_avionic_patrol(run_id: int, start_ratio: float, end_ratio: float, duration: float) -> void:
+	# Intro Wing stays level: path movement provides hover while orientation uses yaw and slight roll only.
+	var pass_1 := lerpf(start_ratio, end_ratio, 0.82)
+	var pass_2 := lerpf(start_ratio, end_ratio, 0.35)
+	var segments := [
+		{ "from": start_ratio, "to": pass_1, "dur": duration * 0.42 },
+		{ "from": pass_1, "to": pass_2, "dur": duration * 0.26 },
+		{ "from": pass_2, "to": end_ratio, "dur": duration * 0.32 },
+	]
+
+	for seg in segments:
+		if run_id != _sequence_id:
+			return
+		if not is_instance_valid(_drone):
+			return
+		var r0: float = seg["from"]
+		var r1: float = seg["to"]
+		var seg_dur: float = seg["dur"]
+		var prev_pos := _drone.global_position
+		var seg_tw := create_tween()
+		seg_tw.tween_method(func(r: float) -> void:
+			_path_follow.progress_ratio = r
+			if is_instance_valid(_drone):
+				var cur_pos := _path_follow.global_position
+				_drone.global_position = cur_pos
+				var flat_tangent := cur_pos - prev_pos
+				flat_tangent.y = 0.0
+				if flat_tangent.length_squared() > 0.0000002:
+					var flat_fwd := flat_tangent.normalized()
+					var target_basis := Transform3D().looking_at(flat_fwd, Vector3.UP).basis
+					var cur_rot := _drone.global_transform.basis.orthonormalized()
+					var s := _drone.scale
+					_drone.global_transform.basis = cur_rot.slerp(target_basis, 0.25)
+					_drone.scale = s
+					var stabilized_rotation := _drone.global_rotation
+					stabilized_rotation.x = 0.0
+					stabilized_rotation.z = clampf(-flat_fwd.x * 0.08, -0.08, 0.08)
+					_drone.global_rotation = stabilized_rotation
+				prev_pos = cur_pos
+		, r0, r1, seg_dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		await seg_tw.finished
+
+	if is_instance_valid(_drone):
+		_drone.global_rotation.x = 0.0
+		_drone.global_rotation.z = 0.0
+
+
 func _inside_random_looks(run_id: int, total_time: float) -> void:
 	var remaining := total_time
 	while remaining > 0.15:
@@ -309,6 +342,8 @@ func _inside_random_looks(run_id: int, total_time: float) -> void:
 		remaining -= step_time
 
 		var is_tank := _active_drone_name == "tank"
+		var is_quad := _active_drone_name == "quad"
+		var is_steady := is_tank or is_quad
 		if _drone.has_method("eye_focus"):
 			if randf() > 0.2:
 				_drone.call("eye_focus", true, 50.0, randf_range(20.0, 360.0), randf_range(0.8, 1.6))
@@ -316,24 +351,27 @@ func _inside_random_looks(run_id: int, total_time: float) -> void:
 				_drone.call("eye_focus", false, 50.0, -1.0, randf_range(0.9, 1.5))
 		elif _drone.has_method("charge_cannon") and randf() > 0.45:
 			_drone.call("charge_cannon", step_time * 0.85)
+		elif _drone.has_method("quad_scan") and randf() > 0.45:
+			_drone.call("quad_scan", 1.0 if randf() > 0.5 else -1.0)
 
 		var rand_dir := Vector3(
-			randf_range(-1.0, 1.0),
-			randf_range(-0.18, 0.18) if is_tank else randf_range(-0.65, 0.65),
-			randf_range(0.35, 1.0)
+			randf_range(-0.65, 0.65) if is_quad else randf_range(-1.0, 1.0),
+			randf_range(-0.18, 0.18) if is_steady else randf_range(-0.65, 0.65),
+			randf_range(0.45, 1.0)
 		).normalized()
 		var start_rot := _drone.global_transform.basis.orthonormalized()
 		var end_basis := Transform3D().looking_at(rand_dir, Vector3.UP).basis
 		var target_scale := _drone.scale
-		var snap_dur := minf(0.45 if is_tank else 0.14, step_time * (0.75 if is_tank else 0.35))
+		var snap_dur := minf(0.45 if is_tank else (0.32 if is_quad else 0.14), step_time * (0.75 if is_steady else 0.35))
 
 		var look_tw := create_tween()
 		look_tw.tween_method(func(t: float) -> void:
 			if is_instance_valid(_drone):
 				_drone.global_position = _path_follow.global_position
-				_drone.global_transform.basis = start_rot.slerp(end_basis, t)
-				_drone.scale = target_scale
-		, 0.0, 1.0, snap_dur).set_trans(Tween.TRANS_SINE if is_tank else Tween.TRANS_QUART).set_ease(Tween.EASE_IN_OUT if is_tank else Tween.EASE_OUT)
+				if not is_quad:
+					_drone.global_transform.basis = start_rot.slerp(end_basis, t)
+					_drone.scale = target_scale
+		, 0.0, 1.0, snap_dur).set_trans(Tween.TRANS_SINE if is_steady else Tween.TRANS_QUART).set_ease(Tween.EASE_IN_OUT if is_steady else Tween.EASE_OUT)
 		await look_tw.finished
 		if run_id != _sequence_id:
 			return
@@ -356,9 +394,24 @@ func _inside_random_looks(run_id: int, total_time: float) -> void:
 	if _drone.has_method("eye_focus"):
 		_drone.call("eye_focus", false, 80.0)
 
-
 func _eye_look_around(run_id: int, base_pos: Vector3, inward_dir: Vector3) -> void:
 	var is_tank := _active_drone_name == "tank"
+	var is_quad := _active_drone_name == "quad"
+	var is_wing := _active_drone_name == "wing"
+
+	# Wing banks smoothly straight into the door without hovering mid-air
+	if is_wing:
+		if _drone.has_method("wing_bank"):
+			_drone.call("wing_bank", 1.0 if inward_dir.x < 0.0 else -1.0, false)
+		return
+
+	# Quad hovers level and does a quick quadcopter roll-tilt scan—zero hull yaw rotation
+	if is_quad:
+		if _drone.has_method("quad_scan"):
+			_drone.call("quad_scan", 1.0)
+		await get_tree().create_timer(0.45).timeout
+		return
+
 	if is_tank and _drone.has_method("charge_cannon"):
 		_drone.call("charge_cannon", 0.95)
 	var looks := [

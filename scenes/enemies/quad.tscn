@@ -1,8 +1,10 @@
 [gd_scene format=3 uid="uid://dbmbucx30tlt1"]
 
 [ext_resource type="PackedScene" uid="uid://ciqrk05c3ti04" path="res://models/QuadOne.glb" id="1_udnc6"]
+[ext_resource type="Script" path="res://scripts/enemies/quad.gd" id="2_quad_script"]
 
 [node name="QuadOne" unique_id=155865470 instance=ExtResource("1_udnc6")]
+script = ExtResource("2_quad_script")
 
 [node name="Muzzle" type="Node3D" parent="." index="0" unique_id=154997017]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.49018598, -1.1098081)

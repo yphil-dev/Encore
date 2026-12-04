@@ -1,9 +1,10 @@
 [gd_scene format=3 uid="uid://bgbvl8a0wt5n4"]
 
 [ext_resource type="PackedScene" uid="uid://d1h80vp18yxrm" path="res://models/WingOne.glb" id="1_tdtaj"]
+[ext_resource type="Script" path="res://scripts/enemies/wing.gd" id="2_wing_script"]
 
 [node name="WingOne" unique_id=823171261 instance=ExtResource("1_tdtaj")]
-
+script = ExtResource("2_wing_script")
 [node name="Cube" parent="." index="0" unique_id=552693073]
 transform = Transform3D(0.764, 0, 0, 0, 0.55, 0, 0, 0, 3.361, 0, 0, 0)
 

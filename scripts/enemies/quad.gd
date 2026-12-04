@@ -8,6 +8,7 @@ extends Node3D
 @export var max_roll_tilt_deg: float = 20.0
 @export var hover_bob_amplitude: float = 0.06
 @export var hover_bob_speed: float = 3.6
+@export var lock_yaw_in_intro: bool = false
 
 var _rotors: Array[Node3D] = []
 var _prev_pos: Vector3 = Vector3.ZERO
@@ -38,6 +39,9 @@ func _process(delta: float) -> void:
 	if delta <= 0.0:
 		return
 
+	if lock_yaw_in_intro:
+		global_rotation = Vector3.ZERO
+
 	var local_vel := Vector3.ZERO
 	var speed_norm := 0.0
 	if _has_prev_pos:
@@ -50,14 +54,6 @@ func _process(delta: float) -> void:
 
 	var target_throttle := clampf((speed_norm - 1.5) / 16.0, 0.0, 1.0)
 	_throttle = lerpf(_throttle, target_throttle, clampf(delta * 8.0, 0.0, 1.0))
-
-	# Counter-rotate diagonal rotor pairs
-	var spin_rad := lerpf(idle_rotor_rpm, boost_rotor_rpm, _throttle) * delta
-	for i in range(_rotors.size()):
-		var rotor := _rotors[i]
-		if is_instance_valid(rotor):
-			var dir := 1.0 if (i % 2 == 0) else -1.0
-			rotor.rotate_y(spin_rad * dir)
 
 	# Quadcopter aerodynamic tilt: pitch nose down into forward motion, roll into strafe
 	var target_pitch := clampf(local_vel.z * 0.018, -1.0, 1.0) * deg_to_rad(max_pitch_tilt_deg)

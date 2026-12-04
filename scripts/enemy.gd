@@ -31,10 +31,6 @@ static var _last_deploy_voice_ms: int = 0
 static var _active_eye_attacker: WeakRef = null
 static var _eye_turn_sequence: int = 0
 
-var _trail_mesh: ImmediateMesh = null
-var _trail_node: MeshInstance3D = null
-var _trail_points: Array[Vector3] = []
-
 var _halo: MeshInstance3D
 var _rotor_audio: AudioStreamPlayer3D = null
 
@@ -80,8 +76,8 @@ var _deployment_start_speed: float = 0.0
 var _muzzle_mats: Array[StandardMaterial3D] = []
 
 var _center_muzzle: Marker3D = null
-var _center_muzzle_mat: StandardMaterial3D = null
 var _has_missile_cannon: bool = false
+
 var _missile_cadence: float = 0.0
 var _missile_speed: float = 0.0
 var _missile_launch_speed_ratio: float = 0.0
@@ -225,7 +221,6 @@ func _physics_process(delta: float) -> void:
 		global_position += _vel * delta
 		_enforce_player_clearance()
 		_apply_orientation(delta, to_player, prev_vel)
-		_update_propulsion_trail()
 		_clamp_to_arena()
 		return
 
@@ -240,7 +235,6 @@ func _physics_process(delta: float) -> void:
 		_move_enemy(delta)
 		_enforce_player_clearance()
 		_apply_orientation(delta, to_player, prev_vel)
-		_update_missile_cannon(delta, dist)
 		_clamp_to_arena()
 		return
 
@@ -320,7 +314,6 @@ func _physics_process(delta: float) -> void:
 	_move_enemy(delta)
 	_enforce_player_clearance()
 	_apply_orientation(delta, to_player, prev_vel)
-	_update_propulsion_trail()
 
 	if is_instance_valid(_rotor_audio):
 		var spd_ratio := clampf(_vel.length() / maxf(speed, 1.0), 0.0, 1.3)
@@ -403,7 +396,6 @@ func _update_tank_defense(delta: float) -> void:
 	else:
 		_burst_shots_remaining = 0
 
-	_update_propulsion_trail()
 	if is_instance_valid(_rotor_audio):
 		_rotor_audio.pitch_scale = lerpf(_rotor_audio.pitch_scale, 0.85, clampf(delta * 3.0, 0.0, 1.0))
 	_clamp_to_arena()
@@ -518,7 +510,6 @@ func _update_quad_escort(delta: float, to_player: Vector3, dist: float) -> void:
 	_fire_timer -= delta
 	if _fire_timer <= 0.0 and dist < 210.0:
 		_execute_attack_volley(dist)
-	_update_propulsion_trail()
 	_clamp_to_arena()
 
 
@@ -676,7 +667,6 @@ func _update_eye_orbit_behavior(delta: float, to_player: Vector3, dist: float) -
 	_enforce_player_clearance()
 	_apply_eye_orientation(delta, desired_look, snap_rate)
 
-	_update_propulsion_trail()
 	if is_instance_valid(_rotor_audio):
 		var speed_ratio := clampf(_vel.length() / maxf(speed, 1.0), 0.0, 1.3)
 		_rotor_audio.pitch_scale = lerpf(_rotor_audio.pitch_scale, 0.98 + speed_ratio * 0.22, clampf(delta * 6.0, 0.0, 1.0))
@@ -819,6 +809,8 @@ func _update_patrol_and_defend(delta: float, to_player: Vector3, dist: float, pr
 				_wing_evade_direction = (away * 0.78 + side * _strafe_sign + Vector3.UP * 0.18).normalized()
 				_wing_state = WingAttackState.EVADE
 				_wing_state_timer = _wing_post_attack_evasion_duration
+				if is_instance_valid(_model_root) and _model_root.has_method("wing_bank"):
+					_model_root.call("wing_bank", _strafe_sign, true)
 
 		WingAttackState.EVADE:
 			_wing_state_timer -= delta
@@ -832,7 +824,6 @@ func _update_patrol_and_defend(delta: float, to_player: Vector3, dist: float, pr
 				_wing_attack_cooldown = _volley_interval
 
 	_enforce_player_clearance()
-	_update_propulsion_trail()
 	if is_instance_valid(_rotor_audio):
 		var spd_ratio := clampf(_vel.length() / maxf(speed, 1.0), 0.0, 1.3)
 		_rotor_audio.pitch_scale = lerpf(_rotor_audio.pitch_scale, 0.94 + spd_ratio * 0.16, clampf(delta * 5.0, 0.0, 1.0))
@@ -1255,12 +1246,10 @@ func _build_enemy_visual() -> void:
 			_attach_engine_audio("drone_loop", 6.0, 135.0)
 		"tank":
 			_attach_engine_audio("drone_loop", 6.5, 165.0)
-			_init_propulsion_trail(Color("#ff5500"))
 		"eye":
 			_attach_engine_audio("drone_loop", 4.0, 130.0)
 		"wing":
 			_attach_engine_audio("drone_loop", 2.5, 145.0)
-			_init_propulsion_trail(Color("#ff2a55"))
 		_:
 			_attach_engine_audio("drone_loop", 5.0, 125.0)
 
@@ -1371,9 +1360,7 @@ func _apply_custom_tres_materials(mi: MeshInstance3D, folder: String) -> void:
 				m_mat.emission = Color("#ff1a2b")
 				m_mat.emission_energy_multiplier = 0.0
 				mi.set_surface_override_material(s, m_mat)
-				if mi.name == "Cylinder_004":
-					_center_muzzle_mat = m_mat
-				else:
+				if mi.name != "Cylinder_004":
 					_muzzle_mats.append(m_mat)
 			else:
 				mi.set_surface_override_material(s, loaded_mat)
@@ -1562,53 +1549,6 @@ func _get_squad_steering() -> Vector3:
 	return steer
 
 
-func _init_propulsion_trail(trail_color: Color) -> void:
-	_trail_mesh = ImmediateMesh.new()
-	_trail_node = MeshInstance3D.new()
-	_trail_node.mesh = _trail_mesh
-	_trail_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.vertex_color_use_as_albedo = true
-	mat.albedo_color = trail_color
-	_trail_node.material_override = mat
-	get_tree().current_scene.add_child(_trail_node)
-
-
-func _update_propulsion_trail() -> void:
-	if _trail_mesh == null or not is_instance_valid(_trail_node):
-		return
-	var exhaust_pos := global_position + global_transform.basis.z * (1.1 * scale.x)
-	if _trail_points.is_empty() or _trail_points[0].distance_squared_to(exhaust_pos) > 0.35:
-		_trail_points.push_front(exhaust_pos)
-		if _trail_points.size() > 14:
-			_trail_points.pop_back()
-	_trail_mesh.clear_surfaces()
-	if _trail_points.size() < 2:
-		return
-	var cam := get_viewport().get_camera_3d()
-	var cam_pos := cam.global_position if is_instance_valid(cam) else global_position + Vector3.UP * 20.0
-	_trail_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-	var total := float(_trail_points.size() - 1)
-	for i in range(_trail_points.size()):
-		var t := 1.0 - (float(i) / total)
-		var p := _trail_points[i]
-		var tangent := (_trail_points[maxi(0, i - 1)] - _trail_points[mini(_trail_points.size() - 1, i + 1)]).normalized()
-		if tangent.length_squared() < 0.01:
-			tangent = Vector3.FORWARD
-		var to_cam := (cam_pos - p).normalized()
-		var side := tangent.cross(to_cam).normalized() * (0.55 * t)
-		var col := Color(0.2, 0.85, 1.0, t * 0.75)
-		_trail_mesh.surface_set_color(col)
-		_trail_mesh.surface_add_vertex(p - side)
-		_trail_mesh.surface_set_color(col)
-		_trail_mesh.surface_add_vertex(p + side)
-	_trail_mesh.surface_end()
-
-
 func _exit_tree() -> void:
 	if attack_mode == "eye_orbit":
 		_set_eye_focus(false)
@@ -1620,9 +1560,9 @@ func _exit_tree() -> void:
 				escort.set("_escort_tank", null)
 				escort.set("_escort_slot", 0)
 		_tank_escorts.clear()
-	if is_instance_valid(_trail_node):
-		_trail_node.queue_free()
 
+
+var _tank_charge_started: bool = false
 
 func _update_missile_cannon(delta: float, dist: float) -> void:
 	if not _has_missile_cannon:
@@ -1630,27 +1570,18 @@ func _update_missile_cannon(delta: float, dist: float) -> void:
 	var reload_duration := maxf(_missile_cadence, 0.05)
 	_missile_timer -= delta
 
-	# Visual charge-up pulse on Muzzle/Center during the final 1.4s before firing
-	if is_instance_valid(_center_muzzle_mat):
-		var charge_window := minf(1.4, reload_duration * 0.65)
-		if _missile_timer > 0.0 and _missile_timer <= charge_window:
-			var charge_t := 1.0 - (_missile_timer / charge_window) # 0.0 -> 1.0
-			var pulse_freq := lerpf(6.0, 24.0, charge_t)
-			var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.001 * TAU * pulse_freq)
-			_center_muzzle_mat.albedo_color = Color("#3a0d14").lerp(Color("#ff5500"), charge_t * (0.4 + 0.6 * pulse))
-			_center_muzzle_mat.emission = Color("#ff4400")
-			_center_muzzle_mat.emission_energy_multiplier = charge_t * (1.2 + 3.8 * pulse)
-		elif _missile_timer > charge_window:
-			_center_muzzle_mat.albedo_color = Color("#3a0d14")
-			_center_muzzle_mat.emission_energy_multiplier = 0.0
+	var charge_window := minf(1.4, reload_duration * 0.65)
+	if not _tank_charge_started and _missile_timer > 0.0 and _missile_timer <= charge_window:
+		_tank_charge_started = true
+		if is_instance_valid(_model_root) and _model_root.has_method("charge_cannon"):
+			_model_root.call("charge_cannon", charge_window)
 
 	if _missile_timer <= 0.0 and dist < 260.0 and is_instance_valid(_player):
-		# Drone must orient its -Z nose toward the player before firing!
 		var muzzle_node: Node3D = _center_muzzle if is_instance_valid(_center_muzzle) else self
 		var muzzle_fwd := -muzzle_node.global_transform.basis.z.normalized()
 		var to_target := (_player.global_position - muzzle_node.global_position).normalized()
 		if muzzle_fwd.dot(to_target) < 0.90:
-			_missile_timer = _missile_alignment_retry # Hold fire at full charge until rotated into alignment
+			_missile_timer = _missile_alignment_retry
 			return
 
 		var homing_target: Node3D = _player if _missile_is_homing else null
@@ -1668,9 +1599,5 @@ func _update_missile_cannon(delta: float, dist: float) -> void:
 			self
 		)
 		SFX.play("enemy_laser", -2.0, -0.25)
-		if is_instance_valid(_center_muzzle_mat):
-			_center_muzzle_mat.albedo_color = Color("#ff2200")
-			_center_muzzle_mat.emission_energy_multiplier = 6.0
-			var tw := create_tween()
-			tw.tween_property(_center_muzzle_mat, "emission_energy_multiplier", 0.0, 0.25)
+		_tank_charge_started = false
 		_missile_timer = reload_duration
