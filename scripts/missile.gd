@@ -155,12 +155,13 @@ func _check_player_hits(old_pos: Vector3, new_pos: Vector3) -> bool:
 
 
 func _check_enemy_hits(old_pos: Vector3, new_pos: Vector3) -> bool:
-	# 1. Hit PlayerShip
-	if is_instance_valid(target) and target is Node3D:
-		var hit_pt := Geometry3D.get_closest_point_to_segment(target.global_position, old_pos, new_pos)
-		if hit_pt.distance_to(target.global_position) <= 2.8:
-			if target.has_method("take_damage"):
-				target.take_damage(damage, hit_pt)
+	# 1. Hit PlayerShip (handles both homing and unguided enemy missiles)
+	var player_node: Node3D = target if is_instance_valid(target) else (get_tree().current_scene.get_node_or_null("PlayerShip") as Node3D)
+	if is_instance_valid(player_node):
+		var hit_pt := Geometry3D.get_closest_point_to_segment(player_node.global_position, old_pos, new_pos)
+		if hit_pt.distance_to(player_node.global_position) <= 2.8:
+			if player_node.has_method("take_damage"):
+				player_node.take_damage(damage, hit_pt)
 			SFX.play("explosion", 0.5, 0.1)
 			return true
 
@@ -169,10 +170,64 @@ func _check_enemy_hits(old_pos: Vector3, new_pos: Vector3) -> bool:
 		if is_instance_valid(p) and p.has_method("check_segment_hit"):
 			var res = p.check_segment_hit(old_pos, new_pos)
 			if res != null:
+				var hit_pos: Vector3 = res if res is Vector3 else new_pos
+				_spawn_wall_sparks(hit_pos, -vel.normalized())
 				SFX.play("hull_hit", -2.0, 0.1)
 				return true
 
+	# 3. Block on RoomTunnel walls, ArenaBounds walls/floor/ceiling, or sphere shell
+	if str(GameData.get_level_data().get("room_shape", "cube")) == "sphere" and new_pos.length() >= 155.0:
+		_spawn_wall_sparks(new_pos.normalized() * 155.0, -new_pos.normalized())
+		SFX.play("hull_hit", -3.0, 0.1)
+		return true
+
+	var space_state := get_world_3d().direct_space_state
+	var ray := PhysicsRayQueryParameters3D.create(old_pos, new_pos)
+	ray.collide_with_bodies = true
+	ray.collide_with_areas = false
+	if is_instance_valid(shooter) and shooter is CollisionObject3D:
+		ray.exclude = [(shooter as CollisionObject3D).get_rid()]
+	var wall_hit := space_state.intersect_ray(ray)
+	if not wall_hit.is_empty():
+		_spawn_wall_sparks(wall_hit.get("position", new_pos), wall_hit.get("normal", -vel.normalized()))
+		SFX.play("hull_hit", -3.0, 0.1)
+		return true
+
 	return false
+
+
+func _spawn_wall_sparks(pos: Vector3, normal: Vector3) -> void:
+	var root := get_tree().current_scene
+	if root == null:
+		return
+	var dir := normal.normalized() if normal.length_squared() > 0.001 else Vector3.UP
+	var particles := GPUParticles3D.new()
+	particles.amount = 22
+	particles.lifetime = 0.34
+	particles.one_shot = true
+	particles.explosiveness = 0.95
+	particles.emitting = true
+
+	var p_mat := ParticleProcessMaterial.new()
+	p_mat.direction = dir
+	p_mat.spread = 65.0
+	p_mat.initial_velocity_min = 16.0
+	p_mat.initial_velocity_max = 36.0
+	p_mat.gravity = Vector3(0.0, -14.0, 0.0)
+	p_mat.color = Color(trail_color.r * 1.6, trail_color.g * 1.6, trail_color.b * 1.6, 1.0)
+	particles.process_material = p_mat
+
+	var spark_mesh := BoxMesh.new()
+	spark_mesh.size = Vector3(0.16, 0.16, 0.7)
+	var mesh_mat := StandardMaterial3D.new()
+	mesh_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mesh_mat.albedo_color = Color(trail_color.r * 1.8, trail_color.g * 1.8, trail_color.b * 1.8, 1.0)
+	spark_mesh.material = mesh_mat
+	particles.draw_pass_1 = spark_mesh
+
+	root.add_child(particles)
+	particles.global_position = pos + dir * 0.2
+	particles.finished.connect(particles.queue_free)
 
 
 func _spawn_puff(pos: Vector3, vel_vec: Vector3, col: Color) -> void:

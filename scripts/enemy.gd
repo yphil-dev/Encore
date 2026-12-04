@@ -802,7 +802,8 @@ func _enforce_enemy_separation() -> void:
 		if other == self or not (other is Node3D) or other.is_queued_for_deletion():
 			continue
 		var other_node := other as Node3D
-		if float(other_node.get("_deployment_timer")) > 0.0:
+		var dep_val = other_node.get("_deployment_timer")
+		if dep_val != null and float(dep_val) > 0.0:
 			continue
 		var other_radius := float(other_node.call("_get_enemy_body_radius")) if other_node.has_method("_get_enemy_body_radius") else (3.5 * other_node.scale.x)
 		var min_dist := my_radius + other_radius + 1.5

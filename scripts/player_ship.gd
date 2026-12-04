@@ -949,25 +949,24 @@ func _handle_weapons(delta: float) -> void:
 			_bolts.remove_at(i)
 			continue
 
-		# 3. Check Arena Walls / Floor / Ceiling (or Sphere Shell on Sector 05)
-		if str(GameData.get_level_data().get("room_shape", "cube")) == "sphere":
-			if hit_segment_end.length() >= 155.0:
-				_spawn_big_impact_flare(hit_segment_end.normalized() * 155.0, Color(1.0, 0.18, 0.65, 1.0))
-				node.queue_free()
-				_bolts.remove_at(i)
-				continue
-		else:
-			var space_state := get_world_3d().direct_space_state
-			var query := PhysicsRayQueryParameters3D.create(hit_segment_start, hit_segment_end)
-			query.exclude = Array([get_rid()], TYPE_RID, "", null)
-			query.collide_with_bodies = true
-			var ray_hit := space_state.intersect_ray(query)
-			if not ray_hit.is_empty():
-				var wall_pos: Vector3 = ray_hit.get("position")
-				_spawn_big_impact_flare(wall_pos, Color(1.0, 0.3, 0.7, 1.0))
-				node.queue_free()
-				_bolts.remove_at(i)
-				continue
+		# 3. Check RoomTunnel / Arena Walls / Floor / Ceiling (plus Sphere Shell on Sector 05)
+		var space_state := get_world_3d().direct_space_state
+		var query := PhysicsRayQueryParameters3D.create(hit_segment_start, hit_segment_end)
+		query.exclude = Array([get_rid()], TYPE_RID, "", null)
+		query.collide_with_bodies = true
+		var ray_hit := space_state.intersect_ray(query)
+		if not ray_hit.is_empty():
+			var wall_pos: Vector3 = ray_hit.get("position")
+			_spawn_big_impact_flare(wall_pos, Color(1.0, 0.3, 0.7, 1.0))
+			node.queue_free()
+			_bolts.remove_at(i)
+			continue
+
+		if str(GameData.get_level_data().get("room_shape", "cube")) == "sphere" and hit_segment_end.length() >= 155.0:
+			_spawn_big_impact_flare(hit_segment_end.normalized() * 155.0, Color(1.0, 0.18, 0.65, 1.0))
+			node.queue_free()
+			_bolts.remove_at(i)
+			continue
 
 		if b["life"] <= 0.0:
 			node.queue_free()
