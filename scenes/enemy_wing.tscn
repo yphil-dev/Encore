@@ -3,6 +3,13 @@
 [ext_resource type="PackedScene" uid="uid://d2ejj71di1jbp" path="res://scenes/enemy.tscn" id="1_itynt"]
 [ext_resource type="PackedScene" uid="uid://bgbvl8a0wt5n4" path="res://scenes/enemies/wing.tscn" id="2_qdujn"]
 
+[sub_resource type="BoxShape3D" id="BoxShape3D_ibab6"]
+size = Vector3(7.9261475, 3.2454834, 9.814148)
+
 [node name="EnemyWing" unique_id=1709268551 instance=ExtResource("1_itynt")]
+
+[node name="CollisionShape3D" parent="." index="0" unique_id=880951530]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0138549805, 0.55145264, 0.36380005)
+shape = SubResource("BoxShape3D_ibab6")
 
 [node name="ModelRoot" parent="." index="1" unique_id=823171261 instance=ExtResource("2_qdujn")]

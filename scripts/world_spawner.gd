@@ -176,7 +176,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if OS.has_feature("release"):
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_Y:
-		spawn_squadron_by_name("eye")
+		spawn_squadron_by_name("tank")
 		get_viewport().set_input_as_handled()
 
 
@@ -210,8 +210,10 @@ func spawn_squadron_by_name(target_name: String) -> void:
 		Vector2(16.0, 3.5),
 		Vector2(0.0, 7.0),
 	]
+	var scene_path := str(entry.get("scene_path", ""))
+	var spawn_scene: PackedScene = (load(scene_path) as PackedScene) if scene_path != "" else enemy_scene
 	for i in range(count):
-		var drone := enemy_scene.instantiate() as Node3D
+		var drone := spawn_scene.instantiate() as Node3D
 		drone.set("debug_catalog_index", cat_idx)
 		get_tree().current_scene.add_child(drone)
 		var off: Vector2 = offsets[i % offsets.size()]
@@ -235,7 +237,6 @@ func _random_air_pos(min_y: float = 8.0, max_y: float = 65.0) -> Vector3:
 		_rng.randf_range(min_y, max_y),
 		_rng.randf_range(-area_radius, area_radius)
 	)
-
 
 
 func _spawn_asteroids() -> void:

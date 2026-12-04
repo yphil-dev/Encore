@@ -639,10 +639,12 @@ void fragment() {
 			port_right = Vector3.RIGHT
 		var port_up := port_right.cross(world_normal).normalized()
 
+		var chosen_scene_path := str(chosen_entry.get("scene_path", ""))
+		var chosen_scene: PackedScene = (load(chosen_scene_path) as PackedScene) if chosen_scene_path != "" else enemy_scene
 		for i in range(squad_count):
 			if _dying or not is_instance_valid(self):
 				break
-			var enemy: Area3D = enemy_scene.instantiate()
+			var enemy: Area3D = chosen_scene.instantiate()
 			enemy.set("debug_catalog_index", catalog_idx)
 			get_parent().add_child(enemy)
 

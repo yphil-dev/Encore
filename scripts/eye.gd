@@ -5,10 +5,14 @@ extends Node3D
 @export var auto_focus: bool = true
 @export var focus_distance: float = 35.0
 @export var release_distance: float = 50.0
-@export var gun_focus_rotation_degrees: float = -28.0
+@export var focus_full_rotation_degrees: float = -360.0
+@export var focus_hunt_rotation_degrees: float = 105.0
 @export var pupil_rest_z: float = -1.6
 @export var pupil_focus_z: float = -1.4
-@export var focus_duration: float = 0.62
+@export var pupil_hunt_z: float = -1.5
+@export var focus_acquire_duration: float = 0.28
+@export var focus_overshoot_duration: float = 0.14
+@export var focus_lock_duration: float = 0.20
 @export var release_duration: float = 0.78
 
 @onready var _eye_gun: Node3D = get_node_or_null("EyeGun")
@@ -75,16 +79,40 @@ func _animate_focus(enabled: bool) -> void:
 	if is_instance_valid(_focus_tween):
 		_focus_tween.kill()
 
-	var target_rotation_z := _gun_rest_rotation_z
-	var target_pupil_z := pupil_rest_z
-	var duration := release_duration
-	if enabled:
-		target_rotation_z += deg_to_rad(gun_focus_rotation_degrees)
-		target_pupil_z = pupil_focus_z
-		duration = focus_duration
+	if not enabled:
+		# Collapse completed revolutions before returning so release never unwinds a full turn.
+		_eye_gun.rotation.z = _gun_rest_rotation_z + wrapf(
+			_eye_gun.rotation.z - _gun_rest_rotation_z,
+			-PI,
+			PI
+		)
+		_focus_tween = create_tween().set_parallel(true)
+		_focus_tween.tween_property(_eye_gun, "rotation:z", _gun_rest_rotation_z, release_duration) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		_focus_tween.tween_property(_pupil, "position:z", pupil_rest_z, release_duration) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		return
 
-	_focus_tween = create_tween().set_parallel(true)
-	_focus_tween.tween_property(_eye_gun, "rotation:z", target_rotation_z, duration) \
-		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT if enabled else Tween.EASE_IN_OUT)
-	_focus_tween.tween_property(_pupil, "position:z", target_pupil_z, duration) \
-		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT if enabled else Tween.EASE_IN_OUT)
+	var full_turn_target := _gun_rest_rotation_z + deg_to_rad(focus_full_rotation_degrees)
+	var overshoot_target := full_turn_target + deg_to_rad(focus_hunt_rotation_degrees)
+
+	_focus_tween = create_tween()
+	# Acquire: pupil drives inward while the brows complete one full roll.
+	_focus_tween.tween_property(_eye_gun, "rotation:z", full_turn_target, focus_acquire_duration) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_focus_tween.parallel().tween_property(_pupil, "position:z", pupil_focus_z, focus_acquire_duration) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	# Overshoot: autofocus hunts backward with a short counter-rotation.
+	_focus_tween.tween_property(_eye_gun, "rotation:z", overshoot_target, focus_overshoot_duration) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_focus_tween.parallel().tween_property(_pupil, "position:z", pupil_hunt_z, focus_overshoot_duration) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	# Lock: return the brows to the completed-turn orientation as the pupil settles.
+	_focus_tween.tween_property(_eye_gun, "rotation:z", full_turn_target, focus_lock_duration) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_focus_tween.parallel().tween_property(_pupil, "position:z", pupil_focus_z, focus_lock_duration) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_focus_tween.tween_callback(func() -> void:
+		if is_instance_valid(_eye_gun):
+			_eye_gun.rotation.z = _gun_rest_rotation_z
+	)

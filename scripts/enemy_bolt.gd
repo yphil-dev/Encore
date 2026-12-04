@@ -47,17 +47,3 @@ func _physics_process(delta: float) -> void:
 				player.take_damage(1)
 			queue_free()
 			return
-
-	# 2. Check profile-controlled friendly-fire vulnerability.
-	for node in get_tree().get_nodes_in_group("enemies"):
-		if not is_instance_valid(node) or node == shooter or not (node is Node3D):
-			continue
-		if not bool(node.get("friendly_fire_vulnerable")):
-			continue
-		var enemy_node := node as Node3D
-		var closest_e := Geometry3D.get_closest_point_to_segment(enemy_node.global_position, old_pos, new_pos)
-		if closest_e.distance_to(enemy_node.global_position) <= 3.2:
-			if enemy_node.has_method("register_hit"):
-				enemy_node.register_hit(old_pos, 1)
-			queue_free()
-			return
