@@ -101,6 +101,10 @@ var _laser_was_pressed: bool = false
 var _overheat_click_timer: float = 0.0
 
 var _bolts: Array[Dictionary] = []
+var _laser_core_mesh: BoxMesh
+var _laser_glow_mesh: BoxMesh
+var _laser_core_material: StandardMaterial3D
+var _laser_glow_material: StandardMaterial3D
 
 var _reticle_root: Node3D
 var _reticle_mat: StandardMaterial3D
@@ -199,6 +203,7 @@ func _ready() -> void:
 	_update_hull_damage_state()
 
 	_build_reticle()
+	_init_laser_bolt_resources()
 	var hurtbox := Area3D.new()
 	var hurt_col := CollisionShape3D.new()
 	var hurt_sphere := SphereShape3D.new()
@@ -974,34 +979,37 @@ func _handle_weapons(delta: float) -> void:
 			_bolts.remove_at(i)
 
 
+func _init_laser_bolt_resources() -> void:
+	_laser_core_material = StandardMaterial3D.new()
+	_laser_core_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_laser_core_material.albedo_color = laser_core_color
+	_laser_core_material.emission_enabled = true
+	_laser_core_material.emission = Color(1.0, 0.42, 0.92)
+	_laser_core_material.emission_energy_multiplier = 4.0
+
+	_laser_glow_material = StandardMaterial3D.new()
+	_laser_glow_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_laser_glow_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_laser_glow_material.albedo_color = laser_glow_color
+	_laser_glow_material.emission_enabled = true
+	_laser_glow_material.emission = Color(1.0, 0.08, 0.58)
+	_laser_glow_material.emission_energy_multiplier = 2.2
+
+	_laser_core_mesh = BoxMesh.new()
+	_laser_core_mesh.size = laser_core_size
+	_laser_core_mesh.material = _laser_core_material
+	_laser_glow_mesh = BoxMesh.new()
+	_laser_glow_mesh.size = laser_glow_size
+	_laser_glow_mesh.material = _laser_glow_material
+
+
 func _spawn_laser_bolt(muzzle_pos: Vector3) -> void:
 	var root := Node3D.new()
-
 	var core_mi := MeshInstance3D.new()
-	var core_box := BoxMesh.new()
-	core_box.size = laser_core_size
-	var core_mat := StandardMaterial3D.new()
-	core_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	core_mat.albedo_color = laser_core_color
-	core_mat.emission_enabled = true
-	core_mat.emission = Color(1.0, 0.42, 0.92)
-	core_mat.emission_energy_multiplier = 4.0
-	core_box.material = core_mat
-	core_mi.mesh = core_box
+	core_mi.mesh = _laser_core_mesh
 	root.add_child(core_mi)
-
 	var glow_mi := MeshInstance3D.new()
-	var glow_box := BoxMesh.new()
-	glow_box.size = laser_glow_size
-	var glow_mat := StandardMaterial3D.new()
-	glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glow_mat.albedo_color = laser_glow_color
-	glow_mat.emission_enabled = true
-	glow_mat.emission = Color(1.0, 0.08, 0.58)
-	glow_mat.emission_energy_multiplier = 2.2
-	glow_box.material = glow_mat
-	glow_mi.mesh = glow_box
+	glow_mi.mesh = _laser_glow_mesh
 	root.add_child(glow_mi)
 
 	if is_instance_valid(_gun_pod_mat):
