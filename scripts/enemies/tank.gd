@@ -8,10 +8,45 @@ extends Node3D
 var _center_muzzle_mat: StandardMaterial3D = null
 var _charge_tween: Tween = null
 var _is_charging: bool = false
+var _rumble_player: AudioStreamPlayer = null
+var _base_pitch: float = 1.0
+var _prev_pos: Vector3 = Vector3.ZERO
+var _has_prev_pos: bool = false
+var _move_energy: float = 0.0
 
 
 func _ready() -> void:
 	_find_center_muzzle_material(self)
+	if is_instance_valid(SFX):
+		var stream := SFX.get_stream("tank_rumble")
+		if stream != null:
+			_base_pitch = randf_range(0.95, 1.05)
+			_rumble_player = AudioStreamPlayer.new()
+			_rumble_player.bus = &"SFX" if AudioServer.get_bus_index(&"SFX") != -1 else &"Master"
+			_rumble_player.stream = stream
+			_rumble_player.pitch_scale = _base_pitch
+			_rumble_player.volume_db = -10.0
+			add_child(_rumble_player)
+			_rumble_player.play(randf())
+
+
+func _process(delta: float) -> void:
+	if delta <= 0.0 or not is_instance_valid(_rumble_player):
+		return
+	var speed := (global_position - _prev_pos).length() / delta if _has_prev_pos else 0.0
+	_prev_pos = global_position
+	_has_prev_pos = true
+
+	var target_energy := clampf((speed - 0.5) / 14.0, 0.0, 1.0)
+	_move_energy = lerpf(_move_energy, target_energy, clampf(delta * 5.0, 0.0, 1.0))
+
+	if not _rumble_player.playing:
+		_rumble_player.play(randf())
+	var charge_spool := 0.18 if _is_charging else 0.0
+	var target_pitch := _base_pitch * lerpf(0.92, 1.15, _move_energy + charge_spool)
+	var target_vol := lerpf(-10.0, -4.5, _move_energy + charge_spool)
+	_rumble_player.pitch_scale = lerpf(_rumble_player.pitch_scale, target_pitch, clampf(delta * 6.0, 0.0, 1.0))
+	_rumble_player.volume_db = lerpf(_rumble_player.volume_db, target_vol, clampf(delta * 6.0, 0.0, 1.0))
 
 
 func _find_center_muzzle_material(node: Node) -> void:
@@ -33,13 +68,11 @@ func _find_center_muzzle_material(node: Node) -> void:
 		_find_center_muzzle_material(child)
 
 
-## Heavy hydraulic/capacitor charge-up pulse on the center missile cannon (used in intro & combat)
+## Heavy avionic spool-up & muzzle glow pulse on the center missile cannon
 func charge_cannon(duration: float = 1.2) -> void:
 	if is_instance_valid(_charge_tween):
 		_charge_tween.kill()
 	_is_charging = true
-	if is_inside_tree() and is_instance_valid(SFX):
-		SFX.play("hull_hit", -12.0, -0.35)
 
 	_charge_tween = create_tween()
 	_charge_tween.tween_method(func(t: float) -> void:

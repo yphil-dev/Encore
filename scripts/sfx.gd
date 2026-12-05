@@ -104,6 +104,7 @@ func _ready() -> void:
 	_sounds["radio_squelch"] = _gen_radio_squelch()
 	_sounds["ship_intro"] = _gen_ship_intro()
 	_sounds["quad_wind"] = _gen_quad_wind()
+	_sounds["tank_rumble"] = _gen_tank_rumble()
 	_sounds["eye_hum"] = _gen_eye_hum()
 	_sounds["eye_click"] = _gen_eye_click()
 	_sounds["eye_lens_whir"] = _gen_eye_lens_whir()
@@ -1469,6 +1470,46 @@ func _gen_quad_wind(volume_db: float = -6.0) -> AudioStreamWAV:
 		var wind_wash := (bp1 * 0.46 + bp2 * 0.24) * air_flutter
 
 		var sig := tanh((soft_hum + wind_wash) * 1.1) * 0.68 * gain
+		var s16 := int(clampf(sig, -1.0, 1.0) * 32767.0)
+		data[i * 2] = s16 & 0xFF
+		data[i * 2 + 1] = (s16 >> 8) & 0xFF
+
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = sample_rate
+	wav.stereo = false
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = samples
+	wav.data = data
+	wav.set_meta(&"volume_db", volume_db)
+	return wav
+
+
+func _gen_tank_rumble(volume_db: float = -2.0) -> AudioStreamWAV:
+	# Seamless 1.0s heavy avionic gunship turbine + deep rotor-blade thump (KISS, audible on all speakers)
+	var sample_rate := 22050
+	var duration := 1.0
+	var samples := int(sample_rate * duration)
+	var data := PackedByteArray()
+	data.resize(samples * 2)
+
+	var gain := db_to_linear(volume_db)
+	var lp := 0.0
+
+	for i in range(samples):
+		var t := float(i) / float(sample_rate)
+
+		# 1. Heavy avionic twin-turbine core (76 Hz + 114 Hz fifth + 152 Hz octave)
+		var turb := sin(TAU * 76.0 * t) * 0.45 + sin(TAU * 114.0 * t) * 0.30 + sin(TAU * 152.0 * t) * 0.18
+
+		# 2. Slow, heavy gunship rotor-blade thump (11 Hz pulse)
+		var blade_thump := 0.72 + 0.28 * sin(TAU * 11.0 * t)
+
+		# 3. Warm jet-wash air rumble (low-passed noise around ~220 Hz)
+		lp = lerpf(lp, randf_range(-1.0, 1.0), 0.075)
+
+		var sig := tanh((turb * blade_thump + lp * 0.55) * 1.25) * 0.78 * gain
 		var s16 := int(clampf(sig, -1.0, 1.0) * 32767.0)
 		data[i * 2] = s16 & 0xFF
 		data[i * 2 + 1] = (s16 >> 8) & 0xFF
