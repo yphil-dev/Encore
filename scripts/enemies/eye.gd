@@ -1,10 +1,6 @@
 class_name EyeVisual
 extends Node3D
 
-@export_group("Eye Exhaust")
-@export var idle_trail_color: Color = Color(0.15, 1.45, 2.2, 0.95)
-@export var boost_trail_color: Color = Color(2.4, 0.9, 0.1, 1.0)
-
 @export_group("Eye Focus")
 @export var auto_focus: bool = true
 @export var focus_distance: float = 35.0
@@ -14,18 +10,15 @@ extends Node3D
 
 @onready var _eye_gun: Node3D = get_node_or_null("EyeGun")
 @onready var _pupil: Node3D = get_node_or_null("EyeGun/Pupil")
-@onready var _exhaust_blades: Node3D = get_node_or_null("ExhaustBlades")
+@onready var _exhaust: ExhaustVisual = get_node_or_null("Exhaust") as ExhaustVisual
 
 var _focus_target: Node3D = null
 var _focus_tween: Tween = null
 var _gun_zero_rotation_z: float = 0.0
 var _lens_angle: float = 0.0 # Strictly bounded [0.0 .. TAU] (0° to 360°)
 var _is_focused: bool = false
-var _prev_pos: Vector3 = Vector3.ZERO
-var _has_prev_pos: bool = false
 var _prev_spd: float = 0.0
 var _heat: float = 0.0
-var _blade_mat: StandardMaterial3D = null
 var _hum_player: AudioStreamPlayer = null
 var _whir_player: AudioStreamPlayer = null
 var _was_moving: bool = false
@@ -36,43 +29,14 @@ func _ready() -> void:
 		_gun_zero_rotation_z = _eye_gun.rotation.z
 	_set_lens_angle(0.0)
 	_init_eye_audio()
-	if is_instance_valid(_exhaust_blades):
-		_blade_mat = StandardMaterial3D.new()
-		_blade_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_blade_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_blade_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		_blade_mat.albedo_color = Color(0.0, 0.85, 1.0, 1.0)
-
-		var grad := Gradient.new()
-		grad.colors = PackedColorArray([Color(1.0, 1.0, 1.0, 1.0), Color(1.0, 1.0, 1.0, 0.0)])
-		var grad_tex := GradientTexture2D.new()
-		grad_tex.gradient = grad
-		grad_tex.fill_from = Vector2(0.0, 0.0)
-		grad_tex.fill_to = Vector2(1.0, 0.0)
-		_blade_mat.albedo_texture = grad_tex
-
-		for child in _exhaust_blades.get_children():
-			if child is MeshInstance3D:
-				(child as MeshInstance3D).material_override = _blade_mat
-
 	if _is_focused:
 		eye_focus(true)
 
 
 func _process(delta: float) -> void:
-	if is_instance_valid(_blade_mat) and delta > 0.0:
-		if _has_prev_pos:
-			var scale_x := maxf(global_transform.basis.get_scale().x, 0.001)
-			var spd := (global_position.distance_to(_prev_pos) / delta) / scale_x
-			var target_heat := clampf((spd - 3.5) / 14.0, 0.0, 1.0)
-			_heat = lerpf(_heat, target_heat, clampf(delta * 10.0, 0.0, 1.0))
-			var col_idle := Color(0.0, 0.85, 1.0, 1.0) if idle_trail_color == Color(0, 0, 0, 1) else idle_trail_color
-			var col_boost := Color(1.0, 0.45, 0.0, 1.0) if boost_trail_color == Color(0, 0, 0, 1) else boost_trail_color
-			_blade_mat.albedo_color = col_idle.lerp(col_boost, _heat)
-			_update_eye_motor_audio(spd, delta)
-
-		_prev_pos = global_position
-		_has_prev_pos = true
+	if is_instance_valid(_exhaust) and delta > 0.0:
+		_heat = _exhaust.intensity
+		_update_eye_motor_audio(_exhaust.current_speed, delta)
 
 	if not auto_focus:
 		return
