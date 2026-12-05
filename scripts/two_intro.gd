@@ -38,8 +38,11 @@ func _spawn_drone() -> void:
 	if is_instance_valid(_drone):
 		_drone.queue_free()
 		_drone = null
-	var entry: Dictionary = DRONE_ROSTER[_roster_index % DRONE_ROSTER.size()]
-	_roster_index += 1
+	var next_idx := randi() % DRONE_ROSTER.size()
+	if DRONE_ROSTER.size() > 1 and next_idx == _roster_index:
+		next_idx = (next_idx + 1 + randi() % (DRONE_ROSTER.size() - 1)) % DRONE_ROSTER.size()
+	_roster_index = next_idx
+	var entry: Dictionary = DRONE_ROSTER[_roster_index]
 	var packed := load(str(entry["path"])) as PackedScene
 	if packed == null:
 		return
@@ -303,10 +306,15 @@ func _wing_avionic_patrol(run_id: int, start_ratio: float, end_ratio: float, dur
 		var r1: float = seg["to"]
 		var seg_dur: float = seg["dur"]
 		var prev_pos := _drone.global_position
+		var last_msec := Time.get_ticks_msec()
 		var seg_tw := create_tween()
 		seg_tw.tween_method(func(r: float) -> void:
 			_path_follow.progress_ratio = r
 			if is_instance_valid(_drone):
+				var now_msec := Time.get_ticks_msec()
+				var dt := clampf(float(now_msec - last_msec) * 0.001, 0.001, 0.05)
+				last_msec = now_msec
+
 				var cur_pos := _path_follow.global_position
 				_drone.global_position = cur_pos
 				var flat_tangent := cur_pos - prev_pos
@@ -315,8 +323,11 @@ func _wing_avionic_patrol(run_id: int, start_ratio: float, end_ratio: float, dur
 					var flat_fwd := flat_tangent.normalized()
 					var target_basis := Transform3D().looking_at(flat_fwd, Vector3.UP).basis
 					var cur_rot := _drone.global_transform.basis.orthonormalized()
+					var angle_diff := cur_rot.get_rotation_quaternion().angle_to(target_basis.get_rotation_quaternion())
+					var max_step := deg_to_rad(55.0) * dt
+					var weight := 1.0 if angle_diff <= 0.0001 else minf(1.0, max_step / angle_diff)
 					var s := _drone.scale
-					_drone.global_transform.basis = cur_rot.slerp(target_basis, 0.25)
+					_drone.global_transform.basis = cur_rot.slerp(target_basis, weight)
 					_drone.scale = s
 					var stabilized_rotation := _drone.global_rotation
 					stabilized_rotation.x = 0.0
@@ -333,6 +344,7 @@ func _wing_avionic_patrol(run_id: int, start_ratio: float, end_ratio: float, dur
 
 func _inside_random_looks(run_id: int, total_time: float) -> void:
 	var remaining := total_time
+	var prev_pos := _drone.global_position if is_instance_valid(_drone) else Vector3.ZERO
 	while remaining > 0.15:
 		if run_id != _sequence_id:
 			return
@@ -341,26 +353,44 @@ func _inside_random_looks(run_id: int, total_time: float) -> void:
 		var step_time := minf(remaining, randf_range(0.45, 0.75))
 		remaining -= step_time
 
+		var cur_pos := _drone.global_position
+		var travel_dir := cur_pos - prev_pos
+		prev_pos = cur_pos
+		if travel_dir.length_squared() < 0.00001:
+			travel_dir = Vector3.RIGHT
+		else:
+			travel_dir = travel_dir.normalized()
+
 		var is_tank := _active_drone_name == "tank"
 		var is_quad := _active_drone_name == "quad"
 		var is_steady := is_tank or is_quad
+
+		# 45% Camera, 35% Where it's going, 20% Where it came from
+		var cam_pos := _get_camera_look_point()
+		var roll := randf()
+		var look_at_cam := roll < 0.45
+		var target_pt := cam_pos if look_at_cam else (
+			cur_pos + travel_dir * 0.85 if roll < 0.80 else
+			cur_pos - travel_dir * 0.85
+		)
+		if is_steady:
+			target_pt.y = lerpf(cur_pos.y, target_pt.y, 0.25)
+
 		if _drone.has_method("eye_focus"):
-			if randf() > 0.2:
-				_drone.call("eye_focus", true, 50.0, randf_range(20.0, 360.0), randf_range(0.8, 1.6))
+			if look_at_cam:
+				_drone.call("eye_focus", true, cur_pos.distance_to(cam_pos), 320.0, 1.35)
 			else:
-				_drone.call("eye_focus", false, 50.0, -1.0, randf_range(0.9, 1.5))
-		elif _drone.has_method("charge_cannon") and randf() > 0.45:
+				_drone.call("eye_focus", true, 55.0, randf_range(40.0, 180.0), randf_range(0.9, 1.4))
+		elif _drone.has_method("charge_cannon") and look_at_cam and randf() > 0.45:
 			_drone.call("charge_cannon", step_time * 0.85)
 		elif _drone.has_method("quad_scan") and randf() > 0.45:
 			_drone.call("quad_scan", 1.0 if randf() > 0.5 else -1.0)
 
-		var rand_dir := Vector3(
-			randf_range(-0.65, 0.65) if is_quad else randf_range(-1.0, 1.0),
-			randf_range(-0.18, 0.18) if is_steady else randf_range(-0.65, 0.65),
-			randf_range(0.45, 1.0)
-		).normalized()
+		var look_dir := (target_pt - cur_pos).normalized()
+		if look_dir.length_squared() < 0.001:
+			look_dir = Vector3.BACK
 		var start_rot := _drone.global_transform.basis.orthonormalized()
-		var end_basis := Transform3D().looking_at(rand_dir, Vector3.UP).basis
+		var end_basis := Transform3D().looking_at(look_dir, Vector3.UP).basis
 		var target_scale := _drone.scale
 		var snap_dur := minf(0.45 if is_tank else (0.32 if is_quad else 0.14), step_time * (0.75 if is_steady else 0.35))
 
@@ -394,6 +424,14 @@ func _inside_random_looks(run_id: int, total_time: float) -> void:
 	if _drone.has_method("eye_focus"):
 		_drone.call("eye_focus", false, 80.0)
 
+
+func _get_camera_look_point() -> Vector3:
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if is_instance_valid(cam):
+		return cam.global_position
+	return Vector3(0.0, 0.0, 3.0)
+
+
 func _eye_look_around(run_id: int, base_pos: Vector3, inward_dir: Vector3) -> void:
 	var is_tank := _active_drone_name == "tank"
 	var is_quad := _active_drone_name == "quad"
@@ -414,10 +452,12 @@ func _eye_look_around(run_id: int, base_pos: Vector3, inward_dir: Vector3) -> vo
 
 	if is_tank and _drone.has_method("charge_cannon"):
 		_drone.call("charge_cannon", 0.95)
-	var looks := [
-		base_pos + inward_dir * 0.25 + Vector3(0.0, 0.14, 0.10),
-		base_pos + Vector3(0.0, -0.02, 0.65),
-		base_pos + inward_dir * 0.35,
+
+	var cam_pos := _get_camera_look_point()
+	var looks: Array[Vector3] = [
+		base_pos + inward_dir * 0.45 + Vector3(0.0, 0.06, 0.05),  # 1. Where it's going (the door)
+		cam_pos,                                                   # 2. The Camera (viewer eye contact)
+		base_pos - inward_dir * 0.45 + Vector3(0.0, 0.08, 0.15),  # 3. Where it came from
 	]
 	var focus_angles := [55.0, 340.0, 140.0]
 	var focus_speeds := [1.4, 0.95, 1.25]
@@ -426,8 +466,10 @@ func _eye_look_around(run_id: int, base_pos: Vector3, inward_dir: Vector3) -> vo
 			return
 		if not is_instance_valid(_drone):
 			return
+		var is_cam := (idx == 1)
 		if _drone.has_method("eye_focus"):
-			_drone.call("eye_focus", true, 45.0, focus_angles[idx], focus_speeds[idx])
+			var focus_dist := _drone.global_position.distance_to(cam_pos) if is_cam else 45.0
+			_drone.call("eye_focus", true, focus_dist, focus_angles[idx], focus_speeds[idx])
 		var target_pt: Vector3 = looks[idx]
 		if is_tank:
 			target_pt.y = _drone.global_position.y
@@ -435,7 +477,7 @@ func _eye_look_around(run_id: int, base_pos: Vector3, inward_dir: Vector3) -> vo
 		var end_basis := Transform3D().looking_at((target_pt - _drone.global_position).normalized(), Vector3.UP).basis
 		var target_scale := _drone.scale
 		var turn_dur := 0.38 if is_tank else 0.14
-		var hold_dur := 0.22 if is_tank else 0.14
+		var hold_dur := (0.30 if is_cam else 0.16) if not is_tank else 0.22
 		var look_tw := create_tween()
 		look_tw.tween_method(func(t: float) -> void:
 			if is_instance_valid(_drone):

@@ -4,12 +4,15 @@ extends Node3D
 @export_group("Wing Thrusters & Bank")
 @export var idle_exhaust_color: Color = Color("#661124")
 @export var boost_exhaust_color: Color = Color("#ff2a55")
+
 @export var max_roll_bank_deg: float = 34.0
 @export var max_pitch_tilt_deg: float = 12.0
+@export var max_turn_rate_deg: float = 65.0
 
 var _exhaust_mats: Array[StandardMaterial3D] = []
 var _prev_pos: Vector3 = Vector3.ZERO
 var _has_prev_pos: bool = false
+var _smooth_fwd: Vector3 = Vector3.ZERO
 var _throttle: float = 0.0
 var align_to_velocity: bool = false
 var _bank_roll: float = 0.0
@@ -64,13 +67,17 @@ func _process(delta: float) -> void:
 		var scale_x := maxf(global_transform.basis.get_scale().x, 0.001)
 		var world_vel := (global_position - _prev_pos) / delta
 		speed_norm = world_vel.length() / scale_x
-		if align_to_velocity and world_vel.length_squared() > 0.0001:
-			var fwd := world_vel.normalized()
-			var target_basis := Transform3D().looking_at(fwd, Vector3.UP).basis
-			var cur_rot := global_transform.basis.orthonormalized()
-			var s := scale
-			global_transform.basis = cur_rot.slerp(target_basis, clampf(delta * 10.0, 0.0, 1.0))
-			scale = s
+		if align_to_velocity and world_vel.length_squared() > 0.0004:
+			var raw_fwd := world_vel.normalized()
+			if absf(raw_fwd.dot(Vector3.UP)) < 0.995:
+				var target_basis := Transform3D().looking_at(raw_fwd, Vector3.UP).basis
+				var cur_rot := global_transform.basis.orthonormalized()
+				var angle_diff := cur_rot.get_rotation_quaternion().angle_to(target_basis.get_rotation_quaternion())
+				var max_step := deg_to_rad(max_turn_rate_deg) * delta
+				var weight := 1.0 if angle_diff <= 0.0001 else minf(1.0, max_step / angle_diff)
+				var s := scale
+				global_transform.basis = cur_rot.slerp(target_basis, weight)
+				scale = s
 		local_vel = (global_transform.basis.orthonormalized().inverse() * world_vel) / scale_x
 	_prev_pos = global_position
 	_has_prev_pos = true
