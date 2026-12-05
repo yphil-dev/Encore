@@ -103,7 +103,7 @@ func _ready() -> void:
 	_sounds["enemy_laser"] = _gen_enemy_laser()
 	_sounds["radio_squelch"] = _gen_radio_squelch()
 	_sounds["ship_intro"] = _gen_ship_intro()
-	_sounds["drone_loop"] = _gen_drone_loop()
+	_sounds["quad_wind"] = _gen_quad_wind()
 	_sounds["eye_hum"] = _gen_eye_hum()
 	_sounds["eye_click"] = _gen_eye_click()
 	_sounds["eye_lens_whir"] = _gen_eye_lens_whir()
@@ -1423,38 +1423,52 @@ func get_stream(sound_name: String) -> AudioStream:
 	return _sounds.get(sound_name, null)
 
 
-func _gen_drone_loop(volume_db: float = 0.0) -> AudioStreamWAV:
+func _gen_quad_wind(volume_db: float = -6.0) -> AudioStreamWAV:
+	# Seamless 1.0s airy, "windy" quadcopter downwash & soft rotor flutter (non-obnoxious)
 	var sample_rate := 22050
-	var duration := 1.0 # Exact 1.0s loop with integer cycle counts = zero seam click
+	var duration := 1.0
 	var samples := int(sample_rate * duration)
 	var data := PackedByteArray()
 	data.resize(samples * 2)
 
-	var bp_low := 0.0
-	var bp_band := 0.0
+	var gain := db_to_linear(volume_db)
+
+	# Bandpass 1: Low-mid rotor downwash (~250 Hz)
+	var lp1 := 0.0
+	var bp1 := 0.0
+	var f1 := 2.0 * sin(PI * 250.0 / float(sample_rate))
+
+	# Bandpass 2: Soft airy wind rush (~620 Hz)
+	var lp2 := 0.0
+	var bp2 := 0.0
+	var f2 := 2.0 * sin(PI * 620.0 / float(sample_rate))
 
 	for i in range(samples):
 		var t := float(i) / float(sample_rate)
 
-		# 4 slightly detuned brushless motors (74, 76, 77, 79 Hz -> organic quadcopter beat)
-		var m1 := sin(TAU * 74.0 * t) + 0.45 * sin(TAU * 148.0 * t)
-		var m2 := sin(TAU * 76.0 * t) + 0.45 * sin(TAU * 152.0 * t)
-		var m3 := sin(TAU * 77.0 * t) + 0.40 * sin(TAU * 154.0 * t)
-		var m4 := sin(TAU * 79.0 * t) + 0.40 * sin(TAU * 158.0 * t)
-		var blade_hum := (m1 + m2 + m3 + m4) * 0.16
+		# 1. Warm, muted brushless motor fundamental (66, 68, 69, 71 Hz - pure sines, zero buzz)
+		var m1 := sin(TAU * 66.0 * t)
+		var m2 := sin(TAU * 68.0 * t)
+		var m3 := sin(TAU * 69.0 * t)
+		var m4 := sin(TAU * 71.0 * t)
+		var soft_hum := (m1 + m2 + m3 + m4) * 0.075
 
-		# High-frequency carbon-propeller buzz (228 Hz & 304 Hz harmonics)
-		var prop_buzz := (0.14 * sin(TAU * 228.0 * t) + 0.08 * sin(TAU * 304.0 * t)) * (0.85 + 0.15 * sin(TAU * 3.0 * t))
+		# 2. Gentle blade-pass air chop modulation (26 Hz & 29 Hz subtle flutter)
+		var air_flutter := 0.84 + 0.10 * sin(TAU * 26.0 * t) + 0.06 * sin(TAU * 29.0 * t)
 
-		# Bandpass-filtered rotor air chop (~420 Hz)
-		var f := 2.0 * sin(PI * 420.0 / float(sample_rate))
+		# 3. Dual bandpass filtered noise for "windy" rotor wash
 		var noise := randf_range(-1.0, 1.0)
-		bp_low += f * bp_band
-		var bp_high := noise - bp_low - 0.35 * bp_band
-		bp_band += f * bp_high
-		var air_chop := bp_band * 0.22
+		lp1 += f1 * bp1
+		var hp1 := noise - lp1 - 0.55 * bp1
+		bp1 += f1 * hp1
 
-		var sig := tanh((blade_hum + prop_buzz + air_chop) * 1.25) * 0.72
+		lp2 += f2 * bp2
+		var hp2 := noise - lp2 - 0.72 * bp2
+		bp2 += f2 * hp2
+
+		var wind_wash := (bp1 * 0.46 + bp2 * 0.24) * air_flutter
+
+		var sig := tanh((soft_hum + wind_wash) * 1.1) * 0.68 * gain
 		var s16 := int(clampf(sig, -1.0, 1.0) * 32767.0)
 		data[i * 2] = s16 & 0xFF
 		data[i * 2 + 1] = (s16 >> 8) & 0xFF

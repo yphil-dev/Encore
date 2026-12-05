@@ -18,11 +18,35 @@ var _bob_phase: float = 0.0
 var _tilt_pitch: float = 0.0
 var _tilt_roll: float = 0.0
 var _scan_roll: float = 0.0
+var _wind_player: AudioStreamPlayer = null
+var _base_pitch: float = 1.0
+var _swoosh_boost: float = 0.0
 
 
 func _ready() -> void:
 	_collect_rotors(self)
 	_bob_phase = randf() * TAU
+	_init_quad_audio()
+
+
+func _init_quad_audio() -> void:
+	if not is_instance_valid(SFX):
+		push_warning("QuadVisual: SFX autoload not found")
+		return
+	var stream := SFX.get_stream("quad_wind")
+	if stream == null:
+		push_warning("QuadVisual: 'quad_wind' stream missing in SFX")
+		return
+
+	_base_pitch = randf_range(0.92, 1.08)
+	_wind_player = AudioStreamPlayer.new()
+	# Fallback to Master if SFX bus isn't configured in default_bus_layout.tres
+	_wind_player.bus = &"SFX" if AudioServer.get_bus_index(&"SFX") != -1 else &"Master"
+	_wind_player.stream = stream
+	_wind_player.pitch_scale = _base_pitch
+	_wind_player.volume_db = -12.0
+	add_child(_wind_player)
+	_wind_player.play(randf())
 
 
 func _collect_rotors(node: Node) -> void:
@@ -71,9 +95,20 @@ func _process(delta: float) -> void:
 			c3d.rotation.z = _tilt_roll + _scan_roll
 			c3d.position.y = bob_offset
 
+	_swoosh_boost = move_toward(_swoosh_boost, 0.0, delta * 2.4)
+	if is_instance_valid(_wind_player):
+		if not _wind_player.playing:
+			_wind_player.play(randf())
+		var energy := clampf(_throttle + _swoosh_boost * 0.45, 0.0, 1.3)
+		var target_audio_pitch := _base_pitch * lerpf(0.84, 1.28, energy)
+		var target_vol := lerpf(-12.0, -4.0, energy)
+		_wind_player.pitch_scale = lerpf(_wind_player.pitch_scale, target_audio_pitch, clampf(delta * 8.0, 0.0, 1.0))
+		_wind_player.volume_db = lerpf(_wind_player.volume_db, target_vol, clampf(delta * 8.0, 0.0, 1.0))
+
 
 func quad_scan(bank_sign: float = 1.0) -> void:
 	_throttle = maxf(_throttle, 0.65)
+	_swoosh_boost = 1.0
 	var tw := create_tween()
 	tw.tween_property(self, "_scan_roll", deg_to_rad(max_roll_tilt_deg * 1.15 * bank_sign), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(self, "_scan_roll", 0.0, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
