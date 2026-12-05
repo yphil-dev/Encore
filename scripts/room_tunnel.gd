@@ -24,9 +24,13 @@ var _player: Node3D
 var _wall_material: StandardMaterial3D
 var _vertex_material: ShaderMaterial
 var _prepare_span := 0
-var _prepared := false
-var _exited := false
-var _inside := false
+
+var _inside: bool = false
+var _prepared: bool = false
+var _exited: bool = false
+var _ring_distances: Array[float] = []
+var _crossfade_prepared: bool = false
+
 var _last_safe_position := Vector3.ZERO
 var _exit_local_transform := Transform3D.IDENTITY
 
@@ -66,6 +70,10 @@ func _physics_process(_delta: float) -> void:
 	if span >= 0:
 		_inside = true
 		_last_safe_position = position
+		if not _crossfade_prepared:
+			_crossfade_prepared = true
+			SFX.prepare_tunnel_crossfade(GameData.current_level + 1)
+		SFX.set_tunnel_crossfade(_compute_normalized_progress(position, span))
 		if not _prepared and span >= _prepare_span:
 			_prepared = true
 			prepare_next_room.emit(self)
@@ -76,10 +84,13 @@ func _physics_process(_delta: float) -> void:
 	var exit_pos := _exit_local_transform.affine_inverse() * position
 	if _prepared and exit_pos.z >= EXIT_CLEARANCE and _in_aperture(exit_pos):
 		_exited = true
+		SFX.commit_tunnel_crossfade()
 		tunnel_exited.emit(self)
 	elif not _prepared and position.z < _rings[0].origin.z and _in_aperture(position):
 		# The source room is still connected, so the player can back out.
 		_inside = false
+		if _crossfade_prepared:
+			SFX.set_tunnel_crossfade(0.0)
 	elif not (_prepared and exit_pos.z >= 0.0 and _in_aperture(exit_pos)):
 		_player.global_position = to_global(_last_safe_position)
 		if _player is CharacterBody3D:
@@ -188,6 +199,29 @@ func _build_path(leg_lengths: Vector3, curved_turn_count: int, source_sphere_rad
 		start = _rings.back()
 		direction = next_direction
 	_exit_local_transform = Transform3D(direction, _rings.back().origin)
+
+	_ring_distances.clear()
+	var accum_dist := 0.0
+	for i in range(_rings.size()):
+		if i > 0:
+			accum_dist += _rings[i - 1].origin.distance_to(_rings[i].origin)
+		_ring_distances.append(accum_dist)
+
+
+func _compute_normalized_progress(local_position: Vector3, span: int) -> float:
+	if _ring_distances.size() < 2 or span < 0 or span + 1 >= _ring_distances.size():
+		return 0.0
+	var total_length: float = _ring_distances[_ring_distances.size() - 1]
+	if total_length <= 0.001:
+		return 0.0
+
+	var a := _rings[span].origin
+	var b := _rings[span + 1].origin
+	var seg := b - a
+	var seg_len_sq := seg.length_squared()
+	var local_t := clampf((local_position - a).dot(seg) / seg_len_sq, 0.0, 1.0) if seg_len_sq > 0.0001 else 0.0
+	var current_dist := lerpf(_ring_distances[span], _ring_distances[span + 1], local_t)
+	return clampf(current_dist / total_length, 0.0, 1.0)
 
 
 func _ring_skew(basis: Basis, forward: Vector3) -> float:

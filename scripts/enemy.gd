@@ -74,6 +74,11 @@ var _deployment_direction: Vector3 = Vector3.ZERO
 var _deployment_start_speed: float = 0.0
 
 var _muzzle_mats: Array[StandardMaterial3D] = []
+var _hit_flash_tween: Tween = null
+var _hit_flash_active: bool = false
+var _hit_flash_base_scale: Vector3 = Vector3.ONE
+var _hit_flash_meshes: Array[MeshInstance3D] = []
+var _hit_flash_original_materials: Array[Material] = []
 
 var _center_muzzle: Marker3D = null
 var _has_missile_cannon: bool = false
@@ -1456,27 +1461,40 @@ func take_damage(amount: float) -> void:
 
 func flash_hit() -> void:
 	SFX.play("hull_hit", -3.0, 0.15)
+	if not _hit_flash_active:
+		_hit_flash_active = true
+		_hit_flash_base_scale = scale
+		_hit_flash_meshes.clear()
+		_hit_flash_original_materials.clear()
+		_collect_meshes(self, _hit_flash_meshes)
+		for mesh in _hit_flash_meshes:
+			_hit_flash_original_materials.append(mesh.material_override)
+
+	if is_instance_valid(_hit_flash_tween):
+		_hit_flash_tween.kill()
+
 	var flash_mat := StandardMaterial3D.new()
 	flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	flash_mat.albedo_color = Color(2.5, 2.5, 2.5, 1.0)
+	for mesh in _hit_flash_meshes:
+		if is_instance_valid(mesh):
+			mesh.material_override = flash_mat
 
-	var meshes: Array[MeshInstance3D] = []
-	_collect_meshes(self, meshes)
-	var prev_mats: Array[Material] = []
-	for m in meshes:
-		prev_mats.append(m.material_override)
-		m.material_override = flash_mat
+	scale = _hit_flash_base_scale * 1.18
+	_hit_flash_tween = create_tween()
+	_hit_flash_tween.tween_property(self, "scale", _hit_flash_base_scale, 0.1)
+	_hit_flash_tween.tween_callback(_finish_hit_flash)
 
-	var orig_scale := scale
-	scale = orig_scale * 1.18
 
-	var tw := create_tween()
-	tw.tween_property(self, "scale", orig_scale, 0.1)
-	tw.tween_callback(func() -> void:
-		for i in range(meshes.size()):
-			if is_instance_valid(meshes[i]):
-				meshes[i].material_override = prev_mats[i]
-	)
+func _finish_hit_flash() -> void:
+	for i in range(_hit_flash_meshes.size()):
+		if is_instance_valid(_hit_flash_meshes[i]):
+			_hit_flash_meshes[i].material_override = _hit_flash_original_materials[i]
+	_hit_flash_meshes.clear()
+	_hit_flash_original_materials.clear()
+	_hit_flash_active = false
+	_hit_flash_tween = null
+
 
 func _collect_meshes(node: Node, out: Array[MeshInstance3D]) -> void:
 	if node is MeshInstance3D:

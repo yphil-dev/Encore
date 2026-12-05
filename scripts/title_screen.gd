@@ -242,6 +242,8 @@ func _show_main_view() -> void:
 	if GameData.show_splash:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		_update_title_for_display()
+		SFX.set_music_speed(0.0, 1.0)
+		SFX.play_level_music(1)
 	_cancel_reset_confirm()
 	_cancel_rebind()
 	_arc_burst_timer = randf_range(2.0, 5.6)

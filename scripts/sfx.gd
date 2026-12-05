@@ -1,8 +1,17 @@
 extends Node
 
-var _stem_1: AudioStreamPlayer = null # Idle / level start (1.wav)
-var _stem_2: AudioStreamPlayer = null # Ship moving (2.wav)
-var _stem_3: AudioStreamPlayer = null # Ship accelerating (3.wav)
+var _active_stems: Array[AudioStreamPlayer] = []
+var _incoming_stems: Array[AudioStreamPlayer] = []
+var _active_music_level: int = 0
+var _incoming_music_level: int = 0
+var _crossfade_ratio: float = 0.0
+
+const MUSIC_BPM := 116.0
+const BEAT_SEC := 60.0 / MUSIC_BPM
+const BAR_SEC := BEAT_SEC * 4.0
+const CROSSFADE_START_RATIO := 0.15
+const CROSSFADE_END_RATIO := 0.85
+
 var _victory_music_player: AudioStreamPlayer = null
 
 @export_group("Laser Synth")
@@ -24,7 +33,8 @@ const VICTORY_STOP_DURATION: float = 2.11
 const SAMPLE_RATE := 16000
 
 var _level_music: Dictionary = {}
-var _active_music_level: int = -1
+var _current_speed: float = 0.0
+var _max_speed: float = 1.0
 
 var _sounds: Dictionary = {}
 
@@ -209,50 +219,108 @@ func _ready() -> void:
 	GameData.apply_audio_prefs()
 
 
+func _enable_loop(stream: AudioStream) -> void:
+	if stream is AudioStreamWAV:
+		(stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
+	elif stream is AudioStreamOggVorbis:
+		(stream as AudioStreamOggVorbis).loop = true
+
+
+func set_music_speed(current_speed: float, max_speed: float) -> void:
+	_current_speed = current_speed
+	_max_speed = maxf(max_speed, 0.001)
+	update_music_intensity()
+
+
+func _create_level_stems(level: int, initial_db: float) -> Array[AudioStreamPlayer]:
+	var clamped_level := clampi(level, 1, 6)
+	var stems: Array[AudioStreamPlayer] = []
+	for i in range(1, 4):
+		var player := AudioStreamPlayer.new()
+		player.name = "LevelMusic_%d_Stem_%d" % [clamped_level, i]
+		player.bus = &"Music" if AudioServer.get_bus_index(&"Music") >= 0 else &"Master"
+		player.volume_db = initial_db
+		add_child(player)
+		var path := "res://audio/music/level_%d/%d.wav" % [clamped_level, i]
+		if ResourceLoader.exists(path):
+			var stream := load(path) as AudioStream
+			if stream:
+				_enable_loop(stream)
+				player.stream = stream
+		if player.stream == null:
+			player.stream = _gen_synthwave_loop(clamped_level)
+		stems.append(player)
+	return stems
+
+
+func _free_stems(stems: Array[AudioStreamPlayer]) -> void:
+	for player in stems:
+		if is_instance_valid(player):
+			player.stop()
+			player.queue_free()
+	stems.clear()
+
+
 func play_level_music(level: int) -> void:
+	var clamped_level := clampi(level, 1, 6)
+	if _incoming_music_level == clamped_level and not _incoming_stems.is_empty():
+		return
+	if _active_music_level == clamped_level and not _active_stems.is_empty():
+		return
+
 	stop_level_music()
-	var base_dir := "res://audio/music/level_%d" % level
-	if not ResourceLoader.exists("%s/1.wav" % base_dir):
-		base_dir = "res://audio/music/level_1"
+	_active_music_level = clamped_level
+	_crossfade_ratio = 0.0
+	_active_stems = _create_level_stems(clamped_level, -80.0)
+	if not _active_stems.is_empty():
+		_active_stems[0].volume_db = -3.0
+	for player in _active_stems:
+		player.play()
+	update_music_intensity()
 
-	var paths := [
-		"%s/1.wav" % base_dir,
-		"%s/2.wav" % base_dir,
-		"%s/3.wav" % base_dir,
-	]
-	var players: Array[AudioStreamPlayer] = []
-	for i in range(paths.size()):
-		if not ResourceLoader.exists(paths[i]):
-			continue
-		var p := AudioStreamPlayer.new()
-		p.bus = &"Music" if AudioServer.get_bus_index(&"Music") >= 0 else &"Master"
-		p.stream = load(paths[i])
-		p.volume_db = -3.0 if i == 0 else -80.0
-		add_child(p)
-		players.append(p)
 
-	if not players.is_empty():
-		_stem_1 = players.pop_front()
-	if not players.is_empty():
-		_stem_2 = players.pop_front()
-	if not players.is_empty():
-		_stem_3 = players.pop_front()
+func prepare_tunnel_crossfade(next_level: int) -> void:
+	var clamped_level := clampi(next_level, 1, 6)
+	if _active_music_level == clamped_level or _incoming_music_level == clamped_level:
+		return
 
-	# Start all 3 stems on the exact same frame so beats stay locked forever
-	for p in [_stem_1, _stem_2, _stem_3]:
-		if is_instance_valid(p):
-			p.play()
+	_free_stems(_incoming_stems)
+	_incoming_music_level = clamped_level
+	_crossfade_ratio = 0.0
+	_incoming_stems = _create_level_stems(clamped_level, -80.0)
+
+	var start_offset := 0.0
+	if not _active_stems.is_empty() and is_instance_valid(_active_stems[0]) and _active_stems[0].playing:
+		var active_pos := _active_stems[0].get_playback_position()
+		start_offset = fmod(active_pos, BAR_SEC)
+
+	for player in _incoming_stems:
+		player.play(start_offset)
+
+
+func set_tunnel_crossfade(normalized_tunnel_progress: float) -> void:
+	_crossfade_ratio = smoothstep(CROSSFADE_START_RATIO, CROSSFADE_END_RATIO, clampf(normalized_tunnel_progress, 0.0, 1.0))
+	update_music_intensity()
+
+
+func commit_tunnel_crossfade() -> void:
+	if _incoming_stems.is_empty():
+		return
+	_free_stems(_active_stems)
+	_active_stems = _incoming_stems
+	_incoming_stems = []
+	_active_music_level = _incoming_music_level
+	_incoming_music_level = 0
+	_crossfade_ratio = 0.0
+	update_music_intensity()
 
 
 func stop_level_music() -> void:
-	for p in [_stem_1, _stem_2, _stem_3, _victory_music_player]:
-		if is_instance_valid(p):
-			p.stop()
-			p.queue_free()
-	_stem_1 = null
-	_stem_2 = null
-	_stem_3 = null
-	_victory_music_player = null
+	_free_stems(_active_stems)
+	_free_stems(_incoming_stems)
+	_active_music_level = 0
+	_incoming_music_level = 0
+	_crossfade_ratio = 0.0
 
 
 func play_victory_music_crossfade(duration: float = 6.0) -> void:
@@ -276,19 +344,13 @@ func play_victory_music_crossfade(duration: float = 6.0) -> void:
 	_victory_music_player.play()
 
 	var tween := create_tween().set_parallel(true)
-	for stem in [_stem_1, _stem_2, _stem_3]:
+	for stem in _active_stems + _incoming_stems:
 		if is_instance_valid(stem):
 			tween.tween_property(stem, "volume_db", -80.0, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tween.tween_property(_victory_music_player, "volume_db", -2.0, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	await tween.finished
 
-	for stem in [_stem_1, _stem_2, _stem_3]:
-		if is_instance_valid(stem):
-			stem.stop()
-			stem.queue_free()
-	_stem_1 = null
-	_stem_2 = null
-	_stem_3 = null
+	stop_level_music()
 
 
 func set_music_enabled(enabled: bool) -> void:
@@ -1574,8 +1636,8 @@ func _gen_wing_hum(volume_db: float = -3.0) -> AudioStreamWAV:
 	return wav
 
 
-func _gen_eye_hum(volume_db: float = -6.0) -> AudioStreamWAV:
-	# Seamless 1.0s electric magnetic-drive / displacement motor hum (110 Hz + 220 Hz + 330 Hz PWM buzz)
+func _gen_eye_hum(volume_db: float = -16.0) -> AudioStreamWAV:
+	# Subtle, smooth modern brushless micro-motor hum (88 Hz warm core + gentle 176 Hz rotor harmonic)
 	var sample_rate := 22050
 	var duration := 1.0
 	var samples := int(sample_rate * duration)
@@ -1584,12 +1646,11 @@ func _gen_eye_hum(volume_db: float = -6.0) -> AudioStreamWAV:
 
 	for i in range(samples):
 		var t := float(i) / float(sample_rate)
-		# Clean electric coil fundamental (110 Hz) + 2nd/3rd harmonics + 55 Hz subtle magnetic pulse
-		var coil_1 := sin(TAU * 110.0 * t) * 0.52
-		var coil_2 := sin(TAU * 220.0 * t) * 0.28
-		var coil_3 := sin(TAU * 330.0 * t) * 0.12
-		var pwm_buzz := ((1.0 if fmod(440.0 * t, 1.0) < 0.15 else -0.15) * 0.08) * (0.85 + 0.15 * sin(TAU * 4.0 * t))
-		var sig := tanh((coil_1 + coil_2 + coil_3 + pwm_buzz) * 1.15) * 0.65
+		var rotor_mod := 0.94 + 0.06 * sin(TAU * 6.0 * t)
+		var core := sin(TAU * 88.0 * t) * 0.72
+		var harmonic := sin(TAU * 176.0 * t) * 0.22 * rotor_mod
+		var air := sin(TAU * 352.0 * t) * 0.04
+		var sig := (core + harmonic + air) * 0.32
 		var s16 := int(clampf(sig, -1.0, 1.0) * 32767.0)
 		data[i * 2] = s16 & 0xFF
 		data[i * 2 + 1] = (s16 >> 8) & 0xFF
@@ -1606,22 +1667,20 @@ func _gen_eye_hum(volume_db: float = -6.0) -> AudioStreamWAV:
 	return wav
 
 
-func _gen_eye_click(volume_db: float = -4.0) -> AudioStreamWAV:
-	# Crisp 28ms mechanical micro-switch / relay detent click (no synth sweep)
+func _gen_eye_click(volume_db: float = -14.0) -> AudioStreamWAV:
+	# Smooth, subtle 65ms damped servo motor engage/disengage thump (no harsh relay click)
 	var sample_rate := 22050
-	var duration := 0.028
+	var duration := 0.065
 	var samples := int(sample_rate * duration)
 	var data := PackedByteArray()
 	data.resize(samples * 2)
 
 	for i in range(samples):
 		var t := float(i) / float(sample_rate)
-		# Sharp 2ms mechanical contact impulse + damped tiny metal housing resonance (1650 Hz & 3400 Hz)
-		var impulse := (1.0 if i < 18 else 0.0) * (1.0 - float(i) / 18.0)
-		var click_body := sin(TAU * 1650.0 * t) * exp(-t * 210.0) * 0.55
-		var ping_hi := sin(TAU * 3420.0 * t) * exp(-t * 320.0) * 0.35
-		var grit := randf_range(-1.0, 1.0) * exp(-t * 450.0) * 0.45
-		var sig := clampf((impulse * 0.8 + click_body + ping_hi + grit) * 0.85, -1.0, 1.0)
+		var env := sin(minf(t / 0.008, 1.0) * PI * 0.5) * exp(-t * 68.0)
+		var thump := sin(TAU * (115.0 - 35.0 * (t / duration)) * t) * 0.75
+		var body := sin(TAU * 230.0 * t) * exp(-t * 95.0) * 0.25
+		var sig := clampf((thump + body) * env * 0.45, -1.0, 1.0)
 		var s16 := int(sig * 32767.0)
 		data[i * 2] = s16 & 0xFF
 		data[i * 2 + 1] = (s16 >> 8) & 0xFF
@@ -1636,7 +1695,7 @@ func _gen_eye_click(volume_db: float = -4.0) -> AudioStreamWAV:
 	return wav
 
 
-func _gen_eye_lens_whir(volume_db: float = -7.0) -> AudioStreamWAV:
+func _gen_eye_lens_whir(volume_db: float = -17.0) -> AudioStreamWAV:
 	# Snappy 0.18s high-speed micro-servo "wiiii!" zip
 	var sample_rate := 22050
 	var duration := 0.18
@@ -1756,62 +1815,65 @@ func play_radio_sequence(sound_keys: Array[String], vol_db: float = 2.5) -> void
 
 
 func start_adaptive_music(sector_dir: String = "res://audio/music") -> void:
-	stop_adaptive_music()
+	stop_level_music()
 	var paths := [
 		"%s/1.wav" % sector_dir,
 		"%s/2.wav" % sector_dir,
 		"%s/3.wav" % sector_dir,
 	]
-	var players: Array[AudioStreamPlayer] = []
 	for i in range(paths.size()):
 		if not ResourceLoader.exists(paths[i]):
 			continue
 		var p := AudioStreamPlayer.new()
 		p.bus = &"Music" if AudioServer.get_bus_index(&"Music") >= 0 else &"Master"
 		p.stream = load(paths[i])
-		# Stem 1 starts audible; Stems 2 & 3 start muted (-80 dB) in exact sample sync
 		p.volume_db = -3.0 if i == 0 else -80.0
 		add_child(p)
-		players.append(p)
+		_active_stems.append(p)
 
-	if players.size() >= 1:
-		_stem_1 = players[0]
-	if players.size() >= 2:
-		_stem_2 = players[1]
-	if players.size() >= 3:
-		_stem_3 = players[2]
-
-	# Trigger all 3 on the exact same frame so beats stay locked forever
-	for p in players:
+	for p in _active_stems:
 		p.play()
 
 
 func stop_adaptive_music() -> void:
-	for p in [_stem_1, _stem_2, _stem_3]:
-		if is_instance_valid(p):
-			p.stop()
-			p.queue_free()
-	_stem_1 = null
-	_stem_2 = null
-	_stem_3 = null
+	stop_level_music()
 
 
-func update_music_intensity(speed_ratio: float, is_accelerating: bool, delta: float) -> void:
-	var full_mix_unlocked := _is_full_music_mix_unlocked()
+func _compute_tier_weights() -> Vector3:
+	var ratio := clampf(_current_speed / maxf(_max_speed, 0.001), 0.0, 1.0)
+	if not _is_full_music_mix_unlocked():
+		var t := clampf(ratio / 0.85, 0.0, 1.0)
+		return Vector3(cos(t * PI * 0.5), sin(t * PI * 0.5), 0.0)
+	if ratio <= 0.5:
+		var t := clampf(ratio / 0.5, 0.0, 1.0)
+		return Vector3(cos(t * PI * 0.5), sin(t * PI * 0.5), 0.0)
+	var t := clampf((ratio - 0.5) / 0.5, 0.0, 1.0)
+	return Vector3(0.0, cos(t * PI * 0.5), sin(t * PI * 0.5))
 
-	if is_instance_valid(_stem_2):
-		var move_gain := clampf((speed_ratio - 0.10) / 0.22, 0.0, 1.0)
-		if not full_mix_unlocked:
-			move_gain = clampf((speed_ratio - 0.72) / 0.25, 0.0, 1.0)
-		var target_2_db := lerpf(-80.0, -2.5, move_gain) if move_gain > 0.01 else -80.0
-		_stem_2.volume_db = lerpf(_stem_2.volume_db, target_2_db, clampf(delta * 5.0, 0.0, 1.0))
 
-	if is_instance_valid(_stem_3):
-		var boost_target := 0.0
-		if full_mix_unlocked:
-			boost_target = 1.0 if (is_accelerating and speed_ratio > 0.55) else clampf((speed_ratio - 0.72) / 0.25, 0.0, 1.0)
-		var target_3_db := lerpf(-80.0, -3.0, boost_target) if boost_target > 0.01 else -80.0
-		_stem_3.volume_db = lerpf(_stem_3.volume_db, target_3_db, clampf(delta * 4.5, 0.0, 1.0))
+func update_music_intensity(speed_ratio: float = -1.0, _is_accel: bool = false, _delta: float = 0.0) -> void:
+	if speed_ratio >= 0.0:
+		_current_speed = clampf(speed_ratio, 0.0, 1.0)
+		_max_speed = 1.0
+
+	if _active_stems.size() < 3 and _incoming_stems.size() < 3:
+		return
+
+	var w := _compute_tier_weights()
+	var tier_weights: Array[float] = [w.x, w.y, w.z]
+	var base_amp := db_to_linear(-3.0)
+
+	var fade_a := cos(_crossfade_ratio * PI * 0.5)
+	var fade_b := sin(_crossfade_ratio * PI * 0.5)
+
+	for i in range(3):
+		var tier_amp := base_amp * tier_weights[i]
+		if i < _active_stems.size() and is_instance_valid(_active_stems[i]):
+			var amp_a := tier_amp * fade_a
+			_active_stems[i].volume_db = -80.0 if amp_a <= 0.0001 else linear_to_db(amp_a)
+		if i < _incoming_stems.size() and is_instance_valid(_incoming_stems[i]):
+			var amp_b := tier_amp * fade_b
+			_incoming_stems[i].volume_db = -80.0 if amp_b <= 0.0001 else linear_to_db(amp_b)
 
 
 func _is_full_music_mix_unlocked() -> bool:
