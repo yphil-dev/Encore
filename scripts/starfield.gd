@@ -5,7 +5,7 @@ extends MultiMeshInstance3D
 @export var sky_radius: float = 450.0
 @export var star_size: float = 0.65
 
-var _star_mesh: SphereMesh = null
+var _star_mesh: QuadMesh = null
 var _victory_transition: bool = false
 
 func _ready() -> void:
@@ -26,8 +26,7 @@ func victory_descend_and_fade(duration: float) -> void:
 	var motion_tween := create_tween().set_parallel(true)
 	motion_tween.tween_property(self, "position:y", position.y + sky_radius * 0.28, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	if is_instance_valid(_star_mesh):
-		motion_tween.tween_property(_star_mesh, "height", star_size * 12.0, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		motion_tween.tween_property(_star_mesh, "radius", star_size * 0.42, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		motion_tween.tween_property(_star_mesh, "size", Vector2(star_size * 0.84, star_size * 12.0), duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 	var fade_tween := create_tween()
 	fade_tween.tween_property(self, "transparency", 1.0, duration * 0.78).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -40,17 +39,35 @@ func _build_stars() -> void:
 	mm.use_colors = true
 	mm.instance_count = star_count
 
-	# Tiny unshaded octahedron/sphere for crisp stars from every angle
-	var star_mesh := SphereMesh.new()
-	star_mesh.radius = star_size
-	star_mesh.height = star_size * 2.0
-	star_mesh.radial_segments = 6
-	star_mesh.rings = 3
+	# Two-triangle billboard with a soft radial alpha dot.
+	var star_mesh := QuadMesh.new()
+	star_mesh.size = Vector2.ONE * (star_size * 2.0)
 	_star_mesh = star_mesh
+
+	var radial_gradient := Gradient.new()
+	radial_gradient.offsets = PackedFloat32Array([0.0, 0.38, 1.0])
+	radial_gradient.colors = PackedColorArray([
+		Color(1.0, 1.0, 1.0, 1.0),
+		Color(1.0, 1.0, 1.0, 0.95),
+		Color(1.0, 1.0, 1.0, 0.0),
+	])
+	var dot_texture := GradientTexture2D.new()
+	dot_texture.gradient = radial_gradient
+	dot_texture.width = 32
+	dot_texture.height = 32
+	dot_texture.fill = GradientTexture2D.FILL_RADIAL
+	dot_texture.fill_from = Vector2(0.5, 0.5)
+	dot_texture.fill_to = Vector2(1.0, 0.5)
 
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.billboard_keep_scale = true
 	mat.vertex_color_use_as_albedo = true
+	mat.albedo_texture = dot_texture
 	star_mesh.material = mat
 	mm.mesh = star_mesh
 
