@@ -28,8 +28,8 @@ uniform float pulse_speed : hint_range(0.5, 8.0) = 1.9;
 uniform float wave_frequency : hint_range(1.0, 15.0) = 3.5;
 uniform float fog_near : hint_range(5.0, 80.0) = 45.0;
 uniform float fog_far : hint_range(60.0, 360.0) = 260.0;
-uniform float phase_offset = 0.0;
-uniform float hit_flash : hint_range(0.0, 1.0) = 0.0;
+instance uniform float phase_offset = 0.0;
+instance uniform float hit_flash : hint_range(0.0, 1.0) = 0.0;
 
 varying vec3 local_pos;
 varying float cam_dist;
@@ -64,8 +64,8 @@ uniform float glow_intensity : hint_range(1.0, 12.0) = 3.8;
 uniform float pulse_rate : hint_range(0.0, 8.0) = 2.4;
 uniform float fog_near : hint_range(5.0, 80.0) = 45.0;
 uniform float fog_far : hint_range(60.0, 360.0) = 260.0;
-uniform float phase_offset = 0.0;
-uniform float hit_flash : hint_range(0.0, 1.0) = 0.0;
+instance uniform float phase_offset = 0.0;
+instance uniform float hit_flash : hint_range(0.0, 1.0) = 0.0;
 
 varying float cam_dist;
 
@@ -248,6 +248,17 @@ func _spawn_asteroids() -> void:
 
 	var lvl_data: Dictionary = GameData.get_level_data()
 	var exo_profile: Dictionary = GameData.get_exo_profile()
+	var shared_wire_material := ShaderMaterial.new()
+	shared_wire_material.shader = wire_shader
+	shared_wire_material.set_shader_parameter("base_wire_color", exo_profile.get("base_wire_color", Color(0.03, 0.28, 0.42, 1.0)))
+	shared_wire_material.set_shader_parameter("pulse_color", exo_profile.get("pulse_color", Color(0.28, 0.85, 1.0, 1.0)))
+	shared_wire_material.set_shader_parameter("void_fog_color", exo_profile.get("void_fog_color", Color(0.01, 0.04, 0.06, 1.0)))
+
+	var shared_orb_material := ShaderMaterial.new()
+	shared_orb_material.shader = orb_shader
+	shared_orb_material.set_shader_parameter("core_color", exo_profile.get("core_color", Color(1.0, 0.94, 0.82, 1.0)))
+	shared_orb_material.set_shader_parameter("halo_color", exo_profile.get("halo_color", Color(1.0, 0.24, 0.05, 1.0)))
+
 	var exo_scene: PackedScene = EXO_GLBS[clampi(GameData.current_level - 1, 0, EXO_GLBS.size() - 1)]
 	var exo_hit_points := int(exo_profile.get("hit_points", 1))
 	var total_to_spawn: int = int(lvl_data.get("exo_density", asteroid_count))
@@ -308,6 +319,7 @@ func _spawn_asteroids() -> void:
 
 		# 1. Level-specific outer Exo visual.
 		var hit_flash_materials: Array[ShaderMaterial] = []
+		var hit_flash_instances: Array[GeometryInstance3D] = []
 		var damage_heat_materials: Array[ShaderMaterial] = []
 		var visual_type := str(exo_profile.get("visual_type", "model"))
 		var visual_scale := float(exo_profile.get("visual_scale", 1.0))
@@ -336,32 +348,27 @@ func _spawn_asteroids() -> void:
 			var exo_inst := exo_scene.instantiate() as Node3D
 			exo_inst.position = Vector3.ZERO
 			exo_inst.scale = Vector3.ONE * size
-			var wire_mat := ShaderMaterial.new()
-			wire_mat.shader = wire_shader
-			wire_mat.set_shader_parameter("base_wire_color", exo_profile.get("base_wire_color", Color(0.03, 0.28, 0.42, 1.0)))
-			wire_mat.set_shader_parameter("pulse_color", exo_profile.get("pulse_color", Color(0.28, 0.85, 1.0, 1.0)))
-			wire_mat.set_shader_parameter("void_fog_color", exo_profile.get("void_fog_color", Color(0.01, 0.04, 0.06, 1.0)))
-			wire_mat.set_shader_parameter("phase_offset", phase)
 			for child in exo_inst.find_children("*", "MeshInstance3D", true, false):
-				(child as MeshInstance3D).material_override = wire_mat
+				var mesh_instance := child as MeshInstance3D
+				mesh_instance.material_override = shared_wire_material
+				mesh_instance.set_instance_shader_parameter("phase_offset", phase)
+				mesh_instance.set_instance_shader_parameter("hit_flash", 0.0)
+				hit_flash_instances.append(mesh_instance)
 			rock.add_child(exo_inst)
-			hit_flash_materials.append(wire_mat)
 
 		# 2. Inner "Ball of Light" (2-triangle camera-facing procedural glow quad)
 		var core_mi := MeshInstance3D.new()
 		var quad := QuadMesh.new()
 		quad.size = Vector2.ONE * (size * 1.65)
-		var orb_mat := ShaderMaterial.new()
-		orb_mat.shader = orb_shader
-		orb_mat.set_shader_parameter("core_color", exo_profile.get("core_color", Color(1.0, 0.94, 0.82, 1.0)))
-		orb_mat.set_shader_parameter("halo_color", exo_profile.get("halo_color", Color(1.0, 0.24, 0.05, 1.0)))
-		orb_mat.set_shader_parameter("phase_offset", phase)
 		core_mi.mesh = quad
-		core_mi.material_override = orb_mat
+		core_mi.material_override = shared_orb_material
+		core_mi.set_instance_shader_parameter("phase_offset", phase)
+		core_mi.set_instance_shader_parameter("hit_flash", 0.0)
 		core_mi.position = Vector3.ZERO
 		rock.add_child(core_mi)
-		hit_flash_materials.append(orb_mat)
+		hit_flash_instances.append(core_mi)
 		rock.call("configure_hit_flash", hit_flash_materials)
+		rock.call("configure_instance_hit_flash", hit_flash_instances)
 		if not damage_heat_materials.is_empty():
 			rock.call("configure_damage_heat", damage_heat_materials)
 

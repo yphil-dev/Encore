@@ -12,6 +12,7 @@ var _impact_visual: Node3D = null
 var _impact_material: ShaderMaterial = null
 var _impact_age: float = -1.0
 var _hit_flash_materials: Array[ShaderMaterial] = []
+var _hit_flash_instances: Array[GeometryInstance3D] = []
 var _damage_heat_materials: Array[ShaderMaterial] = []
 var _hit_flash_age: float = -1.0
 var _pending_destruction: float = -1.0
@@ -41,6 +42,11 @@ func configure_impact_shader(visual: Node3D, material: ShaderMaterial) -> void:
 
 func configure_hit_flash(materials: Array[ShaderMaterial]) -> void:
 	_hit_flash_materials = materials.duplicate()
+	set_process(true)
+
+
+func configure_instance_hit_flash(instances: Array[GeometryInstance3D]) -> void:
+	_hit_flash_instances = instances.duplicate()
 	set_process(true)
 
 
@@ -96,6 +102,9 @@ func _process(delta: float) -> void:
 		for material in _hit_flash_materials:
 			if is_instance_valid(material):
 				material.set_shader_parameter("hit_flash", flash_strength)
+		for instance in _hit_flash_instances:
+			if is_instance_valid(instance):
+				instance.set_instance_shader_parameter("hit_flash", flash_strength)
 		if flash_t >= 1.0:
 			_hit_flash_age = -1.0
 
@@ -119,6 +128,9 @@ func register_hit(impact_from: Vector3, amount: int = 1) -> void:
 	for material in _hit_flash_materials:
 		if is_instance_valid(material):
 			material.set_shader_parameter("hit_flash", 1.0)
+	for instance in _hit_flash_instances:
+		if is_instance_valid(instance):
+			instance.set_instance_shader_parameter("hit_flash", 1.0)
 	_hit_flash_age = 0.0
 	if is_instance_valid(_impact_visual) and is_instance_valid(_impact_material):
 		var center := _impact_visual.global_position

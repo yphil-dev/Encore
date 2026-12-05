@@ -57,7 +57,7 @@ light_energy = 3.0
 
 [node name="ExhaustParticles" type="GPUParticles3D" parent="." index="2" unique_id=1135684550]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1.4557123)
-amount = 900
+amount = 300
 lifetime = 0.28
 process_material = SubResource("ShaderMaterial_tumble")
 draw_passes = 2
