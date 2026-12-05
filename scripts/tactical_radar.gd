@@ -34,7 +34,7 @@ func _draw() -> void:
 	var inv_basis := _player.global_transform.basis.inverse()
 
 	# 2b. Plot Exo cores (warm amber-orange dots with vertical elevation stalks)
-	var exo_nodes := get_tree().get_nodes_in_group("asteroid")
+	var exo_nodes := get_tree().get_nodes_in_group("exo")
 	var valid_exos: Array[Node3D] = []
 	for a in exo_nodes:
 		if is_instance_valid(a) and (a is Node3D) and not a.is_queued_for_deletion():

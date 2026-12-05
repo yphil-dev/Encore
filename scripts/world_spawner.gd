@@ -72,7 +72,7 @@ varying float cam_dist;
 void vertex() {
 	cam_dist = distance(CAMERA_POSITION_WORLD, NODE_POSITION_WORLD);
 
-	// Pure camera-aligned billboard ignoring parent rock spin
+	// Pure camera-aligned billboard ignoring parent Exo spin
 	vec3 world_center = NODE_POSITION_WORLD;
 	float scale_x = length(MODEL_MATRIX[0].xyz);
 	float scale_y = length(MODEL_MATRIX[1].xyz);
@@ -99,11 +99,11 @@ void fragment() {
 }
 """
 
-@export var asteroid_count: int = 35
+@export var exo_count: int = 35
 @export var area_radius: float = 125.0
 
 var _rng := RandomNumberGenerator.new()
-var _asteroids: Array[Dictionary] = []
+var _exos: Array[Dictionary] = []
 
 var _bonus_interval: float = 10.0
 var _bonus_duration: float = 10.0
@@ -116,10 +116,10 @@ var _exos_destroyed: int = 0
 func _ready() -> void:
 	var lvl: Dictionary = GameData.get_level_data()
 	_rng.randomize()
-	asteroid_count = int(lvl.get("exo_density", asteroid_count))
-	_exos_total = asteroid_count
+	exo_count = int(lvl.get("exo_density", exo_count))
+	_exos_total = exo_count
 	_exos_destroyed = 0
-	_spawn_asteroids()
+	_spawn_exos()
 
 	_bonus_interval = float(lvl.get("bonus_interval", 10.0))
 	_bonus_duration = float(lvl.get("bonus_duration", 10.0))
@@ -129,10 +129,10 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	for i in range(_asteroids.size() - 1, -1, -1):
-		var a: Dictionary = _asteroids[i]
+	for i in range(_exos.size() - 1, -1, -1):
+		var a: Dictionary = _exos[i]
 		if not is_instance_valid(a["node"]):
-			_asteroids.remove_at(i)
+			_exos.remove_at(i)
 			continue
 		var node: Area3D = a["node"]
 		node.rotation += a["spin"] * delta
@@ -239,7 +239,7 @@ func _random_air_pos(min_y: float = 8.0, max_y: float = 65.0) -> Vector3:
 	)
 
 
-func _spawn_asteroids() -> void:
+func _spawn_exos() -> void:
 	var wire_shader := Shader.new()
 	wire_shader.code = EXO_WIRE_SHADER_CODE
 
@@ -261,7 +261,7 @@ func _spawn_asteroids() -> void:
 
 	var exo_scene: PackedScene = EXO_GLBS[clampi(GameData.current_level - 1, 0, EXO_GLBS.size() - 1)]
 	var exo_hit_points := int(exo_profile.get("hit_points", 1))
-	var total_to_spawn: int = int(lvl_data.get("exo_density", asteroid_count))
+	var total_to_spawn: int = int(lvl_data.get("exo_density", exo_count))
 	_exos_total = total_to_spawn
 	_exos_destroyed = 0
 
@@ -279,10 +279,10 @@ func _spawn_asteroids() -> void:
 	var min_exo_spacing := 16.0
 
 	for i in range(total_to_spawn):
-		var rock := EXO_TARGET_SCRIPT.new() as Area3D
-		rock.call("setup", self, exo_hit_points)
-		rock.add_to_group("target")
-		rock.add_to_group("asteroid")
+		var exo := EXO_TARGET_SCRIPT.new() as Area3D
+		exo.call("setup", self, exo_hit_points)
+		exo.add_to_group("target")
+		exo.add_to_group("exo")
 
 		var chosen_pos := Vector3.ZERO
 		for attempt in range(25):
@@ -312,7 +312,7 @@ func _spawn_asteroids() -> void:
 				break
 
 		placed_positions.append(chosen_pos)
-		rock.position = chosen_pos
+		exo.position = chosen_pos
 
 		var size := _rng.randf_range(2.2, 6.0)
 		var phase := _rng.randf_range(0.0, TAU)
@@ -323,27 +323,27 @@ func _spawn_asteroids() -> void:
 		var damage_heat_materials: Array[ShaderMaterial] = []
 		var visual_type := str(exo_profile.get("visual_type", "model"))
 		var visual_scale := float(exo_profile.get("visual_scale", 1.0))
-		rock.set_meta(&"exo_destruction_type", str(exo_profile.get("destruction_type", "wire_shatter")))
-		rock.set_meta(&"exo_visual_size", size * visual_scale)
+		exo.set_meta(&"exo_destruction_type", str(exo_profile.get("destruction_type", "wire_shatter")))
+		exo.set_meta(&"exo_visual_size", size * visual_scale)
 		if visual_type == "metaballs_cube":
 			var metaballs := _create_metaballs_cube(size, phase, exo_profile)
-			rock.add_child(metaballs)
+			exo.add_child(metaballs)
 			var metaballs_material := metaballs.material_override as ShaderMaterial
 			hit_flash_materials.append(metaballs_material)
 			if bool(exo_profile.get("damage_heat_enabled", false)):
 				damage_heat_materials.append(metaballs_material)
 		elif visual_type == "swaying_model":
 			var swaying_model := _create_swaying_model(exo_scene, size, phase)
-			rock.add_child(swaying_model)
+			exo.add_child(swaying_model)
 			_collect_hit_flash_materials(swaying_model, hit_flash_materials)
 		elif visual_type == "energy_shield_sphere":
 			var shield_sphere := _create_energy_shield_sphere(size, phase, exo_profile)
-			rock.add_child(shield_sphere)
-			rock.call("configure_hit_ripples", shield_sphere, shield_sphere.material_override)
+			exo.add_child(shield_sphere)
+			exo.call("configure_hit_ripples", shield_sphere, shield_sphere.material_override)
 		elif visual_type == "impact_shield_sphere":
 			var impact_sphere := _create_impact_shield_sphere(size, phase, exo_profile)
-			rock.add_child(impact_sphere)
-			rock.call("configure_impact_shader", impact_sphere, impact_sphere.material_override)
+			exo.add_child(impact_sphere)
+			exo.call("configure_impact_shader", impact_sphere, impact_sphere.material_override)
 		else:
 			var exo_inst := exo_scene.instantiate() as Node3D
 			exo_inst.position = Vector3.ZERO
@@ -354,7 +354,7 @@ func _spawn_asteroids() -> void:
 				mesh_instance.set_instance_shader_parameter("phase_offset", phase)
 				mesh_instance.set_instance_shader_parameter("hit_flash", 0.0)
 				hit_flash_instances.append(mesh_instance)
-			rock.add_child(exo_inst)
+			exo.add_child(exo_inst)
 
 		# 2. Inner "Ball of Light" (2-triangle camera-facing procedural glow quad)
 		var core_mi := MeshInstance3D.new()
@@ -365,25 +365,25 @@ func _spawn_asteroids() -> void:
 		core_mi.set_instance_shader_parameter("phase_offset", phase)
 		core_mi.set_instance_shader_parameter("hit_flash", 0.0)
 		core_mi.position = Vector3.ZERO
-		rock.add_child(core_mi)
+		exo.add_child(core_mi)
 		hit_flash_instances.append(core_mi)
-		rock.call("configure_hit_flash", hit_flash_materials)
-		rock.call("configure_instance_hit_flash", hit_flash_instances)
+		exo.call("configure_hit_flash", hit_flash_materials)
+		exo.call("configure_instance_hit_flash", hit_flash_instances)
 		if not damage_heat_materials.is_empty():
-			rock.call("configure_damage_heat", damage_heat_materials)
+			exo.call("configure_damage_heat", damage_heat_materials)
 
 		var col := CollisionShape3D.new()
 		var shape := SphereShape3D.new()
 		var collision_scale := float(exo_profile.get("collision_scale", 1.0))
 		shape.radius = size * 0.95 * collision_scale
 		col.shape = shape
-		rock.add_child(col)
+		exo.add_child(col)
 		if exo_profile.has("collision_scale"):
-			rock.call("set_hit_radius", shape.radius)
+			exo.call("set_hit_radius", shape.radius)
 
-		add_child(rock)
-		_asteroids.append({
-			"node": rock,
+		add_child(exo)
+		_exos.append({
+			"node": exo,
 			"spin": Vector3(_rng.randf_range(-0.5, 0.5), _rng.randf_range(-0.5, 0.5), 0.0)
 		})
 
@@ -549,12 +549,12 @@ func destroy_target(target: Area3D) -> void:
 		return
 	var pos := target.global_position
 	var is_drone := target.is_in_group("enemy_drone")
-	var is_exo := target.is_in_group("asteroid")
+	var is_exo := target.is_in_group("exo")
 	var exo_destruction_type := str(target.get_meta(&"exo_destruction_type", "wire_shatter"))
 	var exo_visual_size := float(target.get_meta(&"exo_visual_size", 4.0))
 
 	target.remove_from_group("target")
-	target.remove_from_group("asteroid")
+	target.remove_from_group("exo")
 	target.queue_free()
 
 	if is_exo:

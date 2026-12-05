@@ -501,7 +501,7 @@ func _enforce_sphere_bounds() -> void:
 				if outward_spd > 0.0:
 					_player.set("velocity", vel - n * (outward_spd * 1.35))
 
-	for grp in [&"enemy_drone", &"asteroid"]:
+	for grp in [&"enemy_drone", &"exo"]:
 		for node in get_tree().get_nodes_in_group(grp):
 			if is_instance_valid(node) and node is Node3D:
 				var n3 := node as Node3D

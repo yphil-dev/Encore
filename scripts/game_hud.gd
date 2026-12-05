@@ -111,11 +111,6 @@ func _ready() -> void:
 	_ensure_built()
 
 
-func _process(_delta: float) -> void:
-	if GameData.show_splash and is_instance_valid(_splash_panel) and _splash_panel.visible:
-		_set_exos_visible(false)
-
-
 func _restart_level() -> void:
 	SFX.stop_all_sfx()
 	get_tree().paused = false
@@ -743,6 +738,7 @@ func show_victory_title_and_ticker(fade_duration: float) -> void:
 	_splash_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_splash_panel.visible = true
 	_splash_panel.modulate = Color.WHITE
+	_set_exos_visible(false)
 
 	var backdrop := _splash_panel.get_node_or_null("Backdrop") as CanvasItem
 	var main_view := _splash_panel.get_node_or_null("MainView") as CanvasItem
@@ -806,11 +802,11 @@ func _start_final_victory_sequence() -> void:
 	var scene := get_tree().current_scene
 	if not is_instance_valid(scene):
 		return
-	for exo in get_tree().get_nodes_in_group("asteroid"):
+	for exo in get_tree().get_nodes_in_group("exo"):
 		if not is_instance_valid(exo):
 			continue
 		exo.remove_from_group("target")
-		exo.remove_from_group("asteroid")
+		exo.remove_from_group("exo")
 		exo.queue_free()
 	var spawner := scene.get_node_or_null("CourseSpawner")
 	if is_instance_valid(spawner):
@@ -1077,15 +1073,9 @@ func _on_game_over_main_menu_pressed() -> void:
 	_return_to_main_menu()
 
 func _set_exos_visible(vis: bool) -> void:
-	var scene := get_tree().current_scene
-	if not is_instance_valid(scene):
-		return
-	for node in scene.find_children("*", "Node3D", true, false):
-		var scr: Script = node.get_script()
-		var scr_path := scr.resource_path.to_lower() if scr != null else ""
-		var n := node.name.to_lower()
-		if "exo" in n or "core" in n or "exo" in scr_path or (node is OmniLight3D and "room" not in n and "arena" not in n):
-			node.visible = vis
+	for node in get_tree().get_nodes_in_group("exo"):
+		if is_instance_valid(node) and node is Node3D:
+			(node as Node3D).visible = vis
 
 
 func _return_to_main_menu() -> void:

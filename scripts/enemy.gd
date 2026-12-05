@@ -433,7 +433,7 @@ func _find_nearest_exo() -> Node3D:
 	var lowest_player_alignment := INF
 	var farthest_player_distance := -INF
 	var to_player_direction := (_player.global_position - global_position).normalized()
-	for candidate in get_tree().get_nodes_in_group("asteroid"):
+	for candidate in get_tree().get_nodes_in_group("exo"):
 		if not (candidate is Node3D) or candidate.is_queued_for_deletion():
 			continue
 		var candidate_node := candidate as Node3D
@@ -529,7 +529,7 @@ func _initialize_eye_behavior() -> void:
 
 
 func _pick_eye_guarded_exo() -> void:
-	var exos := get_tree().get_nodes_in_group("asteroid")
+	var exos := get_tree().get_nodes_in_group("exo")
 	var valid: Array[Node3D] = []
 	for e in exos:
 		if e is Node3D and not e.is_queued_for_deletion():

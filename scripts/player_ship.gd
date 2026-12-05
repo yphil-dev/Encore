@@ -1401,7 +1401,7 @@ func _on_ship_area_entered(area: Area3D) -> void:
 		return
 	if area.is_in_group("player_laser") or area.is_in_group("player_missile"):
 		return
-	if area.is_in_group("enemies") or area.is_in_group("target") or area.is_in_group("asteroid"):
+	if area.is_in_group("enemies") or area.is_in_group("target") or area.is_in_group("exo"):
 		if _shield_timer > 0.0:
 			_apply_shield_impact_to_target(area)
 			return
