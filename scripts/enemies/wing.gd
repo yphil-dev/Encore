@@ -15,10 +15,24 @@ var align_to_velocity: bool = false
 var _bank_roll: float = 0.0
 var _pitch_tilt: float = 0.0
 var _roll_override: float = 0.0
+var _hum_player: AudioStreamPlayer = null
+var _base_pitch: float = 1.0
+var _bank_boost: float = 0.0
 
 
 func _ready() -> void:
 	_collect_exhaust_materials(self)
+	if is_instance_valid(SFX):
+		var stream := SFX.get_stream("wing_hum")
+		if stream != null:
+			_base_pitch = randf_range(0.96, 1.04)
+			_hum_player = AudioStreamPlayer.new()
+			_hum_player.bus = &"SFX" if AudioServer.get_bus_index(&"SFX") != -1 else &"Master"
+			_hum_player.stream = stream
+			_hum_player.pitch_scale = _base_pitch
+			_hum_player.volume_db = -13.0
+			add_child(_hum_player)
+			_hum_player.play(randf())
 
 
 func _collect_exhaust_materials(node: Node) -> void:
@@ -80,10 +94,21 @@ func _process(delta: float) -> void:
 			c3d.rotation.x = _pitch_tilt
 			c3d.rotation.z = _bank_roll + _roll_override
 
+	_bank_boost = move_toward(_bank_boost, 0.0, delta * 2.0)
+	if is_instance_valid(_hum_player):
+		if not _hum_player.playing:
+			_hum_player.play(randf())
+		var energy := clampf(_throttle + _bank_boost * 0.4, 0.0, 1.3)
+		var target_audio_pitch := _base_pitch * lerpf(0.90, 1.24, energy)
+		var target_vol := lerpf(-13.0, -6.5, energy)
+		_hum_player.pitch_scale = lerpf(_hum_player.pitch_scale, target_audio_pitch, clampf(delta * 7.0, 0.0, 1.0))
+		_hum_player.volume_db = lerpf(_hum_player.volume_db, target_vol, clampf(delta * 7.0, 0.0, 1.0))
+
 
 ## Agile swept-wing bank / snap-roll gesture for intro & evasion
 func wing_bank(roll_sign: float = 1.0, full_barrel: bool = false) -> void:
 	_throttle = 1.0
+	_bank_boost = 1.0
 	var tw := create_tween()
 	if full_barrel:
 		tw.tween_property(self, "_roll_override", TAU * roll_sign, 0.55).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)

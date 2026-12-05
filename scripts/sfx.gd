@@ -105,6 +105,7 @@ func _ready() -> void:
 	_sounds["ship_intro"] = _gen_ship_intro()
 	_sounds["quad_wind"] = _gen_quad_wind()
 	_sounds["tank_rumble"] = _gen_tank_rumble()
+	_sounds["wing_hum"] = _gen_wing_hum()
 	_sounds["eye_hum"] = _gen_eye_hum()
 	_sounds["eye_click"] = _gen_eye_click()
 	_sounds["eye_lens_whir"] = _gen_eye_lens_whir()
@@ -1510,6 +1511,53 @@ func _gen_tank_rumble(volume_db: float = -2.0) -> AudioStreamWAV:
 		lp = lerpf(lp, randf_range(-1.0, 1.0), 0.075)
 
 		var sig := tanh((turb * blade_thump + lp * 0.55) * 1.25) * 0.78 * gain
+		var s16 := int(clampf(sig, -1.0, 1.0) * 32767.0)
+		data[i * 2] = s16 & 0xFF
+		data[i * 2 + 1] = (s16 >> 8) & 0xFF
+
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = sample_rate
+	wav.stereo = false
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = samples
+	wav.data = data
+	wav.set_meta(&"volume_db", volume_db)
+	return wav
+
+
+func _gen_wing_hum(volume_db: float = -3.0) -> AudioStreamWAV:
+	# Seamless 1.0s sleek electric ducted-fan hum + smooth laminar wing airflow (no piston noise)
+	var sample_rate := 22050
+	var duration := 1.0
+	var samples := int(sample_rate * duration)
+	var data := PackedByteArray()
+	data.resize(samples * 2)
+
+	var gain := db_to_linear(volume_db)
+	var lp := 0.0
+	var bp := 0.0
+	var f_air := 2.0 * sin(PI * 420.0 / float(sample_rate))
+
+	for i in range(samples):
+		var t := float(i) / float(sample_rate)
+
+		# 1. Warm, silky electric ducted-fan chord (92 Hz root + 138 Hz fifth + 184 Hz octave)
+		var shimmer := 0.92 + 0.08 * sin(TAU * 2.0 * t)
+		var root := sin(TAU * 92.0 * t) * 0.48
+		var fifth := sin(TAU * 138.0 * t) * 0.24 * shimmer
+		var octave := sin(TAU * 184.0 * t) * 0.14
+		var motor_hum := root + fifth + octave
+
+		# 2. Smooth laminar air glide over swept wings (soft 420 Hz bandpass noise)
+		var noise := randf_range(-1.0, 1.0)
+		lp += f_air * bp
+		var hp := noise - lp - 0.85 * bp
+		bp += f_air * hp
+		var laminar_air := bp * 0.28
+
+		var sig := tanh((motor_hum + laminar_air) * 1.1) * 0.72 * gain
 		var s16 := int(clampf(sig, -1.0, 1.0) * 32767.0)
 		data[i * 2] = s16 & 0xFF
 		data[i * 2 + 1] = (s16 >> 8) & 0xFF
