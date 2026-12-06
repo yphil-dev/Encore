@@ -1,11 +1,13 @@
 [gd_scene format=3 uid="uid://bgbvl8a0wt5n4"]
 
 [ext_resource type="PackedScene" uid="uid://d1h80vp18yxrm" path="res://models/WingOne.glb" id="1_tdtaj"]
-[ext_resource type="Script" path="res://scripts/enemies/wing.gd" id="2_wing_script"]
+[ext_resource type="Script" uid="uid://c4isotnbrj2ex" path="res://scripts/enemies/wing.gd" id="2_wing_script"]
+[ext_resource type="PackedScene" uid="uid://fa4724duf578" path="res://scenes/exhaust.tscn" id="3_j5ic1"]
 
 [node name="WingOne" unique_id=823171261 instance=ExtResource("1_tdtaj")]
 script = ExtResource("2_wing_script")
-[node name="Cube" parent="." index="0" unique_id=552693073]
+
+[node name="Cube" parent="." index="0" unique_id=957378194]
 transform = Transform3D(0.764, 0, 0, 0, 0.55, 0, 0, 0, 3.361, 0, 0, 0)
 
 [node name="Muzzle" type="Node3D" parent="." index="1" unique_id=1322781515]
@@ -15,3 +17,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.5095296, -0.57632995, -1.9
 
 [node name="Right" type="Marker3D" parent="Muzzle" index="1" unique_id=1546394134]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.5447516, -0.57632995, -1.9658802)
+
+[node name="Exhaust" parent="." index="2" unique_id=69311290 instance=ExtResource("3_j5ic1")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 4.046524)

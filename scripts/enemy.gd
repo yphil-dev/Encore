@@ -2,13 +2,13 @@ extends Area3D
 
 # Attack modes:
 # orbit_shot: maintains a medium orbit and fires aimed bursts.
-# eye_orbit: coordinated orbit, single-eye approach, close focus, and retreat.
+# eye: behavior is owned by EyeVisual in scripts/enemies/eye.gd.
 # lead_volley: maintains long range and fires alternating spread bursts.
 # tank_heavy: slow lateral pressure with spread bursts and an independent missile cannon.
 # patrol_and_defend: distant fast patrol, brake/pivot, short approach, burst, then rolling side/rear evasion.
 const ENEMY_CATALOG := [
 	{ "name": "quad", "wireframe": false, "attack_mode": "orbit_shot", "scene_path": "res://scenes/enemy_quad.tscn", "color": Color("#38b000"), "is_ship": true, "scale": 1.6 },
-	{ "name": "eye", "wireframe": false, "attack_mode": "eye_orbit", "scene_path": "res://scenes/enemy_eye.tscn", "color": Color("#00bbf9"), "is_ship": true, "scale": 2.2 },
+	{ "name": "eye", "wireframe": false, "attack_mode": "eye", "scene_path": "res://scenes/enemy_eye.tscn", "color": Color("#00bbf9"), "is_ship": true, "scale": 2.2 },
 	{ "name": "wing", "wireframe": false, "attack_mode": "patrol_and_defend", "scene_path": "res://scenes/enemy_wing.tscn", "color": Color("#ff2a55"), "is_ship": true, "scale": 2.4 },
 	{ "name": "tank", "wireframe": false, "attack_mode": "tank_heavy", "scene_path": "res://scenes/enemy_tank.tscn", "color": Color("#ff5500"), "is_tank": true, "scale": 4.4, "has_missile_cannon": true },
 ]
@@ -28,8 +28,6 @@ var _fire_alignment_retry: float = 0.08
 
 static var _glow_tex: ImageTexture
 static var _last_deploy_voice_ms: int = 0
-static var _active_eye_attacker: WeakRef = null
-static var _eye_turn_sequence: int = 0
 
 var _halo: MeshInstance3D
 var _rotor_audio: AudioStreamPlayer3D = null
@@ -132,8 +130,8 @@ func _ready() -> void:
 
 	_preferred_range = randf_range(36.0, 52.0)
 	_build_enemy_visual()
-	if attack_mode == "eye_orbit":
-		_initialize_eye_behavior()
+	if attack_mode == "eye" and is_instance_valid(_model_root) and _model_root.has_method("setup_combat"):
+		_model_root.call("setup_combat", self, _player)
 	elif attack_mode == "tank_heavy":
 		_tank_guard_phase = randf() * TAU
 		_tank_escort_claim_timer = randf_range(0.0, _tank_escort_claim_interval)
@@ -152,38 +150,7 @@ func _ready() -> void:
 var _hover_timer: float = 0.0
 var _hover_cooldown: float = 3.0
 
-enum EyeAttackState { PATROL_EXO, SPOT_FOCUS, RUSH, RUSH_FOCUS, BACK_OFF, SHOOT_FOCUS, ROAM }
 enum WingAttackState { PATROL, PIVOT, APPROACH, FIRE, EVADE }
-
-var _eye_state: EyeAttackState = EyeAttackState.PATROL_EXO
-var _eye_orbit_radius: float = 85.0
-var _eye_retreat_radius: float = 95.0
-var _eye_approach_distance: float = 48.0
-var _eye_focus_trigger_distance: float = 115.0
-var _eye_orbit_angular_speed: float = 0.45
-var _eye_orbit_speed_multiplier: float = 0.85
-var _eye_approach_speed_multiplier: float = 1.25
-var _eye_retreat_speed_multiplier: float = 1.05
-var _eye_close_hold_duration: float = 0.65
-var _eye_turn_cooldown_duration: float = 3.5
-var _eye_turn_cooldown: float = 0.0
-var _eye_initial_turn_delay_min: float = 1.2
-var _eye_initial_turn_delay_max: float = 3.0
-var _eye_separation_distance: float = 24.0
-var _eye_separation_strength: float = 18.0
-var _eye_approach_side_offset: float = 12.0
-var _eye_altitude_range: float = 12.0
-var _eye_orbit_angle: float = 0.0
-var _eye_orbit_direction: float = 1.0
-var _eye_altitude_offset: float = 0.0
-var _eye_approach_side: float = 1.0
-var _eye_state_timer: float = 0.0
-var _eye_focus_active: bool = false
-var _eye_last_turn_sequence: int = 0
-var _eye_guarded_exo: Node3D = null
-var _eye_look_dir: Vector3 = Vector3.FORWARD
-var _eye_twitch_timer: float = 0.0
-var _eye_roam_vel: Vector3 = Vector3.ZERO
 
 var _wing_state: WingAttackState = WingAttackState.PATROL
 var _wing_patrol_radius: float = 120.0
@@ -233,7 +200,7 @@ func _physics_process(delta: float) -> void:
 		_update_attack_burst(delta)
 
 	# Back off after taking a hit
-	if _retreat_timer > 0.0 and not _is_tank:
+	if _retreat_timer > 0.0 and not _is_tank and attack_mode != "eye":
 		_retreat_timer -= delta
 		var away := (-dir + Vector3(0.0, 0.25, 0.0)).normalized()
 		_vel = _vel.lerp(away * (speed * 0.85), 4.5 * delta)
@@ -251,8 +218,9 @@ func _physics_process(delta: float) -> void:
 			_escort_tank = null
 			_escort_slot = 0
 
-	if attack_mode == "eye_orbit":
-		_update_eye_orbit_behavior(delta, to_player, dist)
+	if attack_mode == "eye":
+		if is_instance_valid(_model_root) and _model_root.has_method("update_combat"):
+			_model_root.call("update_combat", delta)
 		return
 
 	if attack_mode == "tank_heavy":
@@ -518,188 +486,6 @@ func _update_quad_escort(delta: float, to_player: Vector3, dist: float) -> void:
 	_clamp_to_arena()
 
 
-func _initialize_eye_behavior() -> void:
-	_eye_state = EyeAttackState.PATROL_EXO
-	_eye_orbit_direction = 1.0 if randf() > 0.5 else -1.0
-	_eye_approach_side = 1.0 if randf() > 0.5 else -1.0
-	_eye_altitude_offset = randf_range(-_eye_altitude_range, _eye_altitude_range)
-	_eye_turn_cooldown = randf_range(_eye_initial_turn_delay_min, _eye_initial_turn_delay_max)
-	_eye_orbit_angle = randf() * TAU
-	_eye_look_dir = -global_transform.basis.z.normalized()
-	_eye_twitch_timer = randf_range(0.18, 0.45)
-	_pick_eye_guarded_exo()
-	if is_instance_valid(_model_root):
-		_model_root.set("auto_focus", false)
-	_trigger_eye_focus(false, 90.0)
-
-
-func _pick_eye_guarded_exo() -> void:
-	var exos := get_tree().get_nodes_in_group("exo")
-	var valid: Array[Node3D] = []
-	for e in exos:
-		if e is Node3D and not e.is_queued_for_deletion():
-			valid.append(e as Node3D)
-	if not valid.is_empty():
-		_eye_guarded_exo = valid.pick_random()
-
-
-func _trigger_eye_focus(enabled: bool, target_dist: float) -> void:
-	_eye_focus_active = enabled
-	if is_instance_valid(_model_root) and _model_root.has_method("eye_focus"):
-		_model_root.call("eye_focus", enabled, target_dist)
-
-
-func _update_eye_orbit_behavior(delta: float, to_player: Vector3, dist: float) -> void:
-	var player_dir := to_player.normalized() if dist > 0.01 else -global_transform.basis.z.normalized()
-	var desired_velocity := Vector3.ZERO
-	var desired_look := player_dir
-	var snap_rate := 16.0 # Fast bird-head snap turn rate
-
-	match _eye_state:
-		EyeAttackState.PATROL_EXO:
-			_eye_turn_cooldown = maxf(0.0, _eye_turn_cooldown - delta)
-			if not is_instance_valid(_eye_guarded_exo) or _eye_guarded_exo.is_queued_for_deletion():
-				_pick_eye_guarded_exo()
-
-			var patrol_center := _eye_guarded_exo.global_position if is_instance_valid(_eye_guarded_exo) else _player.global_position
-			var patrol_r := 34.0 if is_instance_valid(_eye_guarded_exo) else _eye_orbit_radius
-			_eye_orbit_angle += _eye_orbit_direction * (_eye_orbit_angular_speed * 1.9) * delta
-			var orbit_pos := patrol_center + Vector3(
-				cos(_eye_orbit_angle) * patrol_r,
-				_eye_altitude_offset + sin(_eye_orbit_angle * 2.0) * 6.0,
-				sin(_eye_orbit_angle) * patrol_r
-			)
-			desired_velocity = (orbit_pos - global_position).limit_length(speed * _eye_orbit_speed_multiplier)
-
-			# Attentive bird-head twitching: snap-look in all directions while patrolling Exos
-			_eye_twitch_timer -= delta
-			if _eye_twitch_timer <= 0.0:
-				_eye_twitch_timer = randf_range(0.22, 0.55)
-				_eye_look_dir = Vector3(randf_range(-1.0, 1.0), randf_range(-0.55, 0.55), randf_range(-1.0, 1.0)).normalized()
-			desired_look = _eye_look_dir
-
-			# When player comes within detection distance & cooldown is ready: stop & lock on!
-			if dist <= _eye_focus_trigger_distance and _eye_turn_cooldown <= 0.0 and _get_active_eye_attacker() == null and _is_next_eye_attacker():
-				_eye_turn_sequence += 1
-				_eye_last_turn_sequence = _eye_turn_sequence
-				_active_eye_attacker = weakref(self)
-				_eye_state = EyeAttackState.SPOT_FOCUS
-				_eye_state_timer = 0.58
-				_trigger_eye_focus(true, dist)
-
-		EyeAttackState.SPOT_FOCUS:
-			# Dead stop in mid-air, snap head directly to player, and run first focus sweep
-			desired_velocity = Vector3.ZERO
-			desired_look = player_dir
-			snap_rate = 22.0
-			_eye_state_timer -= delta
-			if _eye_state_timer <= 0.0:
-				_eye_state = EyeAttackState.RUSH
-				_eye_state_timer = 1.15
-				_eye_approach_side = 1.0 if randf() > 0.5 else -1.0
-
-		EyeAttackState.RUSH:
-			# Aggressive fast rush toward player
-			var side := player_dir.cross(Vector3.UP).normalized()
-			if side.length_squared() < 0.01:
-				side = Vector3.RIGHT
-			var rush_target := _player.global_position - player_dir * 26.0 + side * (_eye_approach_side * 8.0)
-			desired_velocity = (rush_target - global_position).normalized() * (speed * _eye_approach_speed_multiplier)
-			desired_look = player_dir
-			_eye_state_timer -= delta
-			if dist <= 32.0 or _eye_state_timer <= 0.0:
-				_eye_state = EyeAttackState.RUSH_FOCUS
-				_eye_state_timer = 0.52
-				_trigger_eye_focus(true, dist)
-
-		EyeAttackState.RUSH_FOCUS:
-			# Brake hard at close range & run close-up focus sweep
-			desired_velocity = Vector3.ZERO
-			desired_look = player_dir
-			snap_rate = 22.0
-			_eye_state_timer -= delta
-			if _eye_state_timer <= 0.0:
-				_eye_state = EyeAttackState.BACK_OFF
-				_eye_state_timer = 0.85
-				_trigger_eye_focus(false, dist)
-
-		EyeAttackState.BACK_OFF:
-			# Dart backward while keeping eye locked on player
-			var away := -player_dir
-			desired_velocity = (away + Vector3(0.0, 0.18, 0.0)).normalized() * (speed * _eye_retreat_speed_multiplier)
-			desired_look = player_dir
-			_eye_state_timer -= delta
-			if _eye_state_timer <= 0.0:
-				_eye_state = EyeAttackState.SHOOT_FOCUS
-				_eye_state_timer = 0.65
-				_trigger_eye_focus(true, dist)
-				_execute_attack_volley(dist)
-
-		EyeAttackState.SHOOT_FOCUS:
-			# Hold recoil stance, focus, and fire burst at player
-			desired_velocity = Vector3.ZERO
-			desired_look = player_dir
-			snap_rate = 22.0
-			_eye_state_timer -= delta
-			if _eye_state_timer <= 0.0:
-				_release_eye_attacker()
-				_trigger_eye_focus(false, dist)
-				_eye_state = EyeAttackState.ROAM
-				_eye_state_timer = randf_range(2.5, 4.2)
-				_eye_twitch_timer = 0.0
-
-		EyeAttackState.ROAM:
-			# Free roam for a few seconds, darting & looking around unpredictably before resuming Exo guard
-			_eye_state_timer -= delta
-			_eye_twitch_timer -= delta
-			if _eye_twitch_timer <= 0.0:
-				_eye_twitch_timer = randf_range(0.45, 0.95)
-				var rand_dir := Vector3(randf_range(-1.0, 1.0), randf_range(-0.45, 0.45), randf_range(-1.0, 1.0)).normalized()
-				_eye_roam_vel = rand_dir * (speed * 0.95)
-				_eye_look_dir = rand_dir if randf() > 0.35 else player_dir
-			desired_velocity = _eye_roam_vel
-			desired_look = _eye_look_dir
-			if _eye_state_timer <= 0.0:
-				_eye_state = EyeAttackState.PATROL_EXO
-				_eye_turn_cooldown = _eye_turn_cooldown_duration
-				_pick_eye_guarded_exo()
-
-	desired_velocity += _get_eye_separation() + _get_universal_avoidance()
-	desired_velocity = _apply_player_avoidance(desired_velocity, player_dir, dist)
-	# High acceleration (8.5) gives crisp bird-like stops and darts
-	_vel = _vel.lerp(desired_velocity, clampf(8.5 * delta, 0.0, 1.0))
-	_move_enemy(delta)
-	_enforce_player_clearance()
-	_apply_eye_orientation(delta, desired_look, snap_rate)
-
-	if is_instance_valid(_rotor_audio):
-		var speed_ratio := clampf(_vel.length() / maxf(speed, 1.0), 0.0, 1.3)
-		_rotor_audio.pitch_scale = lerpf(_rotor_audio.pitch_scale, 0.98 + speed_ratio * 0.22, clampf(delta * 6.0, 0.0, 1.0))
-	_clamp_to_arena()
-
-
-func _apply_eye_orientation(delta: float, look_dir: Vector3, turn_rate: float = 16.0) -> void:
-	if look_dir.length_squared() < 0.01:
-		return
-	var target_basis := Transform3D().looking_at(look_dir.normalized(), _get_horizon_up_for(look_dir)).basis
-	var saved_scale := scale
-	global_transform.basis = global_transform.basis.orthonormalized().slerp(target_basis, clampf(turn_rate * delta, 0.0, 1.0))
-	scale = saved_scale
-
-
-func _get_eye_separation() -> Vector3:
-	var separation := Vector3.ZERO
-	for other in get_tree().get_nodes_in_group("enemies"):
-		if other == self or not (other is Node3D) or str(other.get("enemy_name")) != "EYE":
-			continue
-		var offset := global_position - (other as Node3D).global_position
-		var distance := offset.length()
-		if distance <= 0.01 or distance >= _eye_separation_distance:
-			continue
-		separation += offset / distance * (1.0 - distance / _eye_separation_distance) * _eye_separation_strength
-	return separation
-
-
 func _get_universal_avoidance() -> Vector3:
 	var steer := Vector3.ZERO
 	var buffer := _get_enemy_body_radius() * 2.5 + 10.0
@@ -711,45 +497,6 @@ func _get_universal_avoidance() -> Vector3:
 		if d > 0.01 and d < buffer:
 			steer += (diff / d) * ((buffer - d) / buffer) * 26.0
 	return steer
-
-
-func _is_next_eye_attacker() -> bool:
-	var candidate: Node = null
-	var candidate_sequence: int = 2147483647
-	var candidate_id: int = 9223372036854775807
-	for other in get_tree().get_nodes_in_group("enemies"):
-		if not is_instance_valid(other) or str(other.get("attack_mode")) != "eye_orbit":
-			continue
-		if int(other.get("_eye_state")) != EyeAttackState.PATROL_EXO:
-			continue
-		if float(other.get("_eye_turn_cooldown")) > 0.0:
-			continue
-		var seq := int(other.get("_eye_last_turn_sequence"))
-		var oid := other.get_instance_id()
-		if seq < candidate_sequence or (seq == candidate_sequence and oid < candidate_id):
-			candidate = other
-			candidate_sequence = seq
-			candidate_id = oid
-	return candidate == self
-
-
-func _get_active_eye_attacker() -> Node:
-	if _active_eye_attacker == null:
-		return null
-	var active: Node = _active_eye_attacker.get_ref() as Node
-	if not is_instance_valid(active):
-		_active_eye_attacker = null
-		return null
-	return active
-
-
-func _release_eye_attacker() -> void:
-	if _get_active_eye_attacker() == self:
-		_active_eye_attacker = null
-
-
-func _set_eye_focus(enabled: bool) -> void:
-	_trigger_eye_focus(enabled, 65.0)
 
 
 func _update_patrol_and_defend(delta: float, to_player: Vector3, dist: float, prev_vel: Vector3) -> void:
@@ -1100,6 +847,8 @@ func _fire_enemy_bolt(bolt_speed: float, yaw_spread_rad: float = 0.0) -> bool:
 	for mp in _muzzle_points:
 		if is_instance_valid(mp):
 			valid_muzzles.append(mp)
+	if valid_muzzles.is_empty() and attack_mode == "eye" and is_instance_valid(_center_muzzle):
+		valid_muzzles.append(_center_muzzle)
 
 	if valid_muzzles.size() > 0:
 		for mp in valid_muzzles:
@@ -1120,6 +869,8 @@ func _fire_enemy_bolt(bolt_speed: float, yaw_spread_rad: float = 0.0) -> bool:
 		bolt.setup(global_position + shoot_dir * 8.0, shoot_dir * bolt_speed, _color, self, _player)
 
 	_flash_muzzle()
+	if attack_mode == "eye" and is_instance_valid(_model_root) and _model_root.has_method("eye_cannon_recoil"):
+		_model_root.call("eye_cannon_recoil")
 	SFX.play("enemy_laser", -5.0, 0.12)
 	return true
 
@@ -1196,23 +947,8 @@ func _build_enemy_visual() -> void:
 		_tank_escort_vertical_offset = float(profile["tank_escort_vertical_offset"])
 		_tank_escort_speed_multiplier = float(profile["tank_escort_speed_multiplier"])
 		_tank_escort_claim_interval = float(profile["tank_escort_claim_interval"])
-	elif attack_mode == "eye_orbit":
-		_eye_orbit_radius = float(profile["eye_orbit_radius"])
-		_eye_retreat_radius = float(profile["eye_retreat_radius"])
-		_eye_approach_distance = float(profile["eye_approach_distance"])
-		_eye_focus_trigger_distance = float(profile["eye_focus_trigger_distance"])
-		_eye_orbit_angular_speed = float(profile["eye_orbit_angular_speed"])
-		_eye_orbit_speed_multiplier = float(profile["eye_orbit_speed_multiplier"])
-		_eye_approach_speed_multiplier = float(profile["eye_approach_speed_multiplier"])
-		_eye_retreat_speed_multiplier = float(profile["eye_retreat_speed_multiplier"])
-		_eye_close_hold_duration = float(profile["eye_close_hold_duration"])
-		_eye_turn_cooldown_duration = float(profile["eye_turn_cooldown"])
-		_eye_initial_turn_delay_min = float(profile["eye_initial_turn_delay_min"])
-		_eye_initial_turn_delay_max = float(profile["eye_initial_turn_delay_max"])
-		_eye_separation_distance = float(profile["eye_separation_distance"])
-		_eye_separation_strength = float(profile["eye_separation_strength"])
-		_eye_approach_side_offset = float(profile["eye_approach_side_offset"])
-		_eye_altitude_range = float(profile["eye_altitude_range"])
+	elif attack_mode == "eye":
+		ship_distance = float(profile["shooting_distance"])
 
 	_has_missile_cannon = bool(entry.get("has_missile_cannon", false))
 	if _has_missile_cannon:
@@ -1319,10 +1055,21 @@ func _apply_material_recursive(node: Node, mat: Material, wireframe: bool = fals
 					_center_muzzle = child as Marker3D
 				else:
 					_muzzle_points.append(child as Marker3D)
-	elif node is MeshInstance3D:
+	elif node is MeshInstance3D and not _preserves_authored_materials(node):
 		_apply_custom_tres_materials(node as MeshInstance3D, material_folder)
 	for child in node.get_children():
 		_apply_material_recursive(child, mat, wireframe)
+
+
+func _preserves_authored_materials(node: Node) -> bool:
+	var ancestor := node.get_parent()
+	while ancestor != null:
+		if ancestor.name == &"Exhaust" or ancestor.name == &"EyeCannon":
+			return true
+		if ancestor == _model_root:
+			break
+		ancestor = ancestor.get_parent()
+	return false
 
 
 func _apply_custom_tres_materials(mi: MeshInstance3D, folder: String) -> void:
@@ -1440,6 +1187,12 @@ func register_hit(impact_from: Vector3, amount: int = 1) -> void:
 		var hud := get_tree().current_scene.get_node_or_null("GameHUD")
 		if is_instance_valid(hud) and hud.has_method("add_score"):
 			hud.add_score(score_value)
+		return
+
+	if attack_mode == "eye":
+		_retreat_timer = 0.0
+		if is_instance_valid(_model_root) and _model_root.has_method("on_host_hit"):
+			_model_root.call("on_host_hit", impact_from)
 		return
 
 	if _is_tank:
@@ -1568,9 +1321,9 @@ func _get_squad_steering() -> Vector3:
 
 
 func _exit_tree() -> void:
-	if attack_mode == "eye_orbit":
-		_set_eye_focus(false)
-		_release_eye_attacker()
+	if attack_mode == "eye":
+		if is_instance_valid(_model_root) and _model_root.has_method("on_combat_exit"):
+			_model_root.call("on_combat_exit")
 	elif attack_mode == "tank_heavy":
 		for escort_ref in _tank_escorts:
 			var escort := escort_ref.get_ref() as Node

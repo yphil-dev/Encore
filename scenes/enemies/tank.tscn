@@ -1,7 +1,8 @@
 [gd_scene format=3 uid="uid://235d3ydrvvt6"]
 
 [ext_resource type="PackedScene" uid="uid://c6m2jidpmj3vl" path="res://models/TankOne.glb" id="1_6knvm"]
-[ext_resource type="Script" path="res://scripts/enemies/tank.gd" id="2_tank_script"]
+[ext_resource type="Script" uid="uid://dpa0jtadc3jld" path="res://scripts/enemies/tank.gd" id="2_tank_script"]
+[ext_resource type="PackedScene" uid="uid://fa4724duf578" path="res://scenes/exhaust.tscn" id="3_mxdtq"]
 
 [node name="TankOne" unique_id=1684898696 instance=ExtResource("1_6knvm")]
 script = ExtResource("2_tank_script")
@@ -16,3 +17,9 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.3105907, 0, 0)
 
 [node name="Center" type="Marker3D" parent="Muzzle" index="2" unique_id=1986686344]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.1617343, 0.056731105, 0)
+
+[node name="Exhaust" parent="." index="2" unique_id=69311290 instance=ExtResource("3_mxdtq")]
+transform = Transform3D(1.7862961, 0, 0, 0, 2.7821248, 0, 0, 0, 1, -1.2267778, 0, 4.8506384)
+
+[node name="Exhaust2" parent="." index="3" unique_id=1488410302 instance=ExtResource("3_mxdtq")]
+transform = Transform3D(1.7862961, 0, 0, 0, 2.7821248, 0, 0, 0, 1, 1.2729349, 0, 4.8506384)

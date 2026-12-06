@@ -118,6 +118,7 @@ func _process(delta: float) -> void:
 func register_hit(impact_from: Vector3, amount: int = 1) -> void:
 	if _destroyed or amount <= 0:
 		return
+	_notify_nearest_eye_defender()
 	if is_instance_valid(_ripple_visual) and is_instance_valid(_ripple_material):
 		var local_hit := _ripple_visual.to_local(impact_from)
 		if local_hit.length_squared() < 0.001:
@@ -160,6 +161,23 @@ func _destroy_now() -> void:
 		_spawner.destroy_target(self)
 	else:
 		queue_free()
+
+
+func _notify_nearest_eye_defender() -> void:
+	var nearest_eye: Node3D = null
+	var nearest_distance := INF
+	for candidate in get_tree().get_nodes_in_group("eye_behavior"):
+		if not (candidate is Node3D) or not candidate.has_method("is_available_for_exo_alert"):
+			continue
+		if not bool(candidate.call("is_available_for_exo_alert")):
+			continue
+		var eye := candidate as Node3D
+		var distance: float = global_position.distance_squared_to(eye.global_position)
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest_eye = eye
+	if is_instance_valid(nearest_eye) and nearest_eye.has_method("on_exo_attacked"):
+		nearest_eye.call("on_exo_attacked", self)
 
 
 func take_damage(amount: float) -> void:

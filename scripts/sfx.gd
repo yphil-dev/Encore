@@ -119,6 +119,7 @@ func _ready() -> void:
 	_sounds["eye_hum"] = _gen_eye_hum()
 	_sounds["eye_click"] = _gen_eye_click()
 	_sounds["eye_lens_whir"] = _gen_eye_lens_whir()
+	_sounds["eye_cannon_deploy"] = _gen_eye_cannon_deploy()
 
 	if ResourceLoader.exists("res://audio/breach_explosion.wav"):
 		_sounds["breach_explosion"] = load("res://audio/breach_explosion.wav")
@@ -1487,7 +1488,7 @@ func get_stream(sound_name: String) -> AudioStream:
 	return _sounds.get(sound_name, null)
 
 
-func _gen_quad_wind(volume_db: float = -6.0) -> AudioStreamWAV:
+func _gen_quad_wind(volume_db: float = -9.0) -> AudioStreamWAV:
 	# Seamless 1.0s airy, "windy" quadcopter downwash & soft rotor flutter (non-obnoxious)
 	var sample_rate := 22050
 	var duration := 1.0
@@ -1684,6 +1685,40 @@ func _gen_eye_click(volume_db: float = -14.0) -> AudioStreamWAV:
 		var s16 := int(sig * 32767.0)
 		data[i * 2] = s16 & 0xFF
 		data[i * 2 + 1] = (s16 >> 8) & 0xFF
+
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = sample_rate
+	wav.stereo = false
+	wav.loop_mode = AudioStreamWAV.LOOP_DISABLED
+	wav.data = data
+	wav.set_meta(&"volume_db", volume_db)
+	return wav
+
+
+func _gen_eye_cannon_deploy(volume_db: float = -8.0) -> AudioStreamWAV:
+	var sample_rate := 22050
+	var duration := 0.34
+	var samples := int(sample_rate * duration)
+	var data := PackedByteArray()
+	data.resize(samples * 2)
+	var phase := 0.0
+
+	for i in range(samples):
+		var t := float(i) / float(sample_rate)
+		var progress := t / duration
+		var motor_frequency := lerpf(190.0, 520.0, smoothstep(0.0, 1.0, progress))
+		phase += TAU * motor_frequency / float(sample_rate)
+		var motor_env := sin(clampf(t / 0.025, 0.0, 1.0) * PI * 0.5) * clampf((duration - t) / 0.06, 0.0, 1.0)
+		var motor := (sin(phase) * 0.55 + sin(phase * 2.0) * 0.18) * motor_env
+		var rail := sin(TAU * 74.0 * t) * (0.18 + 0.10 * sin(TAU * 31.0 * t)) * motor_env
+		var latch_time := duration - 0.045
+		var latch_t := maxf(t - latch_time, 0.0)
+		var latch := sin(TAU * 118.0 * latch_t) * exp(-latch_t * 85.0) * 0.75 if t >= latch_time else 0.0
+		var sample_signal := tanh((motor + rail + latch) * 1.25) * 0.72
+		var sample := int(clampf(sample_signal, -1.0, 1.0) * 32767.0)
+		data[i * 2] = sample & 0xFF
+		data[i * 2 + 1] = (sample >> 8) & 0xFF
 
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
