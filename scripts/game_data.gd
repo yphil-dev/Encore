@@ -37,13 +37,13 @@ const DIFFICULTY_PRESETS := {
 
 
 # Self-contained sector definitions ("normal" difficulty baseline).
-# - Arena layout & Exos (room_shape, pillar_hp, pillar_spawn_interval, exo_density, breach_hp)
+# - Arena layout & Exos (room_shape, pillar_spawn_interval, exo_density, breach_hp)
 # - Combat pacing (max_active_enemies, enemy_deploy_interval, enemy_hp_mult, enemy_speed_mult)
 # - Exact wave composition (enemy_waves: each wave spawns 'count' enemies of 'type', rotating types so clones never flood!)
 const LEVELS := [
 	{
 		"num": 1, "name": "SECTOR 01 // EMERALD GRID",
-		"pillar_color": Color(0.15, 1.0, 0.42), "pillar_hp": 4, "pillar_spawn_interval": 4.5,
+		"pillar_color": Color(0.15, 1.0, 0.42), "pillar_recover_time": 3.0, "pillar_spawn_interval": 4.5,
 		"max_pillars": 8, "exo_density": 14, "breach_hp": 10,
 		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 0,
 		"bonus_interval": 10.0, "bonus_duration": 10.0,
@@ -57,7 +57,7 @@ const LEVELS := [
 		},
 	{
 		"num": 2, "name": "SECTOR 02 // COBALT ATRIX",
-		"pillar_color": Color(0.15, 0.82, 1.0), "pillar_hp": 4, "pillar_spawn_interval": 6.5,
+		"pillar_color": Color(0.15, 0.82, 1.0), "pillar_recover_time": 3.0, "pillar_spawn_interval": 6.5,
 		"max_pillars": 8, "exo_density": 16, "breach_hp": 12,
 		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 1,
 		"bonus_interval": 11.0, "bonus_duration": 9.5,
@@ -71,7 +71,7 @@ const LEVELS := [
 		},
 	{
 		"num": 3, "name": "SECTOR 03 // SOLAAR MOOON",
-		"pillar_color": Color(1.0, 0.88, 0.15), "pillar_hp": 5, "pillar_spawn_interval": 6.0,
+		"pillar_color": Color(1.0, 0.88, 0.15), "pillar_recover_time": 3.0, "pillar_spawn_interval": 6.0,
 		"max_pillars": 10, "exo_density": 18, "breach_hp": 16,
 		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 2,
 		"bonus_interval": 12.0, "bonus_duration": 9.0,
@@ -85,7 +85,7 @@ const LEVELS := [
 		},
 	{
 		"num": 4, "name": "SECTOR 04 // AMBERAL CORE",
-		"pillar_color": Color(1.0, 0.48, 0.10), "pillar_hp": 5, "pillar_spawn_interval": 5.5,
+		"pillar_color": Color(1.0, 0.48, 0.10), "pillar_recover_time": 3.0, "pillar_spawn_interval": 5.5,
 		"max_pillars": 12, "exo_density": 22, "breach_hp": 20,
 		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 2,
 		"bonus_interval": 13.0, "bonus_duration": 8.5,
@@ -100,7 +100,7 @@ const LEVELS := [
 	{
 		"num": 5, "name": "SECTOR 05 // FARAWAY ICO",
 		"room_shape": "sphere",
-		"pillar_color": Color(1.0, 0.18, 0.65), "pillar_hp": 6, "pillar_spawn_interval": 7.0,
+		"pillar_color": Color(1.0, 0.18, 0.65), "pillar_recover_time": 3.0, "pillar_spawn_interval": 7.0,
 		"max_pillars": 14, "exo_density": 26, "breach_hp": 24,
 		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 2,
 		"bonus_interval": 14.0, "bonus_duration": 8.0,
@@ -116,7 +116,7 @@ const LEVELS := [
 	{
 		"num": 6, "name": "SECTOR 06 // TO SINGULAR",
 		"room_shape": "wobbly_cube",
-		"pillar_color": Color(0.68, 0.25, 1.0), "pillar_hp": 6, "pillar_spawn_interval": 5.5, "pillar_spawn_warning_visual": false,
+		"pillar_color": Color(0.68, 0.25, 1.0), "pillar_recover_time": 3.0, "pillar_spawn_interval": 5.5, "pillar_spawn_warning_visual": false,
 		"max_pillars": 16, "exo_density": 30, "breach_hp": 30,
 		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 2,
 		"bonus_interval": 15.0, "bonus_duration": 7.5,
@@ -130,6 +130,7 @@ const LEVELS := [
 			],
 		},
 	]
+
 
 # Intrinsic enemy archetype stats (spawn counts & pacing belong to LEVELS above, not here).
 const ENEMY_PROFILES := {

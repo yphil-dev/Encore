@@ -913,7 +913,8 @@ func _handle_weapons(delta: float) -> void:
 
 		if hit_pillar != null:
 			_spawn_big_impact_flare(pillar_hit_pos, Color(3.0, 3.0, 3.0, 1.0))
-			hit_pillar.take_laser_hit(pillar_hit_pos)
+			var pillar_dmg := 0.5 if _hull_damage_stage >= 3 else 1.0
+			hit_pillar.take_laser_hit(pillar_hit_pos, pillar_dmg)
 			node.queue_free()
 			_bolts.remove_at(i)
 			continue

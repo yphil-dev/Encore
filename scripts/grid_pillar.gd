@@ -1,8 +1,17 @@
 class_name GridPillar
 extends StaticBody3D
 
-var _max_hp: int = 3
-var _hp: int = 3
+const PILLAR_MAX_HP: float = 4.0
+const HIT_VOLLEY_COOLDOWN: float = 0.08
+const COLOR_TRANSITION_TIME: float = 0.5
+
+var _max_hp: float = PILLAR_MAX_HP
+var _hp: float = PILLAR_MAX_HP
+var _recover_time: float = 3.0
+var _recover_timer: float = 0.0
+var _hit_cooldown_timer: float = 0.0
+var _flash_timer: float = 0.0
+var _color_tween: Tween
 
 const TELEGRAPH_TIME: float = 1.35
 const RISE_TIME: float = 1.05
@@ -12,8 +21,11 @@ const MAX_ACTIVE_ENEMIES: int = 14
 
 const SETTLED_BLUE := Color(0.15, 0.82, 1.0, 1.0)
 var _settled_color: Color = SETTLED_BLUE
-const CRITICAL_ORANGE := Color(1.0, 0.42, 0.05, 1.0)
-const HIT_FLASH_RED := Color(2.8, 0.25, 0.35, 1.0)
+const BASE_CORE_COLOR := Color(0.02, 0.08, 0.14, 1.0)
+const WHITE_LINE_COLOR := Color(3.0, 3.0, 3.0, 1.0)
+const WHITE_CORE_COLOR := Color(0.85, 0.95, 1.0, 1.0)
+const RED_LINE_COLOR := Color(2.8, 0.22, 0.28, 1.0)
+const RED_CORE_COLOR := Color(0.65, 0.06, 0.08, 1.0)
 
 var cell_size: float = 32.0
 var pillar_length: float = 256.0
@@ -65,8 +77,9 @@ func setup_beam(p_key: String, p_target_pos: Vector3, p_axis: Vector3, p_length:
 
 	var lvl: Dictionary = GameData.get_level_data()
 	_settled_color = lvl.get("pillar_color", SETTLED_BLUE)
-	_max_hp = lvl.get("pillar_hp", 2)
+	_max_hp = PILLAR_MAX_HP
 	_hp = _max_hp
+	_recover_time = maxf(float(lvl.get("pillar_recover_time", 3.0)), 0.1)
 
 	if p_is_first:
 		_enemy_deploy_timer = 0.5
@@ -294,6 +307,22 @@ func _update_wobble_ports(t_sec: float) -> void:
 static var _last_deployed_enemy_type: String = ""
 
 func _update_active_state(delta: float) -> void:
+	if _hit_cooldown_timer > 0.0:
+		_hit_cooldown_timer = maxf(0.0, _hit_cooldown_timer - delta)
+
+	if _flash_timer > 0.0:
+		_flash_timer = maxf(0.0, _flash_timer - delta)
+		if _flash_timer <= 0.0:
+			_transition_to_hp_state()
+
+	if _hp < _max_hp:
+		_recover_timer += delta
+		if _recover_timer >= _recover_time:
+			_recover_timer = 0.0
+			_hp = minf(_max_hp, _hp + 1.0)
+			if _flash_timer <= 0.0:
+				_transition_to_hp_state()
+
 	if not _deploying_enemy and _enemies_spawned < max_enemies_per_pillar:
 		_enemy_deploy_timer -= delta
 		if _enemy_deploy_timer <= 0.0:
@@ -304,30 +333,71 @@ func _update_active_state(delta: float) -> void:
 				_deploy_enemy()
 
 
+func _get_state_colors_for_hp(hp_value: float) -> Array[Color]:
+	if hp_value <= 1.0:
+		return [RED_LINE_COLOR, RED_CORE_COLOR]
+	if hp_value <= 2.0:
+		return [WHITE_LINE_COLOR, WHITE_CORE_COLOR]
+	return [_settled_color, BASE_CORE_COLOR]
 
-func take_laser_hit(hit_pos: Vector3) -> void:
+
+func _transition_to_hp_state() -> void:
+	if _dying:
+		return
+	var targets := _get_state_colors_for_hp(_hp)
+	var start_line := _get_mat_color(_line_mat)
+	var start_core := _get_mat_color(_core_mat)
+	if is_instance_valid(_color_tween):
+		_color_tween.kill()
+	_color_tween = create_tween()
+	_color_tween.tween_method(func(t: float) -> void:
+		if _dying:
+			return
+		_set_mat_color(_line_mat, start_line.lerp(targets[0], t))
+		_set_mat_color(_core_mat, start_core.lerp(targets[1], t))
+	, 0.0, 1.0, COLOR_TRANSITION_TIME)
+
+
+func take_laser_hit(hit_pos: Vector3, damage: float = 1.0) -> void:
 	if _dying or not _launched:
 		return
 
-	_hp -= 1
-	_hit_flash = 0.25
-	_set_mat_color(_line_mat, Color(3.0, 3.0, 3.0, 1.0))
-	_set_mat_color(_core_mat, Color(0.85, 0.95, 1.0, 1.0))
 	_spawn_hit_pulse_band(hit_pos)
+
+	if _hit_cooldown_timer > 0.0:
+		return
+	_hit_cooldown_timer = HIT_VOLLEY_COOLDOWN
+
+	_hp = maxf(_hp - damage, 0.0)
+	_recover_timer = 0.0
 	SFX.play("hull_hit", -1.0, 0.12)
 
-	if _hp > 0:
-		var p_scale := lerpf(0.85, 1.25, 1.0 - (float(_hp) / float(_max_hp)))
-		var gp := AudioStreamPlayer.new()
-		gp.bus = &"SFX"
-		gp.stream = SFX._sounds.get("pillar_growl")
-		gp.pitch_scale = p_scale
-		gp.volume_db = 1.0
-		get_tree().current_scene.add_child(gp)
-		gp.play()
-		gp.finished.connect(gp.queue_free)
-	else:
+	if _hp <= 0.0:
+		if is_instance_valid(_color_tween):
+			_color_tween.kill()
 		_shatter_pillar(hit_pos)
+		return
+
+	var p_scale := lerpf(0.85, 1.25, 1.0 - (_hp / _max_hp))
+	var gp := AudioStreamPlayer.new()
+	gp.bus = &"SFX"
+	gp.stream = SFX._sounds.get("pillar_growl")
+	gp.pitch_scale = p_scale
+	gp.volume_db = 1.0
+	get_tree().current_scene.add_child(gp)
+	gp.play()
+	gp.finished.connect(gp.queue_free)
+
+	if _hp > 2.0:
+		if is_instance_valid(_color_tween):
+			_color_tween.kill()
+		_set_mat_color(_line_mat, WHITE_LINE_COLOR)
+		_set_mat_color(_core_mat, WHITE_CORE_COLOR)
+		_flash_timer = 0.16
+	else:
+		_flash_timer = 0.0
+		_transition_to_hp_state()
+
 
 func _spawn_hit_pulse_band(hit_pos: Vector3) -> void:
 	# Spawns a bright white 34m collar around the pillar at the exact impact height!
