@@ -1,0 +1,5 @@
+[gd_scene format=3 uid="uid://cufp8ndotsqqx"]
+
+[ext_resource type="PackedScene" uid="uid://b6oymjfaxslf3" path="res://models/laser_gun.glb" id="1_l2cnf"]
+
+[node name="laser_gun" unique_id=656909219 instance=ExtResource("1_l2cnf")]

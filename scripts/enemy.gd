@@ -534,11 +534,11 @@ func _update_patrol_and_defend(delta: float, to_player: Vector3, dist: float, pr
 
 		WingAttackState.APPROACH:
 			var approach_dir := to_player.normalized()
-			var approach_velocity := _apply_player_avoidance(approach_dir * speed * 0.72, approach_dir, dist)
-			_vel = _vel.lerp(approach_velocity, clampf(delta * steering_response, 0.0, 1.0))
+			var approach_velocity := _apply_player_avoidance(approach_dir * speed * 1.15, approach_dir, dist)
+			_vel = _vel.lerp(approach_velocity, clampf(delta * steering_response * 1.8, 0.0, 1.0))
 			_move_enemy(delta)
 			_apply_wing_orientation(delta, to_player, prev_vel, true)
-			if global_position.distance_to(_wing_approach_origin) >= _wing_approach_distance or dist <= 18.0:
+			if dist <= 46.0 or global_position.distance_to(_wing_approach_origin) >= maxf(_wing_approach_distance, 55.0):
 				_wing_state = WingAttackState.FIRE
 				_wing_burst_started = false
 

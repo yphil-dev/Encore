@@ -55,11 +55,20 @@ var _mouse_look_delta := Vector2.ZERO
 @onready var ship_mesh: Node3D = $player_ship
 @onready var camera: Camera3D = $Camera3D
 @onready var exhaust: ExhaustVisual = $player_ship/Exhaust
-@onready var left_gun: Marker3D = $player_ship/LeftGun
-@onready var right_gun: Marker3D = $player_ship/RightGun
+
+@onready var left_gun: Marker3D = $player_ship/LaserGuns/LeftMarker
+@onready var right_gun: Marker3D = $player_ship/LaserGuns/RightMarker
+@onready var left_gun_mesh: Node3D = $player_ship/LaserGuns/Left
+@onready var right_gun_mesh: Node3D = $player_ship/LaserGuns/Right
 @onready var wound_left: Marker3D = $player_ship/WoundL
 @onready var wound_right: Marker3D = $player_ship/WoundR
-@onready var laser_guns: Node3D = $player_ship/laser_guns
+@onready var laser_guns: Node3D = $player_ship/LaserGuns
+
+var _left_gun_base_pos: Vector3 = Vector3.ZERO
+var _right_gun_base_pos: Vector3 = Vector3.ZERO
+var _left_gun_recoil: float = 0.0
+var _right_gun_recoil: float = 0.0
+var _lost_gun_side: int = 0 # -1 = left lost, 1 = right lost, 0 = both intact
 
 @export_group("Ship")
 var max_lives: int = GameData.PLAYER_MAX_LIVES
@@ -69,7 +78,9 @@ var hull: int = 8
 @onready var _hud := get_tree().current_scene.get_node_or_null("GameHUD")
 
 var _gun_pod_mat: StandardMaterial3D
+var _gun_heat_mats: Array[Dictionary] = []
 var _exhaust_mat: StandardMaterial3D
+
 var _gun_flash_timer: float = 0.0
 
 var god_mode: bool = false
@@ -158,6 +169,33 @@ func _ready() -> void:
 	if is_instance_valid(camera):
 		_base_cam_pos = camera.position
 		_base_cam_fov = camera.fov
+
+	if is_instance_valid(left_gun_mesh):
+		_left_gun_base_pos = left_gun_mesh.position
+		var mi := left_gun_mesh.get_node_or_null("laser_guns") as MeshInstance3D
+		if mi and mi.mesh:
+			var st := SurfaceTool.new()
+			var flipped := ArrayMesh.new()
+			for surf in range(mi.mesh.get_surface_count()):
+				st.begin(Mesh.PRIMITIVE_TRIANGLES)
+				st.create_from(mi.mesh, surf)
+				var arrays := st.commit_to_arrays()
+				var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+				for idx in range(0, indices.size(), 3):
+					var tmp := indices[idx + 1]
+					indices[idx + 1] = indices[idx + 2]
+					indices[idx + 2] = tmp
+				arrays[Mesh.ARRAY_INDEX] = indices
+				var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+				for n_idx in range(normals.size()):
+					normals[n_idx] = -normals[n_idx]
+				arrays[Mesh.ARRAY_NORMAL] = normals
+				flipped.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+				flipped.surface_set_material(surf, mi.mesh.surface_get_material(surf))
+			mi.mesh = flipped
+	if is_instance_valid(right_gun_mesh):
+		_right_gun_base_pos = right_gun_mesh.position
+	_init_gun_heat_materials()
 
 	if is_instance_valid(ship_mesh):
 		_base_mesh_pos = ship_mesh.position
@@ -396,9 +434,22 @@ func _physics_process(delta: float) -> void:
 	_hit_sound_timer = maxf(0.0, _hit_sound_timer - delta)
 	if get_slide_collision_count() > 0:
 		var col := get_slide_collision(0)
+		var collider := col.get_collider()
+		var hit_pos := col.get_position()
+
 		if _hit_sound_timer <= 0.0:
 			_hit_sound_timer = 0.22
 			SFX.play("hull_hit", 0.0, 0.12)
+
+		# Hurt the pillar on impact (shield ramming shatters it outright; normal hull deals impact damage)
+		if collider is GridPillar:
+			if _shield_timer > 0.0:
+				_spawn_shield_discharge(hit_pos, col.get_normal())
+				collider.take_missile_hit(hit_pos)
+			else:
+				var impact_dmg := 2.0 if pre_move_speed > 26.0 else 1.0
+				collider.take_laser_hit(hit_pos, impact_dmg)
+
 		velocity = velocity.bounce(col.get_normal()) * 0.55
 		# Heavy collision damages hull integrity!
 		if pre_move_speed > 18.0:
@@ -437,6 +488,13 @@ func _physics_process(delta: float) -> void:
 	var speed_t := clampf(velocity.length() / maxf(max_speed, 1.0), 0.0, 1.2)
 	var target_fov := safe_base_fov + (speed_t * 14.0)
 	camera.fov = clampf(lerpf(camera.fov, target_fov, 6.0 * delta), 30.0, 120.0)
+
+	if is_instance_valid(left_gun_mesh):
+		_left_gun_recoil = lerpf(_left_gun_recoil, 0.0, clampf(22.0 * delta, 0.0, 1.0))
+		left_gun_mesh.position = _left_gun_base_pos + Vector3(0.0, 0.0, _left_gun_recoil)
+	if is_instance_valid(right_gun_mesh):
+		_right_gun_recoil = lerpf(_right_gun_recoil, 0.0, clampf(22.0 * delta, 0.0, 1.0))
+		right_gun_mesh.position = _right_gun_base_pos + Vector3(0.0, 0.0, _right_gun_recoil)
 
 	if is_instance_valid(_gun_pod_mat):
 		if _gun_flash_timer > 0.0:
@@ -801,6 +859,7 @@ func _handle_weapons(delta: float) -> void:
 
 	if is_instance_valid(_hud) and _hud.has_method("update_laser_heat"):
 		_hud.update_laser_heat(_laser_heat, _laser_overheated)
+	_update_gun_heat_visuals()
 
 	_overheat_click_timer = maxf(0.0, _overheat_click_timer - delta)
 	if firing and not has_laser:
@@ -820,9 +879,11 @@ func _handle_weapons(delta: float) -> void:
 		if left_laser_operational:
 			_spawn_laser_bolt(left_gun.global_position)
 			_flash_gun_muzzle(left_gun)
+			_left_gun_recoil = 0.58
 		if right_laser_operational:
 			_spawn_laser_bolt(right_gun.global_position)
 			_flash_gun_muzzle(right_gun)
+			_right_gun_recoil = 0.58
 		SFX.play("laser", -6.0, 0.1)
 
 		_laser_heat += laser_heat_per_shot
@@ -1148,6 +1209,13 @@ func _update_hull_damage_state() -> void:
 	_set_damage_smoke_strength(_left_gun_smoke, 0)
 	_set_damage_smoke_strength(_right_gun_smoke, 0)
 
+	if next_stage < 3:
+		_lost_gun_side = 0
+		if is_instance_valid(left_gun_mesh):
+			left_gun_mesh.visible = true
+		if is_instance_valid(right_gun_mesh):
+			right_gun_mesh.visible = true
+
 	if next_stage == 0:
 		_wounded_side = 0
 		return
@@ -1165,6 +1233,14 @@ func _update_hull_damage_state() -> void:
 		_set_damage_smoke_strength(primary_wound, 2)
 		_set_damage_smoke_strength(secondary_wound, 2)
 		_set_damage_smoke_strength(wounded_gun, 2)
+		var target_lost_side := _wounded_side if _wounded_side != 0 else (-1 if randi() % 2 == 0 else 1)
+		if _lost_gun_side != target_lost_side:
+			_lost_gun_side = target_lost_side
+			var lost_mesh := left_gun_mesh if _lost_gun_side < 0 else right_gun_mesh
+			if is_instance_valid(lost_mesh):
+				if lost_mesh.visible:
+					_spawn_big_impact_flare(lost_mesh.global_position, Color(1.0, 0.45, 0.1, 1.0))
+				lost_mesh.visible = false
 
 
 func _init_hit_burst() -> void:
@@ -1921,3 +1997,53 @@ func trigger_nova_blast() -> void:
 	for proj in projectiles:
 		if is_instance_valid(proj):
 			proj.queue_free()
+
+
+func _init_gun_heat_materials() -> void:
+	_gun_heat_mats.clear()
+	var gun_meshes: Array[MeshInstance3D] = []
+	if is_instance_valid(left_gun_mesh):
+		var left_mi := left_gun_mesh.get_node_or_null("LaserLeft") as MeshInstance3D
+		if is_instance_valid(left_mi):
+			gun_meshes.append(left_mi)
+	if is_instance_valid(right_gun_mesh):
+		var right_mi := right_gun_mesh.get_node_or_null("LaserRigh") as MeshInstance3D
+		if is_instance_valid(right_mi):
+			gun_meshes.append(right_mi)
+
+	var surfaces: Array[int] = [1, 3]
+	for mi in gun_meshes:
+		for surf_idx in surfaces:
+			if surf_idx >= mi.get_surface_override_material_count():
+				continue
+			var active_mat := mi.get_active_material(surf_idx)
+			var mat_copy: StandardMaterial3D
+			if active_mat is StandardMaterial3D:
+				mat_copy = (active_mat as StandardMaterial3D).duplicate()
+			else:
+				mat_copy = StandardMaterial3D.new()
+			var base_albedo := mat_copy.albedo_color
+			mat_copy.emission_enabled = true
+			mi.set_surface_override_material(surf_idx, mat_copy)
+			_gun_heat_mats.append({
+				"mesh": mi,
+				"surface": surf_idx,
+				"mat": mat_copy,
+				"base_albedo": base_albedo,
+			})
+
+
+func _update_gun_heat_visuals() -> void:
+	var heat_t := clampf(_laser_heat, 0.0, 1.0)
+	var hot_col := Color(2.6, 0.12, 0.06, 1.0) if _laser_overheated else Color(1.6, 0.12, 0.06, 1.0)
+	for entry in _gun_heat_mats:
+		var mi := entry["mesh"] as MeshInstance3D
+		var mat := entry["mat"] as StandardMaterial3D
+		var base_col: Color = entry["base_albedo"]
+		if not is_instance_valid(mi) or not is_instance_valid(mat):
+			continue
+		if mi.get_surface_override_material(entry["surface"]) != mat:
+			mi.set_surface_override_material(entry["surface"], mat)
+		mat.albedo_color = base_col.lerp(hot_col, heat_t)
+		mat.emission = Color(1.0, 0.12, 0.04)
+		mat.emission_energy_multiplier = lerpf(0.0, 4.5 if _laser_overheated else 2.8, pow(heat_t, 1.4))

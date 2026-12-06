@@ -165,8 +165,6 @@ func update_combat(delta: float) -> void:
 func is_available_for_exo_alert() -> bool:
 	if not _combat_enabled or not is_instance_valid(_combat_host):
 		return false
-	if _get_active_combat_eye() != null:
-		return false
 	return _combat_state == CombatState.GUARD_SCAN or _combat_state == CombatState.GUARD_LINE
 
 
@@ -218,7 +216,8 @@ func _start_attack_line() -> void:
 	if away.length_squared() < 0.01:
 		away = _combat_host.global_transform.basis.z
 	away = away.normalized()
-	var target := _combat_player.global_position + away * _shooting_distance
+	var flank := away.cross(Vector3.UP).normalized() * (1.0 if randf() > 0.5 else -1.0)
+	var target := _combat_player.global_position + (away * 0.78 + flank * 0.55).normalized() * _shooting_distance
 	_start_line(target, CombatState.ATTACK_SCAN, _fast_speed_multiplier)
 
 
@@ -307,7 +306,10 @@ func _update_scan(delta: float) -> void:
 
 	match _combat_state:
 		CombatState.GUARD_SCAN:
-			_start_guard_line()
+			if is_instance_valid(_combat_player) and _combat_host.global_position.distance_to(_combat_player.global_position) < 175.0 and randf() < 0.65:
+				_start_scan(CombatState.ALERT_SEARCH, 2)
+			else:
+				_start_guard_line()
 		CombatState.ALERT_SEARCH:
 			_start_attack_line()
 		CombatState.ATTACK_SCAN:

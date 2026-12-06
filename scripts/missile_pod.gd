@@ -16,8 +16,10 @@ const MISSILE_SCENE: PackedScene = preload("res://scenes/missile.tscn")
 @onready var _ship: CharacterBody3D = get_parent()
 @onready var _left_pylon: Node3D = get_node_or_null("../player_ship/missileL")
 @onready var _right_pylon: Node3D = get_node_or_null("../player_ship/missileR")
-@onready var _left_gun: Marker3D = get_node("../player_ship/LeftGun")
-@onready var _right_gun: Marker3D = get_node("../player_ship/RightGun")
+
+@onready var _left_gun_marker: Marker3D = get_node("../player_ship/LaserGuns/LeftMarker")
+@onready var _right_gun_marker: Marker3D = get_node("../player_ship/LaserGuns/RightMarker")
+
 @onready var _hud := get_tree().current_scene.get_node_or_null("GameHUD")
 
 var _rearm_left_token: int = 0
@@ -135,7 +137,7 @@ func _launch(target: Area3D, is_homing: bool) -> void:
 	_next_left = not _next_left
 
 	var pylon := _left_pylon if fire_left else _right_pylon
-	var fallback_gun := _left_gun if fire_left else _right_gun
+	var fallback_gun := _left_gun_marker if fire_left else _right_gun_marker
 	var spawn_pos := pylon.global_position if is_instance_valid(pylon) else fallback_gun.global_position
 
 	# Hide fired wing pylon & schedule re-arm from magazine

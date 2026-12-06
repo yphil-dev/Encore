@@ -1,0 +1,17 @@
+[gd_scene format=3 uid="uid://ywrcsldgrhm7"]
+
+[ext_resource type="PackedScene" uid="uid://dxn2jqwjvfwwx" path="res://models/laser_gun_right.glb" id="1_8ot2m"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_tos6v"]
+cull_mode = 2
+albedo_color = Color(0.43137255, 0.45490196, 1, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_c752a"]
+cull_mode = 2
+albedo_color = Color(0.38549232, 0.38549256, 0.3854924, 1)
+
+[node name="laser_gun_right" unique_id=403880637 instance=ExtResource("1_8ot2m")]
+
+[node name="LaserRigh" parent="." index="0" unique_id=1393257034]
+surface_material_override/1 = SubResource("StandardMaterial3D_tos6v")
+surface_material_override/3 = SubResource("StandardMaterial3D_c752a")
