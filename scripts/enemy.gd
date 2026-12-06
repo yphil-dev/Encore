@@ -654,6 +654,12 @@ func _move_enemy(delta: float) -> void:
 			ray_query.collide_with_areas = false
 			var hit := space_state.intersect_ray(ray_query)
 			var hit_normal: Vector3 = hit.get("normal", Vector3.ZERO)
+			var collider = hit.get("collider")
+			if collider is GridPillar and _deployment_timer <= 0.0:
+				var hit_pos: Vector3 = hit.get("position", global_position)
+				register_hit(hit_pos, 1)
+				if is_queued_for_deletion():
+					return
 			if hit_normal.length_squared() > 0.01:
 				_vel = _vel.slide(hit_normal) * 0.55
 			else:

@@ -268,6 +268,7 @@ func _process(delta: float) -> void:
 
 		var t := (_age - TELEGRAPH_TIME) / RISE_TIME
 		position = hidden_pos.lerp(target_pos, 1.0 - pow(1.0 - t, 4.0))
+		_crush_enemies_in_rise_path()
 
 		if t < 0.80:
 			_set_mat_color(_line_mat, Color.from_hsv(fmod(_age * 3.5, 1.0), 0.85, 1.0))
@@ -828,6 +829,27 @@ func _build_wireframe() -> ImmediateMesh:
 		imm.surface_add_vertex(c0 + y)
 	imm.surface_end()
 	return imm
+
+
+func _crush_enemies_in_rise_path() -> void:
+	var inv := global_transform.affine_inverse()
+	var half_w := (cell_size * 0.5) + 2.5
+	for enemy_node in get_tree().get_nodes_in_group("enemy_drone").duplicate():
+		if not is_instance_valid(enemy_node) or enemy_node.is_queued_for_deletion():
+			continue
+		var enemy := enemy_node as Node3D
+		var enemy_r := float(enemy.call("_get_enemy_body_radius")) if enemy.has_method("_get_enemy_body_radius") else 3.0
+		var local_pos := inv * enemy.global_position
+		if (
+			absf(local_pos.x) <= half_w + enemy_r
+			and absf(local_pos.z) <= half_w + enemy_r
+			and local_pos.y >= -enemy_r
+			and local_pos.y <= pillar_length + enemy_r
+		):
+			if enemy.has_method("_die"):
+				enemy.call("_die")
+			else:
+				enemy.queue_free()
 
 
 func _cleanup_and_free() -> void:
