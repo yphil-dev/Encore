@@ -1,8 +1,8 @@
 class_name GridPillar
 extends StaticBody3D
 
-var _max_hp: int = 2
-var _hp: int = 2
+var _max_hp: int = 3
+var _hp: int = 3
 
 const TELEGRAPH_TIME: float = 1.35
 const RISE_TIME: float = 1.05

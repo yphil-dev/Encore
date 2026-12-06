@@ -52,15 +52,9 @@ var _mouse_look_delta := Vector2.ZERO
 @export_group("Blast")
 @export var blast_damage: int = 200
 
-@export_group("Exhaust")
-@export var exhaust_idle_speed_min: float = 4.0
-@export var exhaust_idle_speed_max: float = 5.5
-@export var exhaust_full_speed_min: float = 8.0
-@export var exhaust_full_speed_max: float = 12.0
-
 @onready var ship_mesh: Node3D = $player_ship
 @onready var camera: Camera3D = $Camera3D
-@onready var exhaust: GPUParticles3D = $player_ship/ExhaustParticles
+@onready var exhaust: ExhaustVisual = $player_ship/Exhaust
 @onready var left_gun: Marker3D = $player_ship/LeftGun
 @onready var right_gun: Marker3D = $player_ship/RightGun
 @onready var wound_left: Marker3D = $player_ship/WoundL
@@ -192,11 +186,6 @@ func _ready() -> void:
 					_gun_pod_mat.emission_energy_multiplier = 0.0
 					hull_mi.set_surface_override_material(surf_idx, _gun_pod_mat)
 
-	if is_instance_valid(exhaust) and exhaust.draw_pass_1:
-		var pass_mat := exhaust.draw_pass_1.surface_get_material(0)
-		if pass_mat is StandardMaterial3D:
-			exhaust.material_override = pass_mat.duplicate()
-
 	_init_hit_burst()
 	_init_shield_visual()
 	_init_hull_damage_smoke()
@@ -266,7 +255,7 @@ func _physics_process(delta: float) -> void:
 			var start_pos := _base_cam_pos + Vector3(0.0, -4.5, 16.0)
 			ship_mesh.position = start_pos.lerp(_base_mesh_pos, smooth_t)
 		if is_instance_valid(exhaust):
-			exhaust.emitting = true
+			exhaust.visible = true
 		if _intro_timer <= 0.0:
 			_mouse_look_delta = Vector2.ZERO
 			if GameData.current_level == 1:
@@ -449,19 +438,6 @@ func _physics_process(delta: float) -> void:
 	var target_fov := safe_base_fov + (speed_t * 14.0)
 	camera.fov = clampf(lerpf(camera.fov, target_fov, 6.0 * delta), 30.0, 120.0)
 
-	if is_instance_valid(exhaust):
-		exhaust.emitting = true
-		exhaust.amount_ratio = 1.0
-		exhaust.speed_scale = 1.0
-		var thrust_ratio := clampf(speed / maxf(max_speed, 1.0), 0.0, 1.5)
-		if not thrusting and speed < 2.0:
-			thrust_ratio = 0.0
-		if exhaust.process_material is ShaderMaterial:
-			var s_mat := exhaust.process_material as ShaderMaterial
-			s_mat.set_shader_parameter("speed_min", lerpf(exhaust_idle_speed_min, exhaust_full_speed_min, thrust_ratio))
-			s_mat.set_shader_parameter("speed_max", lerpf(exhaust_idle_speed_max, exhaust_full_speed_max, thrust_ratio))
-			s_mat.set_shader_parameter("ship_velocity", velocity)
-
 	if is_instance_valid(_gun_pod_mat):
 		if _gun_flash_timer > 0.0:
 			_gun_flash_timer = maxf(_gun_flash_timer - delta, 0.0)
@@ -482,9 +458,6 @@ func _physics_process(delta: float) -> void:
 			thruster_light.light_color = constant_fire
 			thruster_light.light_energy = 2.6
 
-		if is_instance_valid(exhaust) and exhaust.material_override is StandardMaterial3D:
-			var p_mat := exhaust.material_override as StandardMaterial3D
-			p_mat.albedo_color = Color(2.2, 2.2, 2.2, 1.0)
 
 
 func play_level_intro() -> void:
@@ -542,7 +515,7 @@ func enter_victory_cinematic() -> void:
 	collision_layer = 0
 	collision_mask = 0
 	if is_instance_valid(exhaust):
-		exhaust.emitting = true
+		exhaust.visible = true
 	if is_instance_valid(_reticle_root):
 		_reticle_root.visible = false
 	if is_instance_valid(_shield_visual):
@@ -579,11 +552,6 @@ func start_victory_showcase_flight(approach_duration: float = 2.4, idle_duration
 	roll_tw.tween_property(ship_mesh, "rotation:z", bank_z, half_dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	roll_tw.tween_property(ship_mesh, "rotation:z", target_rotation.z, half_dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
-	if is_instance_valid(exhaust) and exhaust.process_material is ShaderMaterial:
-		var s_mat := exhaust.process_material as ShaderMaterial
-		s_mat.set_shader_parameter("speed_min", exhaust_idle_speed_min)
-		s_mat.set_shader_parameter("speed_max", exhaust_idle_speed_max)
-
 	await tween.finished
 	if not is_instance_valid(self) or not _victory_cinematic:
 		return
@@ -604,13 +572,8 @@ func start_victory_escape_boost(duration: float = 2.6) -> void:
 	_victory_ship_left_emitted = false
 
 	# AUDIO CUE: escape boost ignition.
-	# Crank exhaust to full afterburner for the escape boost
 	if is_instance_valid(exhaust):
-		exhaust.emitting = true
-		if exhaust.process_material is ShaderMaterial:
-			var s_mat := exhaust.process_material as ShaderMaterial
-			s_mat.set_shader_parameter("speed_min", exhaust_full_speed_min * 1.4)
-			s_mat.set_shader_parameter("speed_max", exhaust_full_speed_max * 1.4)
+		exhaust.visible = true
 
 	SFX.play("ship_intro", -4.0, 0.05)
 
@@ -1254,7 +1217,7 @@ func _die() -> void:
 	_set_damage_smoke_strength(_right_gun_smoke, 0)
 	ship_mesh.visible = false
 	if is_instance_valid(exhaust):
-		exhaust.emitting = false
+		exhaust.visible = false
 	SFX.stop_engine()
 	SFX.play("explosion", 3.0, 0.05)
 
