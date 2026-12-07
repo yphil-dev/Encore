@@ -768,13 +768,13 @@ text = "THRUST"
 layout_mode = 2
 text = "AIR BRAKE"
 
-[node name="bank_left" type="Button" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/MouseCol/CenterActions" unique_id=593477738]
+[node name="strafe_left" type="Button" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/MouseCol/CenterActions" unique_id=593477738]
 layout_mode = 2
-text = "BANK LEFT"
+text = "STRAFE LEFT"
 
-[node name="bank_right" type="Button" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/MouseCol/CenterActions" unique_id=323419916]
+[node name="strafe_right" type="Button" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/MouseCol/CenterActions" unique_id=323419916]
 layout_mode = 2
-text = "BANK RIGHT"
+text = "STRAFE RIGHT"
 
 [node name="fire_laser" type="Button" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/MouseCol/CenterActions" unique_id=772595501]
 layout_mode = 2

@@ -20,6 +20,8 @@ extends Node3D
 
 var current_speed: float = 0.0
 var intensity: float = 0.0
+var external_boost: float = 0.0
+var use_manual_speed: bool = false
 
 var _material: StandardMaterial3D = null
 var _fade_texture: GradientTexture2D = null
@@ -56,21 +58,35 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if delta <= 0.0:
 		return
-	if _has_previous_position:
+	if use_manual_speed:
+		var speed_range: float = maxf(full_speed - active_speed, 0.001)
+		var target_intensity: float = clampf(((current_speed - active_speed) / speed_range) + external_boost, 0.0, 1.35)
+		intensity = lerpf(intensity, target_intensity, clampf(delta * response, 0.0, 1.0))
+	elif _has_previous_position:
 		var scale_x: float = maxf(global_transform.basis.get_scale().x, 0.001)
 		current_speed = (global_position.distance_to(_previous_position) / delta) / scale_x
 		var speed_range: float = maxf(full_speed - active_speed, 0.001)
-		var target_intensity: float = clampf((current_speed - active_speed) / speed_range, 0.0, 1.0)
+		var target_intensity: float = clampf(((current_speed - active_speed) / speed_range) + external_boost, 0.0, 1.35)
 		intensity = lerpf(intensity, target_intensity, clampf(delta * response, 0.0, 1.0))
 	_previous_position = global_position
 	_has_previous_position = true
 	_update_visual()
 
 
+func set_manual_thrust_speed(speed_value: float) -> void:
+	use_manual_speed = true
+	current_speed = maxf(speed_value, 0.0)
+
+
+func set_thruster_boost(boost: float) -> void:
+	external_boost = clampf(boost, -0.5, 1.0)
+
+
 func _update_visual() -> void:
 	if not is_instance_valid(_flame) or not is_instance_valid(_material):
 		return
-	var color: Color = idle_color.lerp(boost_color, intensity)
+	var color_t := clampf(intensity, 0.0, 1.0)
+	var color: Color = idle_color.lerp(boost_color, color_t)
 	_material.albedo_color = color
 	_material.emission = Color(color.r, color.g, color.b, 1.0)
 	_material.emission_energy_multiplier = lerpf(idle_emission, boost_emission, intensity)

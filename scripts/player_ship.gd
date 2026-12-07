@@ -4,6 +4,8 @@ signal victory_ship_left_screen
 
 @export_group("Flight")
 @export var max_speed: float = 42.0
+@export var strafe_speed: float = 32.0
+@export var strafe_acceleration: float = 84.0
 @export var thrust_acceleration: float = 72.0
 @export var space_drag: float = 2.4
 @export var pitch_speed: float = 2.8
@@ -54,7 +56,10 @@ var _mouse_look_delta := Vector2.ZERO
 
 @onready var ship_mesh: Node3D = $player_ship
 @onready var camera: Camera3D = $Camera3D
-@onready var exhaust: ExhaustVisual = $player_ship/Exhaust
+@onready var exhaust: Node3D = $player_ship/Exhaust
+@onready var exhaust_center: ExhaustVisual = get_node_or_null("player_ship/Exhaust/Center") as ExhaustVisual
+@onready var exhaust_left: ExhaustVisual = get_node_or_null("player_ship/Exhaust/Left") as ExhaustVisual
+@onready var exhaust_right: ExhaustVisual = get_node_or_null("player_ship/Exhaust/Right") as ExhaustVisual
 
 @onready var left_gun: Marker3D = $player_ship/LaserGuns/LeftMarker
 @onready var right_gun: Marker3D = $player_ship/LaserGuns/RightMarker
@@ -100,6 +105,8 @@ var _wounded_side: int = 0 # -1 = left, 1 = right, 0 = healthy
 
 var turn_velocity := Vector3.ZERO
 var _visual_turn_vel := Vector2.ZERO
+var _strafe_input: float = 0.0
+var _visual_strafe: float = 0.0
 
 var _fire_timer: float = 0.0
 var _laser_was_pressed: bool = false
@@ -349,18 +356,17 @@ func _physics_process(delta: float) -> void:
 	var target_pitch := (-raw_pitch if use_invert else raw_pitch) * pitch_speed
 	var target_yaw := pad_axes.x * yaw_speed
 
-	var net_bank := clampf(Input.get_action_strength("bank_left") - Input.get_action_strength("bank_right"), -1.0, 1.0)
-	var target_roll := net_bank * roll_speed
+	var net_strafe := clampf(Input.get_action_strength("strafe_right") - Input.get_action_strength("strafe_left"), -1.0, 1.0)
+	_strafe_input = net_strafe
 
 	_exhaust_cut_timer = maxf(0.0, _exhaust_cut_timer - delta)
 
 	turn_velocity.x = lerpf(turn_velocity.x, target_pitch, turn_inertia * delta)
 	turn_velocity.y = lerpf(turn_velocity.y, target_yaw, turn_inertia * delta)
-	turn_velocity.z = lerpf(turn_velocity.z, target_roll, turn_inertia * delta)
+	turn_velocity.z = lerpf(turn_velocity.z, 0.0, turn_inertia * delta)
 
 	rotate_object_local(Vector3.RIGHT, turn_velocity.x * delta)
 	rotate_object_local(Vector3.UP, turn_velocity.y * delta)
-	rotate_object_local(Vector3.FORWARD, turn_velocity.z * delta)
 
 	# Always-on Mouse Look (pitch & yaw directly from relative mouse motion)
 	var mouse_turn_rate := Vector2.ZERO
@@ -376,8 +382,8 @@ func _physics_process(delta: float) -> void:
 			)
 		_mouse_look_delta = Vector2.ZERO
 
-	# Auto-stabilize roll back upright when enabled in Options and not actively banking
-	if GameData.auto_stabilize and absf(target_roll) < 0.05:
+	# Auto-stabilize roll back upright when enabled in Options
+	if GameData.auto_stabilize:
 		var fwd := -global_transform.basis.z
 		var world_up := Vector3.UP
 		var target_up := (world_up - fwd * fwd.dot(world_up))
@@ -388,26 +394,34 @@ func _physics_process(delta: float) -> void:
 			rotate_object_local(Vector3.FORWARD, roll_error * 2.2 * delta)
 
 	var forward_dir := -transform.basis.z
+	var right_dir := transform.basis.x
 
 	var forward_throttle := clampf(Input.get_action_strength("thrust"), 0.0, 1.0)
 	var brake_throttle := clampf(Input.get_action_strength("airbrake"), 0.0, 1.0)
 
 	var net_throttle := forward_throttle - brake_throttle
-	var thrusting := forward_throttle > 0.08
+	var strafing := absf(net_strafe) > 0.08
+	var thrusting := forward_throttle > 0.08 or strafing
+
+	var fwd_speed := velocity.dot(forward_dir)
+	var right_speed := velocity.dot(right_dir)
+	var vertical_vel := velocity - (forward_dir * fwd_speed) - (right_dir * right_speed)
 
 	if absf(net_throttle) > 0.08:
-		var target_vel := forward_dir * (max_speed * net_throttle)
-		var accel := thrust_acceleration * (1.45 if brake_throttle > 0.08 and velocity.dot(forward_dir) > 0.0 else 1.0)
-		velocity = velocity.move_toward(target_vel, accel * absf(net_throttle) * delta)
+		var target_fwd := max_speed * net_throttle
+		var accel := thrust_acceleration * (1.45 if brake_throttle > 0.08 and fwd_speed > 0.0 else 1.0)
+		fwd_speed = move_toward(fwd_speed, target_fwd, accel * absf(net_throttle) * delta)
 	else:
-		velocity = velocity.lerp(Vector3.ZERO, space_drag * delta)
+		fwd_speed = lerpf(fwd_speed, 0.0, clampf(space_drag * delta, 0.0, 1.0))
 
-	# Carve crisp turns: damp sideways velocity so the ship goes where the nose points
-	var fwd_speed := velocity.dot(forward_dir)
-	var fwd_vel := forward_dir * fwd_speed
-	var lateral_vel := velocity - fwd_vel
-	lateral_vel = lateral_vel.lerp(Vector3.ZERO, clampf(8.5 * delta, 0.0, 1.0))
-	velocity = fwd_vel + lateral_vel
+	if strafing:
+		var target_strafe := strafe_speed * net_strafe
+		right_speed = move_toward(right_speed, target_strafe, strafe_acceleration * absf(net_strafe) * delta)
+	else:
+		right_speed = lerpf(right_speed, 0.0, clampf(8.5 * delta, 0.0, 1.0))
+
+	vertical_vel = vertical_vel.lerp(Vector3.ZERO, clampf(8.5 * delta, 0.0, 1.0))
+	velocity = (forward_dir * fwd_speed) + (right_dir * right_speed) + vertical_vel
 
 	var pre_move_speed := velocity.length()
 
@@ -474,11 +488,15 @@ func _physics_process(delta: float) -> void:
 	var combined_yaw := clampf(turn_velocity.y + mouse_turn_rate.y, -yaw_speed, yaw_speed)
 	_visual_turn_vel.x = lerpf(_visual_turn_vel.x, combined_pitch, turn_inertia * delta)
 	_visual_turn_vel.y = lerpf(_visual_turn_vel.y, combined_yaw, turn_inertia * delta)
+	_visual_strafe = lerpf(_visual_strafe, _strafe_input, clampf(10.0 * delta, 0.0, 1.0))
 
-	ship_mesh.rotation.z = lerpf(ship_mesh.rotation.z, (_visual_turn_vel.y / yaw_speed) * 0.14, 8.0 * delta)
+	var target_bank := (_visual_turn_vel.y / yaw_speed) * 0.14 - (_visual_strafe * 0.26)
+	ship_mesh.rotation.z = lerpf(ship_mesh.rotation.z, target_bank, 8.0 * delta)
 	ship_mesh.rotation.x = lerpf(ship_mesh.rotation.x, (_visual_turn_vel.x / pitch_speed) * 0.12, 8.0 * delta)
 
-	var sway_offset := Vector3((_visual_turn_vel.y / yaw_speed) * 0.25, -(_visual_turn_vel.x / pitch_speed) * 0.18, 0.0)
+	_update_strafe_exhaust_visuals(forward_throttle, fwd_speed, right_speed)
+
+	var sway_offset := Vector3((_visual_turn_vel.y / yaw_speed) * 0.25 + (_visual_strafe * 0.22), -(_visual_turn_vel.x / pitch_speed) * 0.18, 0.0)
 	camera.position = camera.position.lerp(_base_cam_pos + sway_offset, 6.0 * delta)
 	camera.rotation.x = _base_cam_rot.x
 	camera.rotation.y = _base_cam_rot.y
@@ -1410,6 +1428,32 @@ func trigger_collapse_death() -> void:
 
 	if is_instance_valid(camera):
 		camera.position = base_cam_pos
+
+
+func _update_strafe_exhaust_visuals(forward_throttle: float, fwd_speed: float, right_speed: float) -> void:
+	var strafe_right_speed := maxf(right_speed, 0.0)
+	var strafe_left_speed := maxf(-right_speed, 0.0)
+
+	# Strafing right (+X) fires the Left thruster; strafing left (-X) fires the Right thruster
+	var left_active := (_strafe_input > 0.08) or (strafe_right_speed > 2.5)
+	var right_active := (_strafe_input < -0.08) or (strafe_left_speed > 2.5)
+
+	if is_instance_valid(exhaust_left):
+		exhaust_left.visible = left_active
+		exhaust_left.full_speed = maxf(strafe_speed, 1.0)
+		exhaust_left.set_manual_thrust_speed(strafe_right_speed)
+		exhaust_left.set_thruster_boost(0.25 if _strafe_input > 0.08 else 0.0)
+
+	if is_instance_valid(exhaust_right):
+		exhaust_right.visible = right_active
+		exhaust_right.full_speed = maxf(strafe_speed, 1.0)
+		exhaust_right.set_manual_thrust_speed(strafe_left_speed)
+		exhaust_right.set_thruster_boost(0.25 if _strafe_input < -0.08 else 0.0)
+
+	if is_instance_valid(exhaust_center):
+		exhaust_center.full_speed = maxf(max_speed, 1.0)
+		exhaust_center.set_manual_thrust_speed(maxf(fwd_speed, 0.0))
+		exhaust_center.set_thruster_boost(0.2 if forward_throttle > 0.08 else 0.0)
 
 
 func _apply_heat_material_recursive(node: Node, mat: Material) -> void:

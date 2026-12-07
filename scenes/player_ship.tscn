@@ -34,10 +34,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.05, 0, -0.7789859)
 [node name="missileL" parent="." index="7" unique_id=1462623790 instance=ExtResource("5_7ni5w")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.05, 0, -0.779)
 
-[node name="Exhaust" parent="." index="8" unique_id=69311290 instance=ExtResource("5_yf02v")]
-transform = Transform3D(0.8331572, 0, 0, 0, 0.29761282, 0, 0, 0, 1, 0, -0.12098153, 0.9491632)
-
-[node name="LaserGuns" type="Node3D" parent="." index="9" unique_id=2083807718]
+[node name="LaserGuns" type="Node3D" parent="." index="8" unique_id=2083807718]
 
 [node name="Left" parent="LaserGuns" index="0" unique_id=873082445 instance=ExtResource("6_g8niy")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.2318082, 0.29, -1.9135847)
@@ -50,3 +47,16 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.3371174, 0.54576665, -2.62
 
 [node name="RightMarker" type="Marker3D" parent="LaserGuns" index="3" unique_id=1772993782]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.3324807, 0.54576665, -2.6294494)
+
+[node name="Exhaust" type="Node3D" parent="." index="9" unique_id=1727500940]
+
+[node name="Center" parent="Exhaust" index="0" unique_id=69311290 instance=ExtResource("5_yf02v")]
+transform = Transform3D(0.8331572, 0, 0, 0, 0.29761282, 0, 0, 0, 1, 0, -0.12098153, 0.9491632)
+
+[node name="Right" parent="Exhaust" index="1" unique_id=870426507 instance=ExtResource("5_yf02v")]
+transform = Transform3D(0.25876293, 0, 0.6157955, 0, 0.2976128, 0, -0.6768483, 0, 0.23542212, 0.36762106, -0.12098153, 0.6859534)
+visible = false
+
+[node name="Left" parent="Exhaust" index="2" unique_id=458101665 instance=ExtResource("5_yf02v")]
+transform = Transform3D(0.2585014, 0, -0.6158864, 0, 0.2976128, 0, 0.67694825, 0, 0.23518415, -0.368, -0.121, 0.686)
+visible = false

@@ -361,7 +361,7 @@ func _apply_orientation(delta: float, to_player: Vector3, prev_vel: Vector3) -> 
 			scale = saved_scale
 	elif _is_ship:
 		# Aim -Z nose at the player when hovering or within 0.45s of firing; otherwise bank along velocity.
-		var is_hovering := is_instance_valid(_model_root) and float(_model_root.get("_hover_timer")) > 0.0
+		var is_hovering := is_instance_valid(_model_root) and ("_hover_timer" in _model_root) and float(_model_root.get("_hover_timer")) > 0.0
 		var aiming_shot := is_hovering or (_fire_timer <= 0.45)
 		var look_vec := to_player.normalized() if aiming_shot else _vel.normalized()
 		if look_vec.length() > 0.2:

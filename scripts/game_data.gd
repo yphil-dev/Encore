@@ -241,8 +241,8 @@ func _ensure_default_kb_bindings() -> void:
 	var defaults := {
 		&"thrust": [[KEY_W, KEY_LOCATION_UNSPECIFIED]],
 		&"airbrake": [[KEY_S, KEY_LOCATION_UNSPECIFIED]],
-		&"bank_left": [[KEY_A, KEY_LOCATION_UNSPECIFIED]],
-		&"bank_right": [[KEY_D, KEY_LOCATION_UNSPECIFIED]],
+		&"strafe_left": [[KEY_A, KEY_LOCATION_UNSPECIFIED]],
+		&"strafe_right": [[KEY_D, KEY_LOCATION_UNSPECIFIED]],
 		&"fire_laser": [[KEY_CTRL, KEY_LOCATION_LEFT]],
 		&"target_lock": [[KEY_SHIFT, KEY_LOCATION_LEFT]],
 		&"fire_missile": [[KEY_SPACE, KEY_LOCATION_UNSPECIFIED]],
