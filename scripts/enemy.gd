@@ -656,6 +656,9 @@ func _move_enemy(delta: float) -> void:
 			var hit_normal: Vector3 = hit.get("normal", Vector3.ZERO)
 			var collider = hit.get("collider")
 			if collider is GridPillar and _deployment_timer <= 0.0:
+				if _vel.length() > 18.0:
+					_die()
+					return
 				var hit_pos: Vector3 = hit.get("position", global_position)
 				register_hit(hit_pos, 1)
 				if is_queued_for_deletion():

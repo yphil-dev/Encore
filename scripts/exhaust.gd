@@ -22,8 +22,10 @@ var current_speed: float = 0.0
 var intensity: float = 0.0
 
 var _material: StandardMaterial3D = null
+var _fade_texture: GradientTexture2D = null
 var _base_flame_position: Vector3 = Vector3.ZERO
 var _base_flame_scale: Vector3 = Vector3.ONE
+
 var _previous_position: Vector3 = Vector3.ZERO
 var _has_previous_position: bool = false
 
@@ -38,11 +40,15 @@ func _ready() -> void:
 		_material = source_material.duplicate() as StandardMaterial3D
 	else:
 		_material = StandardMaterial3D.new()
+
+	_fade_texture = _build_fade_texture()
 	_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_material.albedo_texture = _fade_texture
 	_material.emission_enabled = true
+	_material.emission_texture = _fade_texture
 	_flame.material_override = _material
 	_update_visual()
 
@@ -81,3 +87,20 @@ func _update_visual() -> void:
 		_base_flame_position.y,
 		_base_flame_position.z * length_scale
 	)
+
+
+func _build_fade_texture() -> GradientTexture2D:
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	grad.colors = PackedColorArray([
+		Color(0.0, 0.0, 0.0, 0.0),
+		Color(0.65, 0.65, 0.65, 0.65),
+		Color(1.0, 1.0, 1.0, 1.0),
+	])
+	var tex := GradientTexture2D.new()
+	tex.gradient = grad
+	tex.width = 16
+	tex.height = 128
+	tex.fill_from = Vector2(0.0, 0.0)
+	tex.fill_to = Vector2(0.0, 1.0)
+	return tex

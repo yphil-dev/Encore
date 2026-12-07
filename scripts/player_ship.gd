@@ -717,35 +717,38 @@ func _activate_god_mode_loadout() -> void:
 
 func _build_reticle() -> void:
 	_reticle_root = Node3D.new()
-	_reticle_root.position = Vector3(0.0, 0.0, -45.0)
-	_reticle_root.scale = Vector3.ONE * 5.5
+	_reticle_root.position = Vector3(0.0, 0.0, -14.0)
+	_reticle_root.scale = Vector3.ONE
 	_reticle_root.visible = "laser" in GameData.unlocked_weapons
 	camera.add_child(_reticle_root)
 
 	_reticle_mat = StandardMaterial3D.new()
 	_reticle_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_reticle_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_reticle_mat.albedo_color = Color(0.12, 1.0, 0.24, 0.9)
+	_reticle_mat.albedo_color = Color(0.15, 1.0, 0.45, 0.78)
 	_reticle_mat.no_depth_test = true
+	_reticle_mat.render_priority = 20
 
-	_make_reticle_ring(0.56, 0.74, -22.0)
+	# Sleek outer ring + fine cardinal ticks + pinpoint center pip
+	_make_reticle_ring(0.23, 0.265, 0.0)
 
 	var tick_positions := [
-		Vector3(0.0, 0.96, -22.0),
-		Vector3(0.0, -0.96, -22.0),
-		Vector3(-0.96, 0.0, -22.0),
-		Vector3(0.96, 0.0, -22.0)
+		Vector3(0.0, 0.34, 0.0),
+		Vector3(0.0, -0.34, 0.0),
+		Vector3(-0.34, 0.0, 0.0),
+		Vector3(0.34, 0.0, 0.0)
 	]
 	for i in range(tick_positions.size()):
 		var tick := MeshInstance3D.new()
 		var box := BoxMesh.new()
-		box.size = Vector3(0.14, 0.34, 0.08) if i < 2 else Vector3(0.34, 0.14, 0.08)
+		box.size = Vector3(0.028, 0.11, 0.01) if i < 2 else Vector3(0.11, 0.028, 0.01)
 		box.material = _reticle_mat
 		tick.mesh = box
 		tick.position = tick_positions[i]
 		_reticle_root.add_child(tick)
 
-	_make_reticle_ring(0.28, 0.44, -42.0)
+	_make_reticle_ring(0.001, 0.032, -0.15)
+
 
 func _make_reticle_ring(inner_r: float, outer_r: float, z_dist: float) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -813,16 +816,32 @@ func _update_reticle(delta: float) -> void:
 		if not e_name.is_empty():
 			SFX.announce_enemy_locked(e_name)
 
-	var has_target := (_aim_candidate != null) or (_locked_target != null)
-	var target_col := Color(0.52, 0.52, 0.52, 0.9)
+	var active_target := _aim_candidate if is_instance_valid(_aim_candidate) else _locked_target
+	var has_target := is_instance_valid(active_target)
+
+	# Gently glide toward the target sightline inside the aim cone so it reads as an active gunsight
+	var desired_local_pos := Vector3(0.0, 0.0, -14.0)
 	if has_target:
-		target_col = Color(1.0, 0.05, 0.05, 0.9)
-	elif not _laser_overheated:
-		target_col = Color(0.12, 1.0, 0.24, 0.9)
+		var local_target := camera.to_local(active_target.global_position)
+		if local_target.z < -1.0:
+			var projected := Vector2(local_target.x, local_target.y) * (14.0 / -local_target.z)
+			projected = projected.limit_length(0.95)
+			desired_local_pos.x = projected.x
+			desired_local_pos.y = projected.y
+	_reticle_root.position = _reticle_root.position.lerp(desired_local_pos, 18.0 * delta)
+
+	# Color reflects weapon state: cool mint-green -> warm amber as heat rises -> crisp target crimson -> dim grey on overheat
+	var target_col := Color(0.45, 0.45, 0.5, 0.65)
+	if not _laser_overheated:
+		var ready_col := Color(0.15, 1.0, 0.45, 0.78).lerp(Color(1.0, 0.62, 0.12, 0.88), pow(_laser_heat, 1.5))
+		target_col = Color(1.0, 0.16, 0.22, 0.95) if has_target else ready_col
 
 	_reticle_mat.albedo_color = _reticle_mat.albedo_color.lerp(target_col, 18.0 * delta)
-	var target_scale := 6.5 if has_target else 5.5
-	_reticle_root.scale = _reticle_root.scale.lerp(Vector3.ONE * target_scale, 14.0 * delta)
+	# Tightens in on target lock instead of ballooning up
+	var target_scale := 0.84 if has_target else 1.0
+	_reticle_root.scale = _reticle_root.scale.lerp(Vector3.ONE * target_scale, 16.0 * delta)
+	var target_rot_z := deg_to_rad(45.0) if has_target else 0.0
+	_reticle_root.rotation.z = lerpf(_reticle_root.rotation.z, target_rot_z, 16.0 * delta)
 
 
 func _handle_weapons(delta: float) -> void:
@@ -1394,6 +1413,8 @@ func trigger_collapse_death() -> void:
 
 
 func _apply_heat_material_recursive(node: Node, mat: Material) -> void:
+	if node == exhaust:
+		return
 	if node is MeshInstance3D:
 		(node as MeshInstance3D).material_override = mat
 	for child in node.get_children():
