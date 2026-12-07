@@ -8,22 +8,22 @@ var has_regular_mag: bool = false
 var has_homing_mag: bool = false
 
 var _missiles := Array()
-var _next_left: bool = true
+var _next_pylon_idx: int = 0
 var _fire_was_pressed: bool = false
 
 const MISSILE_SCENE: PackedScene = preload("res://scenes/missile.tscn")
+const PYLON_NAMES: Array[String] = ["L1", "R1", "L2", "R2", "L3", "R3"]
 
 @onready var _ship: CharacterBody3D = get_parent()
-@onready var _left_pylon: Node3D = get_node_or_null("../player_ship/missileL")
-@onready var _right_pylon: Node3D = get_node_or_null("../player_ship/missileR")
+@onready var _missiles_root: Node3D = get_node_or_null("../player_ship/Missiles")
 
 @onready var _left_gun_marker: Marker3D = get_node("../player_ship/LaserGuns/LeftMarker")
 @onready var _right_gun_marker: Marker3D = get_node("../player_ship/LaserGuns/RightMarker")
 
 @onready var _hud := get_tree().current_scene.get_node_or_null("GameHUD")
 
-var _rearm_left_token: int = 0
-var _rearm_right_token: int = 0
+var _pylons: Array[Node3D] = []
+var _rearm_tokens: Array[int] = []
 
 
 func _ready() -> void:
@@ -34,58 +34,70 @@ func _ready() -> void:
 	homing_missiles = clampi(GameData.homing_missiles, 0, max_missiles)
 	GameData.regular_missiles = regular_missiles
 	GameData.homing_missiles = homing_missiles
+	_collect_wing_pylons()
 	_sync_wing_pylons(false)
 	_sync_hud(false)
+
+
+func _collect_wing_pylons() -> void:
+	_pylons.clear()
+	_rearm_tokens.clear()
+	if not is_instance_valid(_missiles_root):
+		return
+	for pylon_name in PYLON_NAMES:
+		var node := _missiles_root.get_node_or_null(pylon_name) as Node3D
+		if is_instance_valid(node):
+			_pylons.append(node)
+			_rearm_tokens.append(0)
 
 
 func _total_missiles() -> int:
 	return regular_missiles + homing_missiles
 
 
-func _sync_wing_pylons(animate_reveal: bool = false) -> void:
+func _pylon_has_round(pylon_idx: int) -> bool:
+	var count := _pylons.size()
+	if count <= 0:
+		return false
 	var total := _total_missiles()
-	var left_has := total >= 2 or (total == 1 and _next_left)
-	var right_has := total >= 2 or (total == 1 and not _next_left)
+	if total >= count:
+		return true
+	var offset := posmod(pylon_idx - _next_pylon_idx, count)
+	return offset < total
 
-	if is_instance_valid(_left_pylon):
-		if left_has and not _left_pylon.visible and animate_reveal and is_instance_valid(_ship) and _ship.has_method("reveal_weapon_attachment"):
-			_ship.reveal_weapon_attachment(_left_pylon, Color(0.2, 0.85, 1.0), true)
+
+func _sync_wing_pylons(animate_reveal: bool = false) -> void:
+	for i in range(_pylons.size()):
+		var pylon := _pylons[i]
+		if not is_instance_valid(pylon):
+			continue
+		var has_round := _pylon_has_round(i)
+		if has_round and not pylon.visible and animate_reveal and is_instance_valid(_ship) and _ship.has_method("reveal_weapon_attachment"):
+			_ship.reveal_weapon_attachment(pylon, Color(0.2, 0.85, 1.0), true)
 		else:
-			_left_pylon.visible = left_has
-
-	if is_instance_valid(_right_pylon):
-		if right_has and not _right_pylon.visible and animate_reveal and is_instance_valid(_ship) and _ship.has_method("reveal_weapon_attachment"):
-			_ship.reveal_weapon_attachment(_right_pylon, Color(0.2, 0.85, 1.0), true)
-		else:
-			_right_pylon.visible = right_has
+			pylon.visible = has_round
 
 
-func _schedule_pylon_rearm(is_left: bool) -> void:
-	var pylon := _left_pylon if is_left else _right_pylon
+func _schedule_pylon_rearm(pylon_idx: int) -> void:
+	if pylon_idx < 0 or pylon_idx >= _pylons.size():
+		return
+	var pylon := _pylons[pylon_idx]
 	if not is_instance_valid(pylon):
 		return
 	pylon.visible = false
 
-	# Only re-arm if enough missiles remain in the magazine for this pylon
-	var total := _total_missiles()
-	var should_rearm := total >= 2 or (total == 1 and _next_left == is_left)
-	if not should_rearm:
+	if not _pylon_has_round(pylon_idx):
 		return
 
-	if is_left:
-		_rearm_left_token += 1
-	else:
-		_rearm_right_token += 1
-	var token := _rearm_left_token if is_left else _rearm_right_token
+	_rearm_tokens[pylon_idx] += 1
+	var token := _rearm_tokens[pylon_idx]
 
 	get_tree().create_timer(0.32).timeout.connect(func() -> void:
 		if not is_instance_valid(self) or not is_instance_valid(pylon):
 			return
-		var active_token := _rearm_left_token if is_left else _rearm_right_token
-		if token != active_token:
+		if token != _rearm_tokens[pylon_idx]:
 			return
-		var cur_total := _total_missiles()
-		if cur_total <= 0 or (cur_total == 1 and _next_left != is_left):
+		if not _pylon_has_round(pylon_idx):
 			return
 		pylon.visible = true
 		var base_scale := Vector3.ONE
@@ -133,34 +145,50 @@ func _physics_process(delta: float) -> void:
 
 
 func _launch(target: Area3D, is_homing: bool) -> void:
-	var fire_left := _next_left
-	_next_left = not _next_left
+	var pylon_count := _pylons.size()
+	var pylon_idx := posmod(_next_pylon_idx, maxi(pylon_count, 1))
+	if pylon_count > 0:
+		_next_pylon_idx = posmod(_next_pylon_idx + 1, pylon_count)
 
-	var pylon := _left_pylon if fire_left else _right_pylon
-	var fallback_gun := _left_gun_marker if fire_left else _right_gun_marker
+	var pylon: Node3D = _pylons[pylon_idx] if pylon_count > 0 else null
+	var is_left := (pylon_idx % 2) == 0
+	var fallback_gun := _left_gun_marker if is_left else _right_gun_marker
 	var spawn_pos := pylon.global_position if is_instance_valid(pylon) else fallback_gun.global_position
 
 	# Hide fired wing pylon & schedule re-arm from magazine
-	_schedule_pylon_rearm(fire_left)
+	if pylon_count > 0:
+		_schedule_pylon_rearm(pylon_idx)
 
 	var missile := MISSILE_SCENE.instantiate() as Node3D
 	get_tree().current_scene.add_child(missile)
 	missile.global_position = spawn_pos
 
+	var ship_fwd := -_ship.global_transform.basis.z.normalized()
+	var ship_right := _ship.global_transform.basis.x.normalized()
+	var ship_up := _ship.global_transform.basis.y.normalized()
+
 	var cam := _ship.get_node_or_null("Camera3D") as Camera3D
-	var aim_point := spawn_pos + (-_ship.global_transform.basis.z * 320.0)
+	var aim_point := spawn_pos + (ship_fwd * 320.0)
 	if is_instance_valid(cam):
 		aim_point = cam.global_position + (-cam.global_transform.basis.z * 320.0)
 
-	var forward := (aim_point - spawn_pos).normalized()
+	var boost_dir := (aim_point - spawn_pos).normalized()
 	if is_instance_valid(target):
-		var wing_out := _ship.global_transform.basis.x * (-0.28 if fire_left else 0.28)
-		var lift_up := _ship.global_transform.basis.y * 0.12
-		forward = (forward + wing_out + lift_up).normalized()
+		var side_sign := -1.0 if is_left else 1.0
+		boost_dir = (boost_dir + ship_right * (0.24 * side_sign) + ship_up * 0.10).normalized()
 
-	missile.look_at(spawn_pos + forward, Vector3.UP)
+	# Initial rail-drop direction: falls downward off the wing pylon with slight outward kick & nose dip
+	var side_kick := (-1.0 if is_left else 1.0) * randf_range(0.08, 0.22)
+	var drop_dir := (ship_fwd * 0.68 - ship_up * 0.72 + ship_right * side_kick).normalized()
+	var roll_angle := randf_range(-0.35, 0.35)
+	var roll_rate := randf_range(-5.5, 5.5)
+	if absf(roll_rate) < 1.8:
+		roll_rate = 2.4 if randf() > 0.5 else -2.4
 
-	# Eye-style ImmediateMesh propulsion ribbon trail (cyan-blue for regular, amber-blue for homing)
+	missile.look_at(spawn_pos + drop_dir, ship_up)
+	missile.rotate_object_local(Vector3.FORWARD, roll_angle)
+
+	# Eye-style ImmediateMesh propulsion ribbon trail (cyan-blue for regular, amber-orange for homing)
 	var trail_col := Color("#00bbf9") if not is_homing else Color("#ff8822")
 	var trail_mesh := ImmediateMesh.new()
 	var trail_node := MeshInstance3D.new()
@@ -182,11 +210,13 @@ func _launch(target: Area3D, is_homing: bool) -> void:
 	var launch_speed := float(_ship.get("homing_launch_speed" if is_homing else "missile_launch_speed"))
 	var max_speed := float(_ship.get("homing_speed" if is_homing else "missile_speed"))
 	var acceleration := float(_ship.get("homing_acceleration" if is_homing else "missile_acceleration"))
-	var acceleration_delay := float(_ship.get("homing_guidance_delay" if is_homing else "missile_acceleration_delay"))
+	var drop_duration := maxf(float(_ship.get("homing_guidance_delay" if is_homing else "missile_acceleration_delay")), 0.14)
 	var missile_turn_rate := float(_ship.get("homing_turn_rate")) if is_homing else 0.0
 	var damage := int(_ship.get("homing_damage" if is_homing else "missile_damage"))
 	var lifetime := float(_ship.get("homing_lifetime" if is_homing else "missile_lifetime"))
-	var init_vel: Vector3 = (_ship.velocity * 0.25) + (forward * launch_speed)
+
+	# During rail drop, inherit ship velocity + gentle downward ejection before booster ignites
+	var drop_vel: Vector3 = _ship.velocity + (ship_fwd * 18.0) - (ship_up * 16.0) + (ship_right * (side_kick * 14.0))
 	_missiles.append({
 		"node": missile,
 		"exhaust": exhaust_marker,
@@ -194,13 +224,18 @@ func _launch(target: Area3D, is_homing: bool) -> void:
 		"trail_node": trail_node,
 		"trail_points": trail_points,
 		"trail_color": trail_col,
-		"vel": init_vel,
+		"vel": drop_vel,
+		"boost_dir": boost_dir,
+		"boost_ignited": false,
+		"launch_speed": launch_speed,
+		"roll_angle": roll_angle,
+		"roll_rate": roll_rate,
 		"target": target,
 		"age": 0.0,
 		"life": lifetime,
 		"max_speed": max_speed,
 		"acceleration": acceleration,
-		"acceleration_delay": acceleration_delay,
+		"acceleration_delay": drop_duration,
 		"turn_rate": missile_turn_rate,
 		"damage": damage,
 	})
@@ -264,9 +299,27 @@ func _update_missiles(delta: float) -> void:
 		m["age"] += delta
 		m["life"] -= delta
 
-		if m["age"] > float(m.get("acceleration_delay", 0.16)):
+		var drop_delay := float(m.get("acceleration_delay", 0.16))
+		if m["age"] <= drop_delay:
+			# Phase 1: Rail drop under gravity before booster ignites
+			vel += Vector3.DOWN * (24.0 * delta)
+			m["vel"] = vel
+		else:
+			# Phase 2: Booster ignition — kick into launch_speed toward aim/target and accelerate hard
+			var dir: Vector3
+			if not bool(m.get("boost_ignited", false)):
+				m["boost_ignited"] = true
+				dir = (m.get("boost_dir", vel.normalized()) as Vector3).normalized()
+				var init_boost_spd := maxf(vel.length(), float(m.get("launch_speed", 162.0)))
+				vel = dir * init_boost_spd
+				var ex := m.get("exhaust") as Marker3D
+				var puff_pos := ex.global_position if is_instance_valid(ex) else old_pos
+				_spawn_booster_ignition_puff(puff_pos, -dir, m.get("trail_color", Color("#00bbf9")))
+				SFX.play("laser", -8.0, 0.35)
+			else:
+				dir = vel.normalized()
+
 			var spd := move_toward(vel.length(), float(m.get("max_speed", 82.0)), float(m.get("acceleration", 95.0)) * delta)
-			var dir := vel.normalized()
 			var tgt = m.get("target")
 			if is_instance_valid(tgt) and (tgt as Node).is_in_group("target"):
 				var to_t := (tgt as Node3D).global_position - old_pos
@@ -279,10 +332,16 @@ func _update_missiles(delta: float) -> void:
 
 		var new_pos := old_pos + vel * delta
 		node.global_position = new_pos
+		var roll_angle := float(m.get("roll_angle", 0.0)) + float(m.get("roll_rate", 0.0)) * delta
+		m["roll_angle"] = roll_angle
 		if vel.length_squared() > 0.01:
-			node.look_at(new_pos + vel.normalized(), Vector3.UP)
+			var vel_dir := vel.normalized()
+			var up_ref := Vector3.UP if absf(vel_dir.y) < 0.95 else Vector3.RIGHT
+			node.look_at(new_pos + vel_dir, up_ref)
+			node.rotate_object_local(Vector3.FORWARD, roll_angle)
 
-		_update_missile_ribbon_trail(m)
+		if bool(m.get("boost_ignited", false)):
+			_update_missile_ribbon_trail(m)
 
 		# 0. Check active Bonus bubbles (shooting pops & collects them)
 		var collected_bonus := false
@@ -383,6 +442,63 @@ func _update_missile_ribbon_trail(m: Dictionary) -> void:
 		trail_mesh.surface_set_color(col)
 		trail_mesh.surface_add_vertex(p + side)
 	trail_mesh.surface_end()
+
+
+func _spawn_booster_ignition_puff(pos: Vector3, back_dir: Vector3, flash_col: Color) -> void:
+	var scene := get_tree().current_scene
+	if not is_instance_valid(scene):
+		return
+
+	# 1. Bright core ignition flash sphere
+	var flash_sphere := SphereMesh.new()
+	flash_sphere.radius = 0.55
+	flash_sphere.height = 1.1
+	flash_sphere.radial_segments = 10
+	flash_sphere.rings = 6
+	var flash_mat := StandardMaterial3D.new()
+	flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	flash_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	flash_mat.albedo_color = Color(flash_col.r, flash_col.g, flash_col.b, 0.95)
+	flash_sphere.material = flash_mat
+	var flash_node := MeshInstance3D.new()
+	flash_node.mesh = flash_sphere
+	flash_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	scene.add_child(flash_node)
+	flash_node.global_position = pos
+
+	var f_tw := flash_node.create_tween().set_parallel(true)
+	f_tw.tween_property(flash_node, "scale", Vector3.ONE * 2.2, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	f_tw.tween_property(flash_mat, "albedo_color:a", 0.0, 0.12)
+	f_tw.chain().tween_callback(flash_node.queue_free)
+
+	# 2. Expanding translucent exhaust smoke puffs kicked backward
+	for i in range(3):
+		var puff_sphere := SphereMesh.new()
+		puff_sphere.radius = randf_range(0.45, 0.7)
+		puff_sphere.height = puff_sphere.radius * 2.0
+		puff_sphere.radial_segments = 8
+		puff_sphere.rings = 5
+		var puff_mat := StandardMaterial3D.new()
+		puff_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		puff_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		puff_mat.albedo_color = Color(0.78, 0.82, 0.88, 0.42)
+		puff_sphere.material = puff_mat
+		var puff_node := MeshInstance3D.new()
+		puff_node.mesh = puff_sphere
+		puff_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		scene.add_child(puff_node)
+
+		var jitter := Vector3(randf_range(-0.35, 0.35), randf_range(-0.35, 0.35), randf_range(-0.35, 0.35))
+		puff_node.global_position = pos + back_dir * (0.25 * float(i)) + jitter
+		var drift_end := puff_node.global_position + (back_dir * randf_range(2.2, 4.0)) + jitter * 1.8
+		var life := randf_range(0.24, 0.36)
+
+		var p_tw := puff_node.create_tween().set_parallel(true)
+		p_tw.tween_property(puff_node, "global_position", drift_end, life).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		p_tw.tween_property(puff_node, "scale", Vector3.ONE * randf_range(2.4, 3.2), life).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		p_tw.tween_property(puff_mat, "albedo_color:a", 0.0, life)
+		p_tw.chain().tween_callback(puff_node.queue_free)
 
 
 func _check_hit(a: Vector3, b: Vector3) -> Area3D:
