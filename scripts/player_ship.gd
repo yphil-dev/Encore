@@ -1635,7 +1635,9 @@ func _spawn_enemy_showcase() -> void:
 		get_tree().current_scene.add_child(e)
 		var offset_x := (float(i) - 3.0) * 38.0
 		e.global_position = base_center + right * offset_x
-		e.set("_hover_timer", 1.0)
+		var model := e.get("_model_root") as Node
+		if is_instance_valid(model) and "_hover_timer" in model:
+			model.set("_hover_timer", 1.0)
 	SFX.play("lock_on", -2.0, 0.0)
 
 

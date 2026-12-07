@@ -79,45 +79,6 @@ var _hit_flash_meshes: Array[MeshInstance3D] = []
 var _hit_flash_original_materials: Array[Material] = []
 
 var _center_muzzle: Marker3D = null
-var _has_missile_cannon: bool = false
-
-var _missile_cadence: float = 0.0
-var _missile_speed: float = 0.0
-var _missile_launch_speed_ratio: float = 0.0
-var _missile_alignment_retry: float = 0.0
-var _missile_damage: int = 0
-var _missile_is_homing: bool = false
-var _missile_timer: float = 0.0
-
-var _tank_defended_exo: Node3D = null
-var _tank_exo_guard_radius: float = 30.0
-var _tank_guard_lateral_range: float = 22.0
-var _tank_guard_lateral_speed: float = 0.35
-var _tank_guard_phase: float = 0.0
-var _tank_guard_direction: Vector3 = Vector3.FORWARD
-var _tank_guard_side: Vector3 = Vector3.RIGHT
-var _tank_departure_distance: float = 12.0
-var _tank_departure_target: Vector3 = Vector3.ZERO
-var _tank_departure_initialized: bool = false
-var _tank_departing: bool = false
-var _tank_guard_arrival_distance: float = 8.0
-var _tank_engagement_radius: float = 90.0
-var _tank_engagement_delay: float = 2.5
-var _tank_engagement_timer: float = 0.0
-var _tank_has_reached_guard: bool = false
-var _tank_engaged: bool = false
-var _tank_escort_count: int = 2
-var _tank_escort_lateral_distance: float = 42.0
-var _tank_escort_forward_offset: float = 8.0
-var _tank_escort_vertical_offset: float = 6.0
-var _tank_escort_speed_multiplier: float = 0.65
-var _tank_escort_claim_interval: float = 0.75
-var _tank_escort_claim_timer: float = 0.0
-var _tank_escorts: Array[WeakRef] = []
-
-var _escort_tank: Node3D = null
-var _escort_slot: int = 0
-
 var _muzzle_points: Array[Marker3D] = []
 
 func _ready() -> void:
@@ -130,38 +91,14 @@ func _ready() -> void:
 
 	_preferred_range = randf_range(36.0, 52.0)
 	_build_enemy_visual()
-	if attack_mode == "eye" and is_instance_valid(_model_root) and _model_root.has_method("setup_combat"):
-		_model_root.call("setup_combat", self, _player)
-	elif attack_mode == "tank_heavy":
-		_tank_guard_phase = randf() * TAU
-		_tank_escort_claim_timer = randf_range(0.0, _tank_escort_claim_interval)
 	_fire_timer = randf_range(_volley_interval * 0.7, _volley_interval * 1.3)
-	if attack_mode == "patrol_and_defend":
-		_wing_altitude_offset = randf_range(-12.0, 18.0)
-		_wing_attack_cooldown = randf_range(_volley_interval * 0.7, _volley_interval * 1.3)
+	if is_instance_valid(_model_root) and _model_root.has_method("setup_combat"):
+		_model_root.call("setup_combat", self, _player)
 	_spin_axis = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized()
 	if _spin_axis.length() < 0.1:
 		_spin_axis = Vector3.UP
 	_spin_speed = randf_range(0.8, 2.2)
 
-
-
-
-var _hover_timer: float = 0.0
-var _hover_cooldown: float = 3.0
-
-enum WingAttackState { PATROL, PIVOT, APPROACH, FIRE, EVADE }
-
-var _wing_state: WingAttackState = WingAttackState.PATROL
-var _wing_patrol_radius: float = 120.0
-var _wing_altitude_offset: float = 0.0
-var _wing_attack_cooldown: float = 3.0
-var _wing_state_timer: float = 0.0
-var _wing_approach_origin: Vector3 = Vector3.ZERO
-var _wing_approach_distance: float = 14.0
-var _wing_post_attack_evasion_duration: float = 1.1
-var _wing_burst_started: bool = false
-var _wing_evade_direction: Vector3 = Vector3.ZERO
 
 func _physics_process(delta: float) -> void:
 	if is_instance_valid(_halo):
@@ -196,7 +133,7 @@ func _physics_process(delta: float) -> void:
 		_clamp_to_arena()
 		return
 
-	if attack_mode != "tank_heavy":
+	if not _is_tank:
 		_update_attack_burst(delta)
 
 	# Back off after taking a hit
@@ -210,279 +147,26 @@ func _physics_process(delta: float) -> void:
 		_clamp_to_arena()
 		return
 
-	if enemy_name == "QUAD":
-		if _has_valid_escort_tank():
-			_update_quad_escort(delta, to_player, dist)
-			return
-		elif _escort_tank != null:
-			_escort_tank = null
-			_escort_slot = 0
-
-	if attack_mode == "eye":
-		if is_instance_valid(_model_root) and _model_root.has_method("update_combat"):
-			_model_root.call("update_combat", delta)
+	if is_instance_valid(_model_root) and _model_root.has_method("update_combat"):
+		_model_root.call("update_combat", delta)
 		return
-
-	if attack_mode == "tank_heavy":
-		_update_tank_defense(delta)
-		return
-
-	if attack_mode == "patrol_and_defend":
-		_update_patrol_and_defend(delta, to_player, dist, prev_vel)
-		return
-
-	# Stationary hover / aim window (skip forced stop on heavy tanks)
-	if not _is_tank:
-		if _hover_timer > 0.0:
-			_hover_timer -= delta
-			var hover_velocity := _apply_player_avoidance(Vector3.ZERO, dir, dist)
-			_vel = _vel.lerp(hover_velocity, clampf(7.0 * delta, 0.0, 1.0))
-			_move_enemy(delta)
-			_enforce_player_clearance()
-			_apply_orientation(delta, to_player, prev_vel)
-			_fire_timer -= delta
-			if _fire_timer <= 0.0 and dist < 240.0:
-				_execute_attack_volley(dist)
-			_clamp_to_arena()
-			return
-
-		_hover_cooldown -= delta
-		if _hover_cooldown <= 0.0 and dist < 210.0:
-			_hover_timer = randf_range(1.2, 1.8)
-			_hover_cooldown = randf_range(3.2, 5.0)
-			return
 
 	var desired := dir * speed
 	var side := dir.cross(Vector3.UP).normalized()
 	if side.length_squared() < 0.01:
 		side = Vector3.RIGHT
-
-	# 2. Movement & Firing by attack_mode
-	match attack_mode:
-		"orbit_shot":
-			var range_err := dist - _preferred_range
-			var radial := clampf(range_err / 25.0, -0.85, 1.0)
-			desired = (dir * radial + side * (_strafe_sign * 0.65)).normalized() * speed
-			_fire_timer -= delta
-			if _fire_timer <= 0.0 and dist < 210.0:
-				_execute_attack_volley(dist)
-		"lead_volley":
-			var sniper_range_err := dist - (_preferred_range * 1.25)
-			var radial := clampf(sniper_range_err / 30.0, -0.8, 1.0)
-			desired = (dir * radial + side * (_strafe_sign * 0.45)).normalized() * speed
-			_fire_timer -= delta
-			if _fire_timer <= 0.0 and dist < 260.0:
-				_execute_attack_volley(dist)
-
+	var sniper_range_err := dist - (_preferred_range * 1.25)
+	var radial := clampf(sniper_range_err / 30.0, -0.8, 1.0)
+	desired = (dir * radial + side * (_strafe_sign * 0.45)).normalized() * speed
+	_fire_timer -= delta
+	if _fire_timer <= 0.0 and dist < 260.0:
+		_execute_attack_volley(dist)
 	desired += _get_squad_steering()
-
-	if aim_evasion_strength > 0.0 and not _is_tank:
-		desired += _get_aim_evasion_vector(dir) * aim_evasion_strength
-		desired = desired.limit_length(speed)
-
 	desired = _apply_player_avoidance(desired, dir, dist)
-
-	var accel_rate := 2.2 if _is_tank else steering_response
-	_vel = _vel.lerp(desired, clampf(accel_rate * delta, 0.0, 1.0))
+	_vel = _vel.lerp(desired, clampf(steering_response * delta, 0.0, 1.0))
 	_move_enemy(delta)
 	_enforce_player_clearance()
 	_apply_orientation(delta, to_player, prev_vel)
-
-	if is_instance_valid(_rotor_audio):
-		var spd_ratio := clampf(_vel.length() / maxf(speed, 1.0), 0.0, 1.3)
-		_rotor_audio.pitch_scale = lerpf(_rotor_audio.pitch_scale, 0.94 + spd_ratio * 0.16, clampf(delta * 5.0, 0.0, 1.0))
-
-	_update_missile_cannon(delta, dist)
-	_clamp_to_arena()
-
-
-func _update_tank_defense(delta: float) -> void:
-	_tank_escort_claim_timer -= delta
-	if _tank_escort_claim_timer <= 0.0:
-		_tank_escort_claim_timer = _tank_escort_claim_interval
-		_claim_tank_escorts()
-
-	if not is_instance_valid(_tank_defended_exo) or _tank_defended_exo.is_queued_for_deletion():
-		_acquire_tank_defense_target()
-
-	var desired_velocity := Vector3.ZERO
-	var facing_direction := _tank_guard_direction
-	var player_distance := (_player.global_position - global_position).length()
-
-	if is_instance_valid(_tank_defended_exo) and not _tank_defended_exo.is_queued_for_deletion():
-		var exo_pos := _tank_defended_exo.global_position
-		var station_pos := exo_pos + _tank_guard_direction * _tank_exo_guard_radius
-		var lateral_axis := _tank_guard_direction.cross(Vector3.UP)
-		if lateral_axis.length_squared() < 0.01:
-			lateral_axis = Vector3.RIGHT
-		else:
-			lateral_axis = lateral_axis.normalized()
-
-		var to_station := station_pos - global_position
-		if not _tank_has_reached_guard and to_station.length() <= _tank_guard_arrival_distance:
-			_tank_has_reached_guard = true
-			_tank_guard_phase = 0.0
-
-		if _tank_has_reached_guard:
-			# Hold defensive perimeter strictly around the Exo—never chase the player
-			_tank_guard_phase += delta * _tank_guard_lateral_speed * TAU
-			var patrol_target := station_pos + lateral_axis * (sin(_tank_guard_phase) * _tank_guard_lateral_range)
-			desired_velocity = (patrol_target - global_position) * 2.2
-			if desired_velocity.length() > speed * 0.7:
-				desired_velocity = desired_velocity.normalized() * (speed * 0.7)
-		else:
-			# Transit directly to the Exo guard post
-			if to_station.length() > 0.1:
-				desired_velocity = to_station.normalized() * speed
-
-		# Engage only when the player threatens the guarded Exo (or gets close to the Tank itself)
-		var to_player_from_exo := _player.global_position - exo_pos
-		var player_threatening_exo := to_player_from_exo.length() <= _tank_engagement_radius or player_distance <= _tank_engagement_radius
-		if player_threatening_exo:
-			_tank_engagement_timer += delta
-			if _tank_engagement_timer >= _tank_engagement_delay:
-				_tank_engaged = true
-		else:
-			_tank_engagement_timer = 0.0
-			_tank_engaged = false
-
-		if _tank_engaged:
-			facing_direction = _player.global_position - global_position
-	else:
-		# All Exos destroyed: hold current position as a stationary defensive turret (never chase)
-		desired_velocity = Vector3.ZERO
-		_tank_engaged = player_distance <= _tank_engagement_radius
-		if _tank_engaged:
-			facing_direction = _player.global_position - global_position
-
-	_vel = _vel.lerp(desired_velocity, clampf(1.4 * delta, 0.0, 1.0))
-	_move_enemy(delta)
-	if facing_direction.length_squared() > 0.01:
-		_apply_orientation(delta, facing_direction, _vel)
-
-	if _tank_engaged:
-		_update_attack_burst(delta)
-		_fire_timer -= delta
-		if _fire_timer <= 0.0:
-			_execute_attack_volley(player_distance)
-		_update_missile_cannon(delta, player_distance)
-	else:
-		_burst_shots_remaining = 0
-
-	if is_instance_valid(_rotor_audio):
-		_rotor_audio.pitch_scale = lerpf(_rotor_audio.pitch_scale, 0.85, clampf(delta * 3.0, 0.0, 1.0))
-	_clamp_to_arena()
-
-
-func _acquire_tank_defense_target() -> void:
-	_tank_engaged = false
-	_tank_has_reached_guard = false
-	_tank_engagement_timer = _tank_engagement_delay
-	_tank_defended_exo = _find_nearest_exo()
-	if not is_instance_valid(_tank_defended_exo):
-		return
-	_tank_guard_direction = (global_position - _tank_defended_exo.global_position).normalized()
-	if _tank_guard_direction.length_squared() < 0.01:
-		_tank_guard_direction = global_transform.basis.z.normalized()
-	if not _tank_departure_initialized:
-		var away_from_player := global_position - _player.global_position
-		away_from_player.y = 0.0
-		if away_from_player.length_squared() < 0.01:
-			away_from_player = global_transform.basis.z
-		away_from_player = away_from_player.normalized()
-		_tank_departure_target = global_position + away_from_player * _tank_departure_distance
-		_tank_departure_target.x = clampf(_tank_departure_target.x, -96.0, 96.0)
-		_tank_departure_target.z = clampf(_tank_departure_target.z, -96.0, 96.0)
-		_tank_departure_target.y = global_position.y
-		_tank_departure_initialized = true
-		_tank_departing = global_position.distance_to(_tank_departure_target) > 2.0
-	_tank_guard_side = _tank_guard_direction.cross(Vector3.UP).normalized()
-	if _tank_guard_side.length_squared() < 0.01:
-		_tank_guard_side = Vector3.RIGHT
-
-
-func _find_nearest_exo() -> Node3D:
-	var selected: Node3D = null
-	var lowest_player_alignment := INF
-	var farthest_player_distance := -INF
-	var to_player_direction := (_player.global_position - global_position).normalized()
-	for candidate in get_tree().get_nodes_in_group("exo"):
-		if not (candidate is Node3D) or candidate.is_queued_for_deletion():
-			continue
-		var candidate_node := candidate as Node3D
-		var to_candidate_direction := (candidate_node.global_position - global_position).normalized()
-		var player_alignment := to_candidate_direction.dot(to_player_direction)
-		var player_distance := candidate_node.global_position.distance_squared_to(_player.global_position)
-		if player_alignment < lowest_player_alignment - 0.02 or (absf(player_alignment - lowest_player_alignment) <= 0.02 and player_distance > farthest_player_distance):
-			selected = candidate_node
-			lowest_player_alignment = player_alignment
-			farthest_player_distance = player_distance
-	return selected
-
-
-func _claim_tank_escorts() -> void:
-	for index in range(_tank_escorts.size() - 1, -1, -1):
-		var escort := _tank_escorts[index].get_ref() as Node
-		if not is_instance_valid(escort) or escort.get("_escort_tank") != self:
-			_tank_escorts.remove_at(index)
-
-	while _tank_escorts.size() < _tank_escort_count:
-		var nearest_quad: Node3D = null
-		var nearest_distance := INF
-		for candidate in get_tree().get_nodes_in_group("enemies"):
-			if not (candidate is Node3D) or str(candidate.get("enemy_name")) != "QUAD":
-				continue
-			var assigned_tank := candidate.get("_escort_tank") as Node
-			if is_instance_valid(assigned_tank):
-				continue
-			var candidate_node := candidate as Node3D
-			var candidate_distance := global_position.distance_squared_to(candidate_node.global_position)
-			if candidate_distance < nearest_distance:
-				nearest_quad = candidate_node
-				nearest_distance = candidate_distance
-		if not is_instance_valid(nearest_quad):
-			break
-
-		var used_left := false
-		for escort_ref in _tank_escorts:
-			var existing := escort_ref.get_ref() as Node
-			if is_instance_valid(existing) and int(existing.get("_escort_slot")) < 0:
-				used_left = true
-				break
-		var slot := 1 if used_left else -1
-		nearest_quad.set("_escort_tank", self)
-		nearest_quad.set("_escort_slot", slot)
-		_tank_escorts.append(weakref(nearest_quad))
-
-
-func _has_valid_escort_tank() -> bool:
-	return is_instance_valid(_escort_tank) and not _escort_tank.is_queued_for_deletion()
-
-
-func _update_quad_escort(delta: float, to_player: Vector3, dist: float) -> void:
-	var tank_right := _escort_tank.global_transform.basis.x.normalized()
-	var tank_up := _escort_tank.global_transform.basis.y.normalized()
-	var tank_forward := -_escort_tank.global_transform.basis.z.normalized()
-	var lateral_distance := float(_escort_tank.get("_tank_escort_lateral_distance"))
-	var forward_offset := float(_escort_tank.get("_tank_escort_forward_offset"))
-	var vertical_offset := float(_escort_tank.get("_tank_escort_vertical_offset"))
-	var speed_multiplier := float(_escort_tank.get("_tank_escort_speed_multiplier"))
-	var escort_target := (
-		_escort_tank.global_position
-		+ tank_right * float(_escort_slot) * lateral_distance
-		+ tank_forward * forward_offset
-		+ tank_up * vertical_offset
-	)
-	var desired_velocity := (escort_target - global_position).limit_length(speed * speed_multiplier)
-	desired_velocity = _apply_player_avoidance(desired_velocity, to_player.normalized(), dist)
-	_vel = _vel.lerp(desired_velocity, clampf(steering_response * delta, 0.0, 1.0))
-	_move_enemy(delta)
-	_enforce_player_clearance()
-	_apply_orientation(delta, to_player, _vel)
-
-	_fire_timer -= delta
-	if _fire_timer <= 0.0 and dist < 210.0:
-		_execute_attack_volley(dist)
 	_clamp_to_arena()
 
 
@@ -497,89 +181,6 @@ func _get_universal_avoidance() -> Vector3:
 		if d > 0.01 and d < buffer:
 			steer += (diff / d) * ((buffer - d) / buffer) * 26.0
 	return steer
-
-
-func _update_patrol_and_defend(delta: float, to_player: Vector3, dist: float, prev_vel: Vector3) -> void:
-	match _wing_state:
-		WingAttackState.PATROL:
-			_wing_attack_cooldown -= delta
-			var flat_to_player := Vector3(to_player.x, 0.0, to_player.z)
-			var flat_dist := flat_to_player.length()
-			var inward := flat_to_player.normalized() if flat_dist > 0.1 else -global_transform.basis.z
-			var tangent := Vector3(-inward.z, 0.0, inward.x) * _strafe_sign
-			var radial_correction := clampf((flat_dist - _wing_patrol_radius) / 42.0, -0.55, 0.55)
-			var target_y := clampf(_player.global_position.y + _wing_altitude_offset, 12.0, 136.0)
-			var vertical_correction := clampf((target_y - global_position.y) / 38.0, -0.3, 0.3)
-			var patrol_direction := (tangent + inward * radial_correction + Vector3.UP * vertical_correction).normalized()
-			var patrol_velocity := _apply_player_avoidance(patrol_direction * speed + _get_universal_avoidance(), to_player.normalized(), dist)
-			_vel = _vel.lerp(patrol_velocity, clampf(delta * steering_response, 0.0, 1.0))
-			_move_enemy(delta)
-			_apply_wing_orientation(delta, _vel, prev_vel, false)
-			if _wing_attack_cooldown <= 0.0:
-				_wing_state = WingAttackState.PIVOT
-				_wing_state_timer = 0.55
-
-		WingAttackState.PIVOT:
-			_wing_state_timer -= delta
-			var pivot_velocity := _apply_player_avoidance(Vector3.ZERO, to_player.normalized(), dist)
-			if pivot_velocity.length_squared() > 0.01:
-				_vel = _vel.lerp(pivot_velocity, clampf(delta * steering_response, 0.0, 1.0))
-			else:
-				_vel = _vel.move_toward(Vector3.ZERO, speed * 3.0 * delta)
-			_move_enemy(delta)
-			_apply_wing_orientation(delta, to_player, prev_vel, true)
-			if _wing_state_timer <= 0.0 or _vel.length() <= 2.0:
-				_wing_state = WingAttackState.APPROACH
-				_wing_approach_origin = global_position
-
-		WingAttackState.APPROACH:
-			var approach_dir := to_player.normalized()
-			var approach_velocity := _apply_player_avoidance(approach_dir * speed * 1.15, approach_dir, dist)
-			_vel = _vel.lerp(approach_velocity, clampf(delta * steering_response * 1.8, 0.0, 1.0))
-			_move_enemy(delta)
-			_apply_wing_orientation(delta, to_player, prev_vel, true)
-			if dist <= 46.0 or global_position.distance_to(_wing_approach_origin) >= maxf(_wing_approach_distance, 55.0):
-				_wing_state = WingAttackState.FIRE
-				_wing_burst_started = false
-
-		WingAttackState.FIRE:
-			var fire_velocity := _apply_player_avoidance(Vector3.ZERO, to_player.normalized(), dist)
-			if fire_velocity.length_squared() > 0.01:
-				_vel = _vel.lerp(fire_velocity, clampf(delta * steering_response, 0.0, 1.0))
-			else:
-				_vel = _vel.move_toward(Vector3.ZERO, speed * 3.4 * delta)
-			_move_enemy(delta)
-			_apply_wing_orientation(delta, to_player, prev_vel, true)
-			if not _wing_burst_started and _vel.length() <= maxf(2.0, speed * 0.08):
-				_execute_attack_volley(dist)
-				_wing_burst_started = true
-			if _wing_burst_started and _burst_shots_remaining <= 0:
-				var away := -to_player.normalized()
-				var side := to_player.normalized().cross(Vector3.UP).normalized()
-				if side.length_squared() < 0.01:
-					side = Vector3.RIGHT
-				_wing_evade_direction = (away * 0.78 + side * _strafe_sign + Vector3.UP * 0.18).normalized()
-				_wing_state = WingAttackState.EVADE
-				_wing_state_timer = _wing_post_attack_evasion_duration
-				if is_instance_valid(_model_root) and _model_root.has_method("wing_bank"):
-					_model_root.call("wing_bank", _strafe_sign, true)
-
-		WingAttackState.EVADE:
-			_wing_state_timer -= delta
-			var evade_velocity := _apply_player_avoidance(_wing_evade_direction * speed, to_player.normalized(), dist)
-			_vel = _vel.lerp(evade_velocity, clampf(delta * steering_response * 1.4, 0.0, 1.0))
-			_move_enemy(delta)
-			_apply_wing_orientation(delta, _vel, prev_vel, false, _strafe_sign * 1.15)
-			if _wing_state_timer <= 0.0:
-				_strafe_sign *= -1.0
-				_wing_state = WingAttackState.PATROL
-				_wing_attack_cooldown = _volley_interval
-
-	_enforce_player_clearance()
-	if is_instance_valid(_rotor_audio):
-		var spd_ratio := clampf(_vel.length() / maxf(speed, 1.0), 0.0, 1.3)
-		_rotor_audio.pitch_scale = lerpf(_rotor_audio.pitch_scale, 0.94 + spd_ratio * 0.16, clampf(delta * 5.0, 0.0, 1.0))
-	_clamp_to_arena()
 
 
 func _get_enemy_body_radius() -> float:
@@ -744,23 +345,6 @@ func _get_horizon_up_for(forward: Vector3) -> Vector3:
 	return projected_up.normalized()
 
 
-func _apply_wing_orientation(delta: float, look_vector: Vector3, prev_vel: Vector3, aiming: bool, forced_roll: float = 0.0) -> void:
-	if look_vector.length_squared() < 0.01:
-		return
-	var forward := look_vector.normalized()
-	var target_basis := Transform3D().looking_at(forward, _get_horizon_up_for(forward)).basis
-	if absf(forced_roll) > 0.001:
-		target_basis *= Basis(Vector3.FORWARD, forced_roll)
-	elif not aiming and prev_vel.length_squared() > 0.01 and _vel.length_squared() > 0.01:
-		var turn_amount := prev_vel.normalized().cross(_vel.normalized()).dot(_horizon_up)
-		var bank_angle := clampf(turn_amount * 18.0, -0.8, 0.8)
-		target_basis *= Basis(Vector3.FORWARD, bank_angle)
-	var saved_scale := scale
-	var orientation_rate := 3.4 if aiming else 2.6
-	global_transform.basis = global_transform.basis.orthonormalized().slerp(target_basis, clampf(orientation_rate * delta, 0.0, 1.0))
-	scale = saved_scale
-
-
 func _apply_orientation(delta: float, to_player: Vector3, prev_vel: Vector3) -> void:
 	if _is_tank:
 		var flat_aim := Vector3(to_player.x, 0.0, to_player.z)
@@ -777,7 +361,8 @@ func _apply_orientation(delta: float, to_player: Vector3, prev_vel: Vector3) -> 
 			scale = saved_scale
 	elif _is_ship:
 		# Aim -Z nose at the player when hovering or within 0.45s of firing; otherwise bank along velocity.
-		var aiming_shot := (_hover_timer > 0.0) or (_fire_timer <= 0.45)
+		var is_hovering := is_instance_valid(_model_root) and float(_model_root.get("_hover_timer")) > 0.0
+		var aiming_shot := is_hovering or (_fire_timer <= 0.45)
 		var look_vec := to_player.normalized() if aiming_shot else _vel.normalized()
 		if look_vec.length() > 0.2:
 			var target_basis := Transform3D().looking_at(look_vec, _get_horizon_up_for(look_vec)).basis
@@ -800,8 +385,14 @@ static func get_squad_count(entry: Dictionary) -> int:
 	return maxi(1, int(profile.get("squad_size", 1)))
 
 
+func _is_tank_engaged() -> bool:
+	if not _is_tank:
+		return true
+	return is_instance_valid(_model_root) and _model_root.has_method("is_engaged") and bool(_model_root.call("is_engaged"))
+
+
 func _execute_attack_volley(_dist: float) -> void:
-	if _is_tank and not _tank_engaged:
+	if not _is_tank_engaged():
 		return
 	if _burst_shots_remaining > 0:
 		return
@@ -812,7 +403,7 @@ func _execute_attack_volley(_dist: float) -> void:
 
 
 func _update_attack_burst(delta: float) -> void:
-	if _is_tank and not _tank_engaged:
+	if not _is_tank_engaged():
 		_burst_shots_remaining = 0
 		return
 	if _burst_shots_remaining <= 0:
@@ -823,15 +414,15 @@ func _update_attack_burst(delta: float) -> void:
 
 
 func _fire_next_burst_shot() -> void:
-	if _is_tank and not _tank_engaged:
+	if not _is_tank_engaged():
 		_burst_shots_remaining = 0
 		return
 	var shot_index := _burst_shot_count - _burst_shots_remaining
-	var yaw_spread := 0.0
-	if _burst_spread > 0.0:
-		yaw_spread = -_burst_spread if shot_index % 2 == 0 else _burst_spread
-	if not _fire_enemy_bolt(_projectile_speed * _burst_speed_multiplier, yaw_spread):
-		_burst_shot_timer = _fire_alignment_retry
+	var center_offset := float(_burst_shot_count - 1) * 0.5
+	var yaw_spread := (float(shot_index) - center_offset) * _burst_spread
+	var shot_speed := _projectile_speed * _burst_speed_multiplier
+	if not _fire_enemy_bolt(shot_speed, yaw_spread):
+		_burst_shots_remaining = 0
 		return
 	_burst_shots_remaining -= 1
 	if _burst_shots_remaining > 0:
@@ -939,35 +530,6 @@ func _build_enemy_visual() -> void:
 	_burst_spread = maxf(0.0, float(profile["burst_spread"]))
 	_burst_speed_multiplier = maxf(0.01, float(profile["burst_speed_multiplier"]))
 	_fire_alignment_retry = maxf(0.01, float(profile["fire_alignment_retry"]))
-	_wing_patrol_radius = float(profile.get("patrol_radius", 120.0))
-	_wing_approach_distance = float(profile.get("approach_distance", 14.0))
-	_wing_post_attack_evasion_duration = float(profile.get("post_attack_evasion_duration", 1.1))
-	if attack_mode == "tank_heavy":
-		_tank_exo_guard_radius = float(profile["tank_exo_guard_radius"])
-		_tank_guard_lateral_range = float(profile["tank_guard_lateral_range"])
-		_tank_guard_lateral_speed = float(profile["tank_guard_lateral_speed"])
-		_tank_departure_distance = float(profile["tank_departure_distance"])
-		_tank_guard_arrival_distance = float(profile["tank_guard_arrival_distance"])
-		_tank_engagement_radius = float(profile["tank_engagement_radius"])
-		_tank_engagement_delay = float(profile["tank_engagement_delay"])
-		_tank_escort_count = int(profile["tank_escort_count"])
-		_tank_escort_lateral_distance = float(profile["tank_escort_lateral_distance"])
-		_tank_escort_forward_offset = float(profile["tank_escort_forward_offset"])
-		_tank_escort_vertical_offset = float(profile["tank_escort_vertical_offset"])
-		_tank_escort_speed_multiplier = float(profile["tank_escort_speed_multiplier"])
-		_tank_escort_claim_interval = float(profile["tank_escort_claim_interval"])
-	elif attack_mode == "eye":
-		ship_distance = float(profile["shooting_distance"])
-
-	_has_missile_cannon = bool(entry.get("has_missile_cannon", false))
-	if _has_missile_cannon:
-		_missile_cadence = maxf(0.01, float(profile["missile_cadence"]))
-		_missile_speed = maxf(0.01, float(profile["missile_speed"]))
-		_missile_launch_speed_ratio = clampf(float(profile["missile_launch_speed_ratio"]), 0.0, 1.0)
-		_missile_alignment_retry = maxf(0.01, float(profile["missile_alignment_retry"]))
-		_missile_damage = maxi(1, int(profile["missile_damage"]))
-		_missile_is_homing = bool(profile["missile_is_homing"])
-		_missile_timer = _missile_cadence * randf_range(0.75, 1.15)
 
 	_model_root = get_node_or_null("ModelRoot") as Node3D
 	if _model_root == null:
@@ -1198,14 +760,10 @@ func register_hit(impact_from: Vector3, amount: int = 1) -> void:
 			hud.add_score(score_value)
 		return
 
-	if attack_mode == "eye":
-		_retreat_timer = 0.0
-		if is_instance_valid(_model_root) and _model_root.has_method("on_host_hit"):
-			_model_root.call("on_host_hit", impact_from)
-		return
+	if is_instance_valid(_model_root) and _model_root.has_method("on_host_hit"):
+		_model_root.call("on_host_hit", impact_from)
 
-	if _is_tank:
-		_vel = Vector3.ZERO
+	if attack_mode == "eye" or _is_tank:
 		_retreat_timer = 0.0
 		return
 
@@ -1216,6 +774,7 @@ func register_hit(impact_from: Vector3, amount: int = 1) -> void:
 	_vel = (bounce_dir + Vector3(0.0, 0.3, 0.0)).normalized() * (speed * 1.35)
 	_retreat_timer = _hit_retreat_duration
 	_strafe_sign *= -1.0
+
 
 func take_damage(amount: float) -> void:
 	var src := _player.global_position if is_instance_valid(_player) else global_position
@@ -1330,54 +889,5 @@ func _get_squad_steering() -> Vector3:
 
 
 func _exit_tree() -> void:
-	if attack_mode == "eye":
-		if is_instance_valid(_model_root) and _model_root.has_method("on_combat_exit"):
-			_model_root.call("on_combat_exit")
-	elif attack_mode == "tank_heavy":
-		for escort_ref in _tank_escorts:
-			var escort := escort_ref.get_ref() as Node
-			if is_instance_valid(escort) and escort.get("_escort_tank") == self:
-				escort.set("_escort_tank", null)
-				escort.set("_escort_slot", 0)
-		_tank_escorts.clear()
-
-
-var _tank_charge_started: bool = false
-
-func _update_missile_cannon(delta: float, dist: float) -> void:
-	if not _has_missile_cannon:
-		return
-	var reload_duration := maxf(_missile_cadence, 0.05)
-	_missile_timer -= delta
-
-	var charge_window := minf(1.4, reload_duration * 0.65)
-	if not _tank_charge_started and _missile_timer > 0.0 and _missile_timer <= charge_window:
-		_tank_charge_started = true
-		if is_instance_valid(_model_root) and _model_root.has_method("charge_cannon"):
-			_model_root.call("charge_cannon", charge_window)
-
-	if _missile_timer <= 0.0 and dist < 260.0 and is_instance_valid(_player):
-		var muzzle_node: Node3D = _center_muzzle if is_instance_valid(_center_muzzle) else self
-		var muzzle_fwd := -muzzle_node.global_transform.basis.z.normalized()
-		var to_target := (_player.global_position - muzzle_node.global_position).normalized()
-		if muzzle_fwd.dot(to_target) < 0.90:
-			_missile_timer = _missile_alignment_retry
-			return
-
-		var homing_target: Node3D = _player if _missile_is_homing else null
-		Missile.spawn(
-			get_tree().current_scene,
-			muzzle_node.global_position,
-			muzzle_fwd,
-			_missile_speed * _missile_launch_speed_ratio,
-			_missile_speed,
-			1.8 if _missile_is_homing else 0.0,
-			_missile_damage,
-			Color("#ff5500"),
-			"enemy",
-			homing_target,
-			self
-		)
-		SFX.play("enemy_laser", -2.0, -0.25)
-		_tank_charge_started = false
-		_missile_timer = reload_duration
+	if is_instance_valid(_model_root) and _model_root.has_method("on_combat_exit"):
+		_model_root.call("on_combat_exit")

@@ -18,10 +18,26 @@ var align_to_velocity: bool = false
 var _bank_roll: float = 0.0
 var _pitch_tilt: float = 0.0
 var _roll_override: float = 0.0
+
 var _hum_player: AudioStreamPlayer = null
 var _base_pitch: float = 1.0
 var _bank_boost: float = 0.0
 
+enum CombatState { PATROL, PIVOT, APPROACH, FIRE, EVADE }
+
+var _combat_host: Node3D = null
+var _combat_player: Node3D = null
+var _combat_enabled: bool = false
+var _combat_state: CombatState = CombatState.PATROL
+var _patrol_radius: float = 120.0
+var _altitude_offset: float = 0.0
+var _attack_cooldown: float = 3.0
+var _state_timer: float = 0.0
+var _approach_origin: Vector3 = Vector3.ZERO
+var _approach_distance: float = 14.0
+var _post_attack_evasion_duration: float = 1.1
+var _burst_started: bool = false
+var _evade_direction: Vector3 = Vector3.ZERO
 
 func _ready() -> void:
 	_collect_exhaust_materials(self)
@@ -110,6 +126,156 @@ func _process(delta: float) -> void:
 		var target_vol := lerpf(-13.0, -6.5, energy)
 		_hum_player.pitch_scale = lerpf(_hum_player.pitch_scale, target_audio_pitch, clampf(delta * 7.0, 0.0, 1.0))
 		_hum_player.volume_db = lerpf(_hum_player.volume_db, target_vol, clampf(delta * 7.0, 0.0, 1.0))
+
+
+func setup_combat(host: Node3D, player: Node3D) -> void:
+	_combat_host = host
+	_combat_player = player
+	var profile: Dictionary = GameData.get_enemy_profile("wing")
+	_patrol_radius = float(profile.get("patrol_radius", 120.0))
+	_approach_distance = float(profile.get("approach_distance", 14.0))
+	_post_attack_evasion_duration = float(profile.get("post_attack_evasion_duration", 1.1))
+	var volley_interval: float = float(_combat_host.get("_volley_interval"))
+	_altitude_offset = randf_range(-12.0, 18.0)
+	_attack_cooldown = randf_range(volley_interval * 0.7, volley_interval * 1.3)
+	_combat_state = CombatState.PATROL
+	_combat_enabled = true
+
+
+func update_combat(delta: float) -> void:
+	if not _combat_enabled or not is_instance_valid(_combat_host):
+		return
+	if not is_instance_valid(_combat_player):
+		var scene := get_tree().current_scene
+		if is_instance_valid(scene):
+			_combat_player = scene.get_node_or_null("PlayerShip") as Node3D
+	if not is_instance_valid(_combat_player):
+		return
+
+	var to_player: Vector3 = _combat_player.global_position - _combat_host.global_position
+	var dist: float = to_player.length()
+	var dir_to_player: Vector3 = to_player / dist if dist >= 0.01 else -_combat_host.global_transform.basis.z.normalized()
+	var vel: Vector3 = _combat_host.get("_vel") as Vector3
+	var prev_vel := vel
+	var host_speed: float = float(_combat_host.get("speed"))
+	var steering: float = float(_combat_host.get("steering_response"))
+	var strafe_sign: float = float(_combat_host.get("_strafe_sign"))
+
+	match _combat_state:
+		CombatState.PATROL:
+			_attack_cooldown -= delta
+			var flat_to_player := Vector3(to_player.x, 0.0, to_player.z)
+			var flat_dist := flat_to_player.length()
+			var inward := flat_to_player.normalized() if flat_dist > 0.1 else -_combat_host.global_transform.basis.z
+			var tangent := Vector3(-inward.z, 0.0, inward.x) * strafe_sign
+			var radial_correction := clampf((flat_dist - _patrol_radius) / 42.0, -0.55, 0.55)
+			var target_y := clampf(_combat_player.global_position.y + _altitude_offset, 12.0, 136.0)
+			var vertical_correction := clampf((target_y - _combat_host.global_position.y) / 38.0, -0.3, 0.3)
+			var patrol_direction := (tangent + inward * radial_correction + Vector3.UP * vertical_correction).normalized()
+			var avoid_steer: Vector3 = _combat_host.call("_get_universal_avoidance")
+			var patrol_velocity: Vector3 = _combat_host.call("_apply_player_avoidance", patrol_direction * host_speed + avoid_steer, dir_to_player, dist)
+			vel = vel.lerp(patrol_velocity, clampf(delta * steering, 0.0, 1.0))
+			_combat_host.set("_vel", vel)
+			_combat_host.call("_move_enemy", delta)
+			_apply_wing_orientation(delta, vel, prev_vel, false)
+			if _attack_cooldown <= 0.0:
+				_combat_state = CombatState.PIVOT
+				_state_timer = 0.55
+
+		CombatState.PIVOT:
+			_state_timer -= delta
+			var pivot_velocity: Vector3 = _combat_host.call("_apply_player_avoidance", Vector3.ZERO, dir_to_player, dist)
+			if pivot_velocity.length_squared() > 0.01:
+				vel = vel.lerp(pivot_velocity, clampf(delta * steering, 0.0, 1.0))
+			else:
+				vel = vel.move_toward(Vector3.ZERO, host_speed * 3.0 * delta)
+			_combat_host.set("_vel", vel)
+			_combat_host.call("_move_enemy", delta)
+			_apply_wing_orientation(delta, to_player, prev_vel, true)
+			if _state_timer <= 0.0 or vel.length() <= 2.0:
+				_combat_state = CombatState.APPROACH
+				_approach_origin = _combat_host.global_position
+
+		CombatState.APPROACH:
+			var approach_velocity: Vector3 = _combat_host.call("_apply_player_avoidance", dir_to_player * host_speed * 1.15, dir_to_player, dist)
+			vel = vel.lerp(approach_velocity, clampf(delta * steering * 1.8, 0.0, 1.0))
+			_combat_host.set("_vel", vel)
+			_combat_host.call("_move_enemy", delta)
+			_apply_wing_orientation(delta, to_player, prev_vel, true)
+			if dist <= 46.0 or _combat_host.global_position.distance_to(_approach_origin) >= maxf(_approach_distance, 55.0):
+				_combat_state = CombatState.FIRE
+				_burst_started = false
+
+		CombatState.FIRE:
+			var fire_velocity: Vector3 = _combat_host.call("_apply_player_avoidance", Vector3.ZERO, dir_to_player, dist)
+			if fire_velocity.length_squared() > 0.01:
+				vel = vel.lerp(fire_velocity, clampf(delta * steering, 0.0, 1.0))
+			else:
+				vel = vel.move_toward(Vector3.ZERO, host_speed * 3.4 * delta)
+			_combat_host.set("_vel", vel)
+			_combat_host.call("_move_enemy", delta)
+			_apply_wing_orientation(delta, to_player, prev_vel, true)
+			if not _burst_started and vel.length() <= maxf(2.0, host_speed * 0.08):
+				_combat_host.call("_execute_attack_volley", dist)
+				_burst_started = true
+			if _burst_started and int(_combat_host.get("_burst_shots_remaining")) <= 0:
+				var away := -dir_to_player
+				var side := dir_to_player.cross(Vector3.UP).normalized()
+				if side.length_squared() < 0.01:
+					side = Vector3.RIGHT
+				_evade_direction = (away * 0.78 + side * strafe_sign + Vector3.UP * 0.18).normalized()
+				_combat_state = CombatState.EVADE
+				_state_timer = _post_attack_evasion_duration
+				wing_bank(strafe_sign, true)
+
+		CombatState.EVADE:
+			_state_timer -= delta
+			var evade_velocity: Vector3 = _combat_host.call("_apply_player_avoidance", _evade_direction * host_speed, dir_to_player, dist)
+			vel = vel.lerp(evade_velocity, clampf(delta * steering * 1.4, 0.0, 1.0))
+			_combat_host.set("_vel", vel)
+			_combat_host.call("_move_enemy", delta)
+			_apply_wing_orientation(delta, vel, prev_vel, false, strafe_sign * 1.15)
+			if _state_timer <= 0.0:
+				_combat_host.set("_strafe_sign", -strafe_sign)
+				_combat_state = CombatState.PATROL
+				_attack_cooldown = float(_combat_host.get("_volley_interval"))
+
+	_combat_host.call("_enforce_player_clearance")
+	var rotor := _combat_host.get("_rotor_audio") as AudioStreamPlayer3D
+	if is_instance_valid(rotor):
+		var spd_ratio := clampf((_combat_host.get("_vel") as Vector3).length() / maxf(host_speed, 1.0), 0.0, 1.3)
+		rotor.pitch_scale = lerpf(rotor.pitch_scale, 0.94 + spd_ratio * 0.16, clampf(delta * 5.0, 0.0, 1.0))
+	_combat_host.call("_clamp_to_arena")
+
+
+func _apply_wing_orientation(delta: float, look_vector: Vector3, prev_vel: Vector3, aiming: bool, forced_roll: float = 0.0) -> void:
+	if not is_instance_valid(_combat_host) or look_vector.length_squared() < 0.01:
+		return
+	var forward := look_vector.normalized()
+	var up_vec: Vector3 = _combat_host.call("_get_horizon_up_for", forward)
+	var target_basis := Transform3D().looking_at(forward, up_vec).basis
+	var cur_vel: Vector3 = _combat_host.get("_vel") as Vector3
+	if absf(forced_roll) > 0.001:
+		target_basis *= Basis(Vector3.FORWARD, forced_roll)
+	elif not aiming and prev_vel.length_squared() > 0.01 and cur_vel.length_squared() > 0.01:
+		var turn_amount := prev_vel.normalized().cross(cur_vel.normalized()).dot(up_vec)
+		var bank_angle := clampf(turn_amount * 18.0, -0.8, 0.8)
+		target_basis *= Basis(Vector3.FORWARD, bank_angle)
+	var saved_scale := _combat_host.scale
+	var orientation_rate := 3.4 if aiming else 2.6
+	_combat_host.global_transform.basis = _combat_host.global_transform.basis.orthonormalized().slerp(target_basis, clampf(orientation_rate * delta, 0.0, 1.0))
+	_combat_host.scale = saved_scale
+
+
+func on_host_hit(_impact_from: Vector3) -> void:
+	if not _combat_enabled:
+		return
+	var strafe_sign: float = float(_combat_host.get("_strafe_sign"))
+	wing_bank(strafe_sign, false)
+
+
+func on_combat_exit() -> void:
+	_combat_enabled = false
 
 
 ## Agile swept-wing bank / snap-roll gesture for intro & evasion

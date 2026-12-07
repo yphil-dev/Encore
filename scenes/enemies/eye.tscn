@@ -6,8 +6,14 @@
 [ext_resource type="PackedScene" uid="uid://fa4724duf578" path="res://scenes/exhaust.tscn" id="4_exhaust"]
 [ext_resource type="PackedScene" uid="uid://bxb7n7phwtih" path="res://models/EyeCannon.glb" id="5_50m3f"]
 
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_d1kp4"]
+albedo_color = Color(0.38549232, 0.38549256, 0.3854924, 1)
+
 [node name="EyeOne" unique_id=1646964672 instance=ExtResource("1_uqbe7")]
 script = ExtResource("3_eye")
+
+[node name="EyeOne" parent="." index="0" unique_id=433527385]
+surface_material_override/0 = SubResource("StandardMaterial3D_d1kp4")
 
 [node name="EyeGun" parent="." index="1" unique_id=1195630668 instance=ExtResource("2_ipb26")]
 
