@@ -61,16 +61,22 @@ visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 0.18709528, -0.779)
 
 [node name="L2" parent="Missiles" index="1" unique_id=1312646159 instance=ExtResource("5_7ni5w")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.2, -0.07, -0.779)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.2, 0.033283286, -0.779)
 
 [node name="L3" parent="Missiles" index="2" unique_id=3292432 instance=ExtResource("5_7ni5w")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.9, -0.35, -0.779)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.9, -0.17604926, -0.779)
 
-[node name="R1" parent="Missiles" index="3" unique_id=1571489615 instance=ExtResource("5_7ni5w")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.9, -0.35, -0.779)
+[node name="L4" parent="Missiles" index="3" unique_id=1693875725 instance=ExtResource("5_7ni5w")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.5942785, -0.363221, -0.779)
 
-[node name="R2" parent="Missiles" index="4" unique_id=1352932933 instance=ExtResource("5_7ni5w")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, -0.07, -0.779)
-
-[node name="R3" parent="Missiles" index="5" unique_id=610212153 instance=ExtResource("5_7ni5w")]
+[node name="R1" parent="Missiles" index="4" unique_id=610212153 instance=ExtResource("5_7ni5w")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 0.18709528, -0.779)
+
+[node name="R2" parent="Missiles" index="5" unique_id=1352932933 instance=ExtResource("5_7ni5w")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, 0.033, -0.779)
+
+[node name="R3" parent="Missiles" index="6" unique_id=1571489615 instance=ExtResource("5_7ni5w")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.9, -0.176, -0.779)
+
+[node name="R4" parent="Missiles" index="7" unique_id=240843392 instance=ExtResource("5_7ni5w")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.594, -0.363, -0.779)

@@ -12,7 +12,7 @@ var _next_pylon_idx: int = 0
 var _fire_was_pressed: bool = false
 
 const MISSILE_SCENE: PackedScene = preload("res://scenes/missile.tscn")
-const PYLON_NAMES: Array[String] = ["L1", "R1", "L2", "R2", "L3", "R3"]
+const PYLON_NAMES: Array[String] = ["L1", "R1", "L2", "R2", "L3", "R3", "L4", "R4"]
 
 @onready var _ship: CharacterBody3D = get_parent()
 @onready var _missiles_root: Node3D = get_node_or_null("../player_ship/Missiles")

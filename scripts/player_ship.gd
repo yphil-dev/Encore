@@ -3,10 +3,10 @@ extends CharacterBody3D
 signal victory_ship_left_screen
 
 @export_group("Flight")
-@export var max_speed: float = 42.0
-@export var strafe_speed: float = 32.0
+@export var max_speed: float = 82.0
+@export var strafe_speed: float = 62.0
 @export var strafe_acceleration: float = 84.0
-@export var thrust_acceleration: float = 72.0
+@export var thrust_acceleration: float = 112.0
 @export var space_drag: float = 2.4
 @export var pitch_speed: float = 2.8
 @export var yaw_speed: float = 2.6

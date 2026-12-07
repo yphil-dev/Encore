@@ -1,0 +1,572 @@
+class_name OctopusSwimmer
+extends Node3D
+
+@export var swim_speed: float = 20.0
+@export var turn_speed: float = 2.4
+@export var cycle_rate: float = 0.65
+@export var cage_radius: float = 0.85
+
+enum TrappedState { IDLE_CENTER, PACE_AROUND, LOOK_AT_PLAYER }
+
+var is_trapped: bool = true
+var _cage_exo: Node3D = null
+var _trapped_state: TrappedState = TrappedState.IDLE_CENTER
+var _state_timer: float = 0.0
+
+var _orbit_angle: float = 0.0
+var _orbit_dir: float = 1.0
+var _orbit_basis: Basis = Basis.IDENTITY
+var _trapped_look_dir: Vector3 = Vector3.FORWARD
+var _swim_blend: float = 0.0 # Smoothly blends between resting undulation (0.0) and swimming (1.0)
+
+var _base_scale: Vector3 = Vector3.ONE
+
+var _head_skeleton: Skeleton3D = null
+var _head_rest_poses: Array[Quaternion] = []
+var _head_unfold_axes: Array[Vector3] = []
+var _head_stretch: float = 0.0
+
+var _eyes_mesh: MeshInstance3D = null
+var _blink_blend_idx: int = -1
+var _blink_timer: float = 2.0
+var _blink_amount: float = 0.0
+
+var _skeletons: Array[Skeleton3D] = []
+var _rest_poses: Dictionary = {} # Skeleton3D -> Array[Quaternion]
+var _hinge_axes: Dictionary = {} # Skeleton3D -> Array[Vector3]
+var _sway_axes: Dictionary = {} # Skeleton3D -> Array[Vector3]
+var _twist_axes: Dictionary = {} # Skeleton3D -> Array[Vector3]
+
+var _arm_phases: Array[float] = []
+var _arm_scales: Array[float] = []
+var _arm_brains: Array[Dictionary] = []
+var _arm_chain_dirs: Array = [] # Array[Array[Vector3]] — world-space lagged bone directions
+var _prev_head_pos: Vector3 = Vector3.ZERO
+var _head_vel: Vector3 = Vector3.ZERO
+
+var _arm_bias: Array[float] = []
+
+var _swim_dir: Vector3 = Vector3.FORWARD
+var _wander_timer: float = 0.0
+var _phase: float = 0.0
+var _velocity_boost: float = 0.0
+var _rng := RandomNumberGenerator.new()
+
+
+func _ready() -> void:
+	_rng.seed = hash(get_instance_id()) ^ int(Time.get_ticks_usec())
+	_base_scale = scale
+	_cage_exo = get_parent() as Node3D
+	_phase = _rng.randf_range(0.0, 1.0)
+	_orbit_angle = _rng.randf_range(0.0, TAU)
+	_orbit_dir = 1.0 if _rng.randf() > 0.5 else -1.0
+	_orbit_basis = _random_tilted_orbit_basis()
+	_trapped_look_dir = Vector3(_rng.randfn(), 0.0, _rng.randfn()).normalized()
+	_collect_skeletons(self)
+	_prev_head_pos = global_position
+	if _rng.randf() < 0.5:
+		_enter_trapped_state(TrappedState.PACE_AROUND)
+	else:
+		_enter_trapped_state(TrappedState.IDLE_CENTER)
+	_pick_new_swim_direction()
+
+
+func _random_tilted_orbit_basis() -> Basis:
+	var axis := Vector3(_rng.randfn(), _rng.randfn(), _rng.randfn()).normalized()
+	if axis.length_squared() < 0.01:
+		axis = Vector3(0.4, 0.8, 0.4).normalized()
+	return Basis(axis, _rng.randf_range(0.0, TAU)).orthonormalized()
+
+
+func _collect_skeletons(node: Node) -> void:
+	if node is MeshInstance3D and _blink_blend_idx < 0:
+		var mi := node as MeshInstance3D
+		var idx := mi.find_blend_shape_by_name("Blink")
+		if idx >= 0:
+			_eyes_mesh = mi
+			_blink_blend_idx = idx
+
+	if node is Skeleton3D:
+		var skel := node as Skeleton3D
+		if skel.get_bone_count() == 0:
+			return
+		# 3-bone spine is HeadSkel; 10-bone chains are the 8 tentacles
+		if skel.get_bone_count() <= 4 and _head_skeleton == null:
+			_head_skeleton = skel
+			_head_rest_poses.clear()
+			_head_unfold_axes.clear()
+			for b in range(skel.get_bone_count()):
+				_head_rest_poses.append(skel.get_bone_pose_rotation(b))
+				var bone_global_basis := skel.global_transform.basis * skel.get_bone_global_pose(b).basis
+				# global_transform.basis.x is the octopus's ear-to-ear pitch axis
+				var local_pitch := (bone_global_basis.inverse() * global_transform.basis.x).normalized()
+				_head_unfold_axes.append(local_pitch)
+			for child in node.get_children():
+				_collect_skeletons(child)
+			return
+		_skeletons.append(skel)
+		_arm_phases.append(_rng.randf_range(-0.14, 0.14))
+		_arm_scales.append(_rng.randf_range(0.78, 1.24))
+		_arm_bias.append(_rng.randf_range(-0.035, 0.045))
+		_arm_brains.append({
+			"phase": _rng.randf_range(0.0, TAU),
+			"sway_phase": _rng.randf_range(0.0, TAU),
+			"twist_phase": _rng.randf_range(0.0, TAU),
+			"speed": _rng.randf_range(0.45, 0.75),
+			"target_speed": _rng.randf_range(0.45, 0.75),
+			"spread": _rng.randf_range(0.18, 0.42),
+			"target_spread": _rng.randf_range(0.18, 0.45),
+			"wave_amp": _rng.randf_range(0.32, 0.46),
+			"sway_amp": _rng.randf_range(0.26, 0.40),
+			"spatial_freq": _rng.randf_range(2.25, 2.85),
+			"lateral_freq": _rng.randf_range(1.75, 2.35),
+			"timer": _rng.randf_range(0.6, 2.8),
+		})
+
+		var init_dirs: Array[Vector3] = []
+		for b in range(skel.get_bone_count()):
+			init_dirs.append(Vector3.DOWN)
+		_arm_chain_dirs.append(init_dirs)
+
+		var rests: Array[Quaternion] = []
+		var hinges: Array[Vector3] = []
+		var sways: Array[Vector3] = []
+		var twists: Array[Vector3] = []
+
+		var root_octo := to_local(skel.global_transform * skel.get_bone_global_pose(0).origin)
+		var tip_octo := to_local(skel.global_transform * skel.get_bone_global_pose(skel.get_bone_count() - 1).origin)
+		var arm_dir_octo := (tip_octo - root_octo).normalized()
+
+		var radial_octo := root_octo - arm_dir_octo * root_octo.dot(arm_dir_octo)
+		if radial_octo.length_squared() < 0.00001:
+			radial_octo = Vector3.RIGHT
+		else:
+			radial_octo = radial_octo.normalized()
+
+		# Cross product ordered so positive angle strictly flares OUTWARD away from the central axis
+		var hinge_octo := arm_dir_octo.cross(radial_octo).normalized()
+
+		for b in range(skel.get_bone_count()):
+			rests.append(skel.get_bone_pose_rotation(b))
+			var bone_global_basis := skel.global_transform.basis * skel.get_bone_global_pose(b).basis
+			var inv_basis := bone_global_basis.inverse()
+			hinges.append((inv_basis * (global_transform.basis * hinge_octo)).normalized())
+			sways.append((inv_basis * (global_transform.basis * radial_octo)).normalized())
+			twists.append((inv_basis * (global_transform.basis * arm_dir_octo)).normalized())
+
+		_rest_poses[skel] = rests
+		_hinge_axes[skel] = hinges
+		_sway_axes[skel] = sways
+		_twist_axes[skel] = twists
+
+	for child in node.get_children():
+		_collect_skeletons(child)
+
+func liberate() -> void:
+	if not is_trapped:
+		return
+	var saved_global := global_transform
+	is_trapped = false
+	_phase = 0.38 # Start right on an immediate dramatic regroup + launch stroke!
+	var scene_root := get_tree().current_scene
+	if is_instance_valid(scene_root) and get_parent() != scene_root:
+		reparent(scene_root, true)
+		global_transform = saved_global
+		scale = _base_scale
+	_pick_new_swim_direction()
+
+	scale = _base_scale * 0.82
+	var tw := create_tween()
+	tw.tween_property(self, "scale", _base_scale * 1.16, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(self, "scale", _base_scale, 0.15)
+
+func _physics_process(delta: float) -> void:
+	if delta > 0.0001:
+		var raw_vel := (global_position - _prev_head_pos) / delta
+		_head_vel = _head_vel.lerp(raw_vel, clampf(delta * 8.0, 0.0, 1.0))
+	_prev_head_pos = global_position
+	_update_blink(delta)
+	if is_trapped:
+		_process_trapped(delta)
+	else:
+		_phase += delta * cycle_rate
+		var thrust := _animate_swimming(1.0)
+		_update_head_rig(delta, thrust, false)
+		_move_free_swim(delta, thrust)
+
+func _enter_trapped_state(new_state: TrappedState) -> void:
+	_trapped_state = new_state
+	match new_state:
+		TrappedState.IDLE_CENTER:
+			_state_timer = _rng.randf_range(3.0, 5.5)
+		TrappedState.PACE_AROUND:
+			_state_timer = _rng.randf_range(7.5, 11.5)
+			_orbit_dir = 1.0 if _rng.randf() > 0.5 else -1.0
+			_orbit_basis = _random_tilted_orbit_basis()
+		TrappedState.LOOK_AT_PLAYER:
+			_state_timer = _rng.randf_range(2.5, 4.2)
+
+func _process_trapped(delta: float) -> void:
+	if not is_instance_valid(_cage_exo):
+		liberate()
+		return
+	if not top_level and _cage_exo.is_inside_tree():
+		top_level = true
+		global_position = _cage_exo.global_position
+		_prev_head_pos = global_position
+		scale = _base_scale
+
+	_state_timer -= delta
+	if _state_timer <= 0.0:
+		_pick_next_trapped_state()
+
+	var cage_center := _cage_exo.global_position
+	var player := _find_player()
+	var dist_to_player := INF
+	var flat_dir_to_player := Vector3.FORWARD
+	if is_instance_valid(player):
+		var to_p := player.global_position - global_position
+		dist_to_player = to_p.length()
+		var flat_p := Vector3(to_p.x, 0.0, to_p.z)
+		if flat_p.length_squared() > 0.001:
+			flat_dir_to_player = flat_p.normalized()
+
+	var target_swim_blend := 1.0 if _trapped_state == TrappedState.PACE_AROUND else 0.0
+	_swim_blend = lerpf(_swim_blend, target_swim_blend, clampf(delta * 2.2, 0.0, 1.0))
+
+	match _trapped_state:
+		TrappedState.IDLE_CENTER:
+			_phase += delta * 0.42
+			var bob_pos := cage_center + Vector3(0.0, sin(_phase * TAU) * (cage_radius * 0.25), 0.0)
+			global_position = global_position.lerp(bob_pos, delta * 2.0)
+			_animate_trapped(delta, _swim_blend)
+
+			if dist_to_player < 80.0 and _rng.randf() < delta * 0.65:
+				_enter_trapped_state(TrappedState.LOOK_AT_PLAYER)
+			else:
+				_steer_upright_yaw(_trapped_look_dir, delta * 1.8)
+			_apply_mantle_breathing(sin(_phase * TAU) * 0.07)
+			_update_head_rig(delta, 0.0, false)
+
+		TrappedState.LOOK_AT_PLAYER:
+			_phase += delta * 0.48
+			var bob_pos := cage_center + Vector3(0.0, sin(_phase * TAU) * (cage_radius * 0.20), 0.0)
+			global_position = global_position.lerp(bob_pos, delta * 2.2)
+			_animate_trapped(delta, _swim_blend)
+
+			if is_instance_valid(player) and dist_to_player < 105.0:
+				_steer_upright_yaw(flat_dir_to_player, delta * 4.5)
+			else:
+				_enter_trapped_state(TrappedState.IDLE_CENTER)
+			_apply_mantle_breathing(sin(_phase * TAU) * 0.06)
+			_update_head_rig(delta, 0.0, false)
+
+		TrappedState.PACE_AROUND:
+			_phase += delta * (cycle_rate * 0.9)
+			var thrust := _animate_trapped(delta, _swim_blend)
+
+			var angular_speed := (0.85 + thrust * 1.15) * _orbit_dir
+			_orbit_angle += angular_speed * delta
+
+			# Wide 3D tilted orbit (4.2m - 6.0m radius) so it visibly swims laps inside the Exo cage!
+			var orbit_r := maxf(cage_radius * 4.2, 4.2)
+			var local_circle := Vector3(cos(_orbit_angle) * orbit_r, 0.0, sin(_orbit_angle) * orbit_r)
+			var orbit_offset := _orbit_basis * local_circle
+			var target_pos := cage_center + orbit_offset
+			global_position = global_position.lerp(target_pos, delta * 4.5)
+
+			var local_tangent := Vector3(-sin(_orbit_angle) * _orbit_dir, 0.0, cos(_orbit_angle) * _orbit_dir)
+			var world_tangent := (_orbit_basis * local_tangent).normalized()
+			_steer_swim_attitude(world_tangent, delta * 4.0)
+			_apply_mantle_breathing((thrust - 0.3) * 0.09)
+			_update_head_rig(delta, thrust * 0.85, false)
+
+
+func _steer_swim_attitude(swim_dir: Vector3, weight: float) -> void:
+	var head_forward := swim_dir.normalized()
+	if head_forward.length_squared() < 0.0001:
+		return
+	var up_ref := Vector3.UP if absf(head_forward.dot(Vector3.UP)) < 0.96 else Vector3.FORWARD
+	var right_dir := up_ref.cross(head_forward).normalized()
+	var face_dir := right_dir.cross(head_forward).normalized()
+	var target_basis := Basis(right_dir, head_forward, face_dir).orthonormalized()
+	var current_basis := global_transform.basis.orthonormalized()
+	global_transform.basis = current_basis.slerp(target_basis, clampf(weight, 0.0, 1.0)).orthonormalized()
+
+
+func _pick_next_trapped_state() -> void:
+	if _trapped_state != TrappedState.IDLE_CENTER:
+		_enter_trapped_state(TrappedState.IDLE_CENTER)
+	else:
+		_enter_trapped_state(TrappedState.PACE_AROUND)
+
+
+func _steer_upright_yaw(world_dir: Vector3, weight: float) -> void:
+	# Strictly rotate around vertical Y only (X = 0, Z = 0 -> never pitches or rolls!)
+	# Model eyes face +Z, so atan2(flat.x, flat.z) points +Z directly toward world_dir
+	var flat := Vector3(world_dir.x, 0.0, world_dir.z)
+	if flat.length_squared() < 0.0001:
+		return
+	var target_yaw := atan2(flat.x, flat.z)
+	var new_yaw := lerp_angle(rotation.y, target_yaw, clampf(weight, 0.0, 1.0))
+	rotation = Vector3(0.0, new_yaw, 0.0)
+
+
+func _apply_mantle_breathing(amount: float) -> void:
+	var radial_bulge := 1.0 + amount
+	var height_stretch := 1.0 - amount * 0.65
+	scale = Vector3(
+		_base_scale.x * radial_bulge,
+		_base_scale.y * height_stretch,
+		_base_scale.z * radial_bulge
+	)
+
+
+func _update_head_rig(delta: float, unfold_target: float, is_angry: bool) -> void:
+	if not is_instance_valid(_head_skeleton):
+		return
+	_head_stretch = lerpf(_head_stretch, clampf(unfold_target, 0.0, 1.25), delta * 6.5)
+	for b in range(_head_skeleton.get_bone_count()):
+		var rest := _head_rest_poses[b]
+		var axis := _head_unfold_axes[b]
+		var bone_angle := (_head_stretch * 0.16) if b == 0 else (-_head_stretch * 0.42)
+		if is_angry and b == 0:
+			bone_angle += 0.12
+		_head_skeleton.set_bone_pose_rotation(b, rest * Quaternion(axis, bone_angle))
+
+
+func _update_blink(delta: float) -> void:
+	if not is_instance_valid(_eyes_mesh) or _blink_blend_idx < 0:
+		return
+	_blink_timer -= delta
+	if _blink_timer <= 0.0:
+		_blink_amount = 1.0
+		_blink_timer = _rng.randf_range(2.2, 5.5)
+	_blink_amount = move_toward(_blink_amount, 0.0, delta * 7.5)
+	_eyes_mesh.set_blend_shape_value(_blink_blend_idx, clampf(_blink_amount, 0.0, 1.0))
+
+
+func _find_player() -> Node3D:
+	var players := get_tree().get_nodes_in_group("player")
+	if not players.is_empty() and players[0] is Node3D:
+		return players[0] as Node3D
+	return get_tree().current_scene.get_node_or_null("PlayerShip") as Node3D
+
+func _animate_trapped(delta: float, swim_blend: float = 0.0) -> float:
+	var base_t := fmod(_phase, 1.0)
+	var global_thrust := 0.0
+	if base_t >= 0.42 and base_t <= 0.68:
+		global_thrust = sin(((base_t - 0.42) / 0.26) * PI)
+
+	var t_now := Time.get_ticks_msec() * 0.001
+	var water_current := Vector3(
+		sin(t_now * 0.72 + global_position.z * 0.05) * 0.30,
+		0.0,
+		cos(t_now * 0.58 + global_position.x * 0.05) * 0.30
+	)
+
+	var vertical_drag := clampf(-_head_vel.y / maxf(1.0, cage_radius * 1.5), -1.0, 1.0)
+	var horiz_drag := Vector3(-_head_vel.x, 0.0, -_head_vel.z) * (0.25 / maxf(1.0, cage_radius))
+	if horiz_drag.length() > 0.7:
+		horiz_drag = horiz_drag.normalized() * 0.7
+
+	for s_idx in range(_skeletons.size()):
+		var skel := _skeletons[s_idx]
+		var rests: Array = _rest_poses[skel]
+		var hinges: Array = _hinge_axes[skel]
+		var sways: Array = _sway_axes[skel]
+		var twists: Array = _twist_axes[skel]
+		var brain: Dictionary = _arm_brains[s_idx]
+		var chain_dirs: Array = _arm_chain_dirs[s_idx]
+		var bone_count := skel.get_bone_count()
+		var count := float(maxi(1, bone_count))
+
+		brain["timer"] = float(brain["timer"]) - delta
+		if float(brain["timer"]) <= 0.0:
+			brain["timer"] = _rng.randf_range(1.6, 3.6)
+			brain["target_speed"] = _rng.randf_range(0.38, 0.68)
+			brain["target_spread"] = _rng.randf_range(0.18, 0.44)
+
+		brain["speed"] = lerpf(float(brain["speed"]), float(brain["target_speed"]), delta * 1.1)
+		brain["spread"] = lerpf(float(brain["spread"]), float(brain["target_spread"]), delta * 1.1)
+		brain["phase"] = float(brain["phase"]) + delta * float(brain["speed"]) * TAU
+		brain["sway_phase"] = float(brain["sway_phase"]) + delta * float(brain["speed"]) * 0.79 * TAU
+		brain["twist_phase"] = float(brain["twist_phase"]) + delta * float(brain["speed"]) * 0.53 * TAU
+
+		var arm_phase := float(brain["phase"])
+		var sway_phase := float(brain["sway_phase"])
+		var twist_phase := float(brain["twist_phase"])
+		var spread := float(brain["spread"])
+		var wave_amp := float(brain["wave_amp"])
+		var sway_amp := float(brain["sway_amp"])
+		var freq := float(brain["spatial_freq"])
+		var lat_freq := float(brain["lateral_freq"])
+		var amp := _arm_scales[s_idx]
+
+		# Swimming stroke bell_open (used smoothly when swim_blend > 0)
+		var arm_t := fmod(_phase + _arm_phases[s_idx] + 1.0, 1.0)
+		var bell_open := 0.0
+		if arm_t < 0.42:
+			bell_open = sin((arm_t / 0.42) * PI * 0.5)
+		elif arm_t < 0.64:
+			bell_open = cos(((arm_t - 0.42) / 0.22) * PI * 0.5)
+
+		var root_local := to_local(skel.global_transform * skel.get_bone_global_pose(0).origin)
+		var radial_local := Vector3(root_local.x, 0.0, root_local.z)
+		if radial_local.length_squared() < 0.0001:
+			radial_local = Vector3.RIGHT
+		else:
+			radial_local = radial_local.normalized()
+		var radial_world := (global_transform.basis * radial_local).normalized()
+		var tangent_local := Vector3.DOWN.cross(radial_local).normalized()
+
+		var prev_world_dir := Vector3.DOWN
+		var prev_radial_angle := 0.0
+		var prev_lateral_angle := 0.0
+		var prev_total_radial := 0.0
+		var prev_total_lateral := 0.0
+
+		for b in range(bone_count):
+			var t := float(b) / count
+			var is_passive_tip := (b >= bone_count - 2)
+
+			var rest_radial := 0.0
+			var rest_lateral := 0.0
+			var axial_twist := 0.0
+
+			if is_passive_tip:
+				# Last 2 bones NEVER initiate waves and NEVER form a 3-point C-hook:
+				# they gently counter-relax the parent's bend so the tip trails like silk!
+				rest_radial = -prev_total_radial * 0.35
+				rest_lateral = -prev_total_lateral * 0.35
+			else:
+				# Pure zero-mean multi-crest S-wave (2.3+ full cycles across the 13 bones -> guaranteed 4-5+ inflection points!)
+				var drive_envelope := sin(clampf((t + 0.12) / 0.92, 0.0, 1.0) * PI)
+				# Slight upper-shoulder deployment flare (b = 0..2) balanced by inward mid-curve (b = 3..6)
+				var s_posture := sin(t * TAU * 1.5) * (spread * 0.22 + vertical_drag * 0.18)
+				var radial_s_wave := sin(arm_phase - t * TAU * maxf(freq, 2.35)) * (wave_amp * 0.95) * drive_envelope * amp
+				var lateral_s_wave := (
+					cos(sway_phase - t * TAU * maxf(lat_freq, 2.0)) * (sway_amp * 0.9)
+					+ sin(sway_phase * 1.35 - t * TAU * 3.1) * (sway_amp * 0.35)
+				) * drive_envelope * amp
+				rest_radial = s_posture + radial_s_wave
+				rest_lateral = lateral_s_wave
+				axial_twist = sin(twist_phase - t * TAU * 1.8) * 0.15 * drive_envelope
+
+			prev_total_radial = rest_radial
+			prev_total_lateral = rest_lateral
+
+			# Swimming stroke pose (also uses S-wave instead of monotonic C-curve!)
+			var swim_radial := 0.0
+			var swim_lateral := 0.0
+			if swim_blend > 0.001:
+				if is_passive_tip:
+					swim_radial = -prev_total_radial * 0.3
+					swim_lateral = -prev_total_lateral * 0.3
+				else:
+					var scoop_s := bell_open * 0.14 * amp * sin(t * TAU * 1.25)
+					var s_wave := sin((arm_t * 2.0 - t * 2.1) * TAU) * 0.14 * (0.4 + bell_open * 0.6) * amp
+					swim_radial = scoop_s + s_wave
+					swim_lateral = cos((arm_t * 2.0 - t * 2.1 + 0.25) * TAU) * 0.06 * (0.35 + bell_open * 0.65) * 0.95
+
+			var final_radial := lerpf(rest_radial, swim_radial, swim_blend)
+			var final_lateral := lerpf(rest_lateral, swim_lateral, swim_blend)
+			var final_twist := lerpf(axial_twist, 0.0, swim_blend)
+
+			var bend := (
+				Quaternion(hinges[b] as Vector3, final_radial)
+				* Quaternion(sways[b] as Vector3, final_lateral)
+				* Quaternion(twists[b] as Vector3, final_twist)
+			)
+			skel.set_bone_pose_rotation(b, (rests[b] as Quaternion) * bend)
+
+	return global_thrust
+
+
+func _animate_swimming(intensity: float) -> float:
+	var base_t := fmod(_phase, 1.0)
+	var global_thrust := 0.0
+
+	if base_t >= 0.42 and base_t <= 0.68:
+		var u := (base_t - 0.42) / 0.26
+		global_thrust = sin(u * PI)
+
+	for s_idx in range(_skeletons.size()):
+		var skel := _skeletons[s_idx]
+		var rests: Array = _rest_poses[skel]
+		var hinges: Array = _hinge_axes[skel]
+		var sways: Array = _sway_axes[skel]
+		var count := float(maxi(1, skel.get_bone_count()))
+
+		var arm_t := fmod(_phase + _arm_phases[s_idx] + 1.0, 1.0)
+		var amp := _arm_scales[s_idx] * intensity
+
+		# 0.00..0.42: Flare open to scoop water (0 -> 1.0)
+		# 0.42..0.64: Snap back to parallel bundle (1.0 -> 0.0)
+		# 0.64..1.00: Parallel streamlined glide (0.0)
+		var bell_open := 0.0
+		if arm_t < 0.42:
+			bell_open = sin((arm_t / 0.42) * PI * 0.5)
+		elif arm_t < 0.64:
+			bell_open = cos(((arm_t - 0.42) / 0.22) * PI * 0.5)
+
+		var bone_count := skel.get_bone_count()
+		var prev_angle := 0.0
+		var prev_lateral := 0.0
+		for b in range(bone_count):
+			var t := float(b) / count
+			var is_passive_tip := (b >= bone_count - 2)
+			var angle := 0.0
+			var lateral_wave := 0.0
+			if is_passive_tip:
+				angle = -prev_angle * 0.3
+				lateral_wave = -prev_lateral * 0.3
+			else:
+				var scoop_s := bell_open * 0.14 * amp * sin(t * TAU * 1.25)
+				var s_wave := sin((arm_t * 2.0 - t * 2.1) * TAU) * 0.14 * (0.4 + bell_open * 0.6) * amp
+				angle = scoop_s + s_wave
+				lateral_wave = cos((arm_t * 2.0 - t * 2.1 + 0.25) * TAU) * 0.06 * (0.35 + bell_open * 0.65) * intensity
+			prev_angle = angle
+			prev_lateral = lateral_wave
+
+			var bend := Quaternion(hinges[b] as Vector3, angle) * Quaternion(sways[b] as Vector3, lateral_wave)
+			skel.set_bone_pose_rotation(b, (rests[b] as Quaternion) * bend)
+
+	return global_thrust
+
+
+func _move_free_swim(delta: float, thrust: float) -> void:
+	_wander_timer -= delta
+	if _wander_timer <= 0.0:
+		_pick_new_swim_direction()
+
+	if str(GameData.get_level_data().get("room_shape", "cube")) == "sphere":
+		if global_position.length() > 130.0:
+			_swim_dir = (-global_position).normalized()
+	else:
+		if absf(global_position.x) > 120.0 or absf(global_position.z) > 120.0 or global_position.y < 12.0 or global_position.y > 130.0:
+			var center := Vector3(0.0, 55.0, 0.0)
+			_swim_dir = (center - global_position).normalized()
+
+	# +Y is the top of the head (forward swim direction), -Z is the face/eyes (facing downward)
+	var head_forward := _swim_dir.normalized()
+	var up_ref := Vector3.UP if absf(head_forward.dot(Vector3.UP)) < 0.96 else Vector3.FORWARD
+	var right_dir := up_ref.cross(head_forward).normalized()
+	var dorsal_dir := right_dir.cross(head_forward).normalized()
+	var target_basis := Basis(right_dir, head_forward, dorsal_dir).orthonormalized()
+
+	var current_basis := global_transform.basis.orthonormalized()
+	global_transform.basis = current_basis.slerp(target_basis, turn_speed * delta).orthonormalized()
+	_apply_mantle_breathing((thrust - 0.3) * 0.09)
+
+	# Move strictly forward along the octopus's +Y head axis
+	var forward_dir := global_transform.basis.y.normalized()
+	_velocity_boost = lerpf(_velocity_boost, thrust * 2.1, delta * 9.0)
+	var current_speed := swim_speed * (0.28 + _velocity_boost)
+	global_position += forward_dir * (current_speed * delta)
+
+
+func _pick_new_swim_direction() -> void:
+	_wander_timer = _rng.randf_range(2.8, 5.8)
+	var dir := Vector3(_rng.randf_range(-0.35, 0.35), _rng.randf_range(-0.25, 0.35), _rng.randf_range(-1.0, -0.45)).normalized()
+	_swim_dir = dir if dir.length_squared() > 0.01 else Vector3.FORWARD

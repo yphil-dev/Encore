@@ -362,7 +362,6 @@ strafe_right={
 "script": null
 )]
 }
-
 pause_menu={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,

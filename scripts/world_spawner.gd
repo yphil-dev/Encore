@@ -1,5 +1,7 @@
 extends Node3D
 
+const OCTOPUS_SCENE := preload("res://scenes/octopus.tscn")
+
 const EXO_TARGET_SCRIPT := preload("res://scripts/exo_target.gd")
 const EXO_METABALL_SHADER := preload("res://shaders/exo_metaballs.gdshader")
 const EXO_SWAYING_SHADER := preload("res://shaders/exo_swaying.gdshader")
@@ -366,6 +368,14 @@ func _spawn_exos() -> void:
 		core_mi.set_instance_shader_parameter("hit_flash", 0.0)
 		core_mi.position = Vector3.ZERO
 		exo.add_child(core_mi)
+
+		var octo := OCTOPUS_SCENE.instantiate() as OctopusSwimmer
+		octo.scale = Vector3.ONE * (size * 1.15)
+		octo.cage_radius = size * 0.85
+		octo.position = Vector3.ZERO
+		exo.add_child(octo)
+		exo.set_meta(&"trapped_octopus", octo)
+
 		hit_flash_instances.append(core_mi)
 		exo.call("configure_hit_flash", hit_flash_materials)
 		exo.call("configure_instance_hit_flash", hit_flash_instances)
@@ -552,6 +562,11 @@ func destroy_target(target: Area3D) -> void:
 	var is_exo := target.is_in_group("exo")
 	var exo_destruction_type := str(target.get_meta(&"exo_destruction_type", "wire_shatter"))
 	var exo_visual_size := float(target.get_meta(&"exo_visual_size", 4.0))
+
+	if is_exo and target.has_meta(&"trapped_octopus"):
+		var octo := target.get_meta(&"trapped_octopus") as OctopusSwimmer
+		if is_instance_valid(octo):
+			octo.liberate()
 
 	target.remove_from_group("target")
 	target.remove_from_group("exo")

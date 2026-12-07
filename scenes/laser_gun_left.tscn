@@ -4,11 +4,11 @@
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_8ot2m"]
 cull_mode = 2
-albedo_color = Color(0.43137255, 0.45490196, 1, 1)
+albedo_color = Color(3.3691526e-07, 0.8482095, 0.27074662, 1)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_evoqb"]
 cull_mode = 2
-albedo_color = Color(0.38549232, 0.38549256, 0.3854924, 1)
+albedo_color = Color(3.3691526e-07, 0.8482095, 0.27074662, 1)
 
 [node name="laser_gun_left" unique_id=893601342 instance=ExtResource("1_xkcgn")]
 
