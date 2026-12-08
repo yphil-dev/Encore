@@ -191,7 +191,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		_phase += delta * cycle_rate
 		var thrust := _animate_swimming(1.0)
-		_update_head_rig(delta, thrust, false)
+		_update_head_rig(delta, 1.0, _get_swim_squeeze())
 		_move_free_swim(delta, thrust)
 
 func _enter_trapped_state(new_state: TrappedState) -> void:
@@ -246,7 +246,7 @@ func _process_trapped(delta: float) -> void:
 			else:
 				_steer_upright_yaw(_trapped_look_dir, delta * 1.8)
 			_apply_mantle_breathing(sin(_phase * TAU) * 0.07)
-			_update_head_rig(delta, 0.0, false)
+			_update_head_rig(delta, _swim_blend, 0.0)
 
 		TrappedState.LOOK_AT_PLAYER:
 			_phase += delta * 0.48
@@ -259,7 +259,7 @@ func _process_trapped(delta: float) -> void:
 			else:
 				_enter_trapped_state(TrappedState.IDLE_CENTER)
 			_apply_mantle_breathing(sin(_phase * TAU) * 0.06)
-			_update_head_rig(delta, 0.0, false)
+			_update_head_rig(delta, _swim_blend, 0.0)
 
 		TrappedState.PACE_AROUND:
 			_phase += delta * (cycle_rate * 0.9)
@@ -279,7 +279,7 @@ func _process_trapped(delta: float) -> void:
 			var world_tangent := (_orbit_basis * local_tangent).normalized()
 			_steer_swim_attitude(world_tangent, delta * 4.0)
 			_apply_mantle_breathing((thrust - 0.3) * 0.09)
-			_update_head_rig(delta, thrust * 0.85, false)
+			_update_head_rig(delta, _swim_blend, _get_swim_squeeze() * _swim_blend)
 
 
 func _steer_swim_attitude(swim_dir: Vector3, weight: float) -> void:
@@ -322,17 +322,31 @@ func _apply_mantle_breathing(amount: float) -> void:
 	)
 
 
-func _update_head_rig(delta: float, unfold_target: float, is_angry: bool) -> void:
+func _get_swim_squeeze() -> float:
+	# Peaks while tentacles group/scoop (0.18..0.56) right before jet propulsion!
+	var base_t := fmod(_phase, 1.0)
+	if base_t >= 0.18 and base_t <= 0.56:
+		return sin(((base_t - 0.18) / 0.38) * PI)
+	return 0.0
+
+
+func _update_head_rig(delta: float, unfold_target: float, squeeze_amount: float) -> void:
 	if not is_instance_valid(_head_skeleton):
 		return
-	_head_stretch = lerpf(_head_stretch, clampf(unfold_target, 0.0, 1.25), delta * 6.5)
+	_head_stretch = lerpf(_head_stretch, clampf(unfold_target, 0.0, 1.0), delta * 5.0)
 	for b in range(_head_skeleton.get_bone_count()):
 		var rest := _head_rest_poses[b]
 		var axis := _head_unfold_axes[b]
-		var bone_angle := (_head_stretch * 0.16) if b == 0 else (-_head_stretch * 0.42)
-		if is_angry and b == 0:
-			bone_angle += 0.12
+		# Positive pitch around +X lifts the backward-folded mantle straight up into the sleek swimming silhouette
+		var bone_angle := (_head_stretch * 0.12) if b == 0 else (_head_stretch * 0.52)
 		_head_skeleton.set_bone_pose_rotation(b, rest * Quaternion(axis, bone_angle))
+
+		# Squeezes mantle Z (front-back depth) and slightly Y (height) while grouping before propulsion
+		if b >= 1:
+			var s_z := 1.0 - squeeze_amount * 0.22
+			var s_y := 1.0 - squeeze_amount * 0.08
+			var s_x := 1.0 + squeeze_amount * 0.08
+			_head_skeleton.set_bone_pose_scale(b, Vector3(s_x, s_y, s_z))
 
 
 func _update_blink(delta: float) -> void:
