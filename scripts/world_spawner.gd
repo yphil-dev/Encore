@@ -4,18 +4,8 @@ const OCTOPUS_SCENE := preload("res://scenes/octopus.tscn")
 
 const EXO_TARGET_SCRIPT := preload("res://scripts/exo_target.gd")
 const EXO_METABALL_SHADER := preload("res://shaders/exo_metaballs.gdshader")
-const EXO_SWAYING_SHADER := preload("res://shaders/exo_swaying.gdshader")
-const EXO_ENERGY_SHIELD_SHADER := preload("res://shaders/exo_energy_shield.gdshader")
-const EXO_IMPACT_SHIELD_SHADER := preload("res://shaders/exo_impact_shield.gdshader")
-
-const EXO_GLBS := [
-	preload("res://models/exos/Exo1.glb"),
-	preload("res://models/exos/Exo6.glb"),
-	preload("res://models/exos/Exo3.glb"),
-	preload("res://models/exos/Exo4.glb"),
-	preload("res://models/exos/Exo5.glb"),
-	preload("res://models/exos/Exo2.glb"),
-]
+const EXO_CAGE_SCENE := preload("res://models/exos/Exo1.glb")
+const EXO_CAGE_FACE_MATERIAL := preload("res://materials/exo_cage_faces.tres")
 
 const EXO_WIRE_SHADER_CODE := """
 shader_type spatial;
@@ -262,7 +252,6 @@ func _spawn_exos() -> void:
 	shared_orb_material.set_shader_parameter("core_color", exo_profile.get("core_color", Color(1.0, 0.94, 0.82, 1.0)))
 	shared_orb_material.set_shader_parameter("halo_color", exo_profile.get("halo_color", Color(1.0, 0.24, 0.05, 1.0)))
 
-	var exo_scene: PackedScene = EXO_GLBS[clampi(GameData.current_level - 1, 0, EXO_GLBS.size() - 1)]
 	var exo_hit_points := int(exo_profile.get("hit_points", 1))
 	var total_to_spawn: int = int(lvl_data.get("exo_density", exo_count))
 	_exos_total = total_to_spawn
@@ -337,27 +326,16 @@ func _spawn_exos() -> void:
 			hit_flash_materials.append(metaballs_material)
 			if bool(exo_profile.get("damage_heat_enabled", false)):
 				damage_heat_materials.append(metaballs_material)
-		elif visual_type == "swaying_model":
-			var swaying_model := _create_swaying_model(exo_scene, size, phase)
-			exo.add_child(swaying_model)
-			outer_cage_radius = _compute_exo_visual_radius(swaying_model, size * 2.45)
-			_collect_hit_flash_materials(swaying_model, hit_flash_materials)
-		elif visual_type == "energy_shield_sphere":
-			var shield_sphere := _create_energy_shield_sphere(size, phase, exo_profile)
-			exo.add_child(shield_sphere)
-			outer_cage_radius = size
-			exo.call("configure_hit_ripples", shield_sphere, shield_sphere.material_override)
-		elif visual_type == "impact_shield_sphere":
-			var impact_sphere := _create_impact_shield_sphere(size, phase, exo_profile)
-			exo.add_child(impact_sphere)
-			outer_cage_radius = size * visual_scale
-			exo.call("configure_impact_shader", impact_sphere, impact_sphere.material_override)
 		else:
-			var exo_inst := exo_scene.instantiate() as Node3D
+			var exo_inst := EXO_CAGE_SCENE.instantiate() as Node3D
 			exo_inst.position = Vector3.ZERO
 			exo_inst.scale = Vector3.ONE * size
 			for child in exo_inst.find_children("*", "MeshInstance3D", true, false):
 				var mesh_instance := child as MeshInstance3D
+				if mesh_instance.name == &"CageFaces":
+					mesh_instance.material_override = EXO_CAGE_FACE_MATERIAL
+					mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					continue
 				mesh_instance.material_override = shared_wire_material
 				mesh_instance.set_instance_shader_parameter("phase_offset", phase)
 				mesh_instance.set_instance_shader_parameter("hit_flash", 0.0)
@@ -424,13 +402,6 @@ func _spawn_exos() -> void:
 		})
 
 
-func _collect_hit_flash_materials(root: Node3D, materials: Array[ShaderMaterial]) -> void:
-	for child in root.find_children("*", "MeshInstance3D", true, false):
-		var material := (child as MeshInstance3D).material_override as ShaderMaterial
-		if is_instance_valid(material) and not materials.has(material):
-			materials.append(material)
-
-
 func _compute_exo_visual_radius(root: Node3D, fallback: float) -> float:
 	var max_r := 0.0
 	for child in root.find_children("*", "MeshInstance3D", true, false):
@@ -476,102 +447,6 @@ func _create_metaballs_cube(size: float, phase: float, exo_profile: Dictionary) 
 	material.set_shader_parameter("radi", PackedFloat32Array([0.18, 0.15, 0.15, 0.14, 0.14, 0.15, 0.15, 0.13]))
 	cube.material_override = material
 	return cube
-
-
-func _create_swaying_model(exo_scene: PackedScene, size: float, phase: float) -> Node3D:
-	var exo_inst := exo_scene.instantiate() as Node3D
-	exo_inst.position = Vector3.ZERO
-	exo_inst.scale = Vector3.ONE * size
-
-	var sway_direction := Vector3(_rng.randfn(), _rng.randfn(), _rng.randfn()).normalized()
-	if sway_direction.length_squared() < 0.01:
-		sway_direction = Vector3.RIGHT
-	sway_direction *= _rng.randf_range(0.8, 2.2)
-	var random_color := Color.from_hsv(
-		_rng.randf(),
-		_rng.randf_range(0.65, 1.0),
-		_rng.randf_range(0.9, 1.0),
-		1.0
-	)
-
-	var material := ShaderMaterial.new()
-	material.shader = EXO_SWAYING_SHADER
-	material.set_shader_parameter("sway_amount", _rng.randf_range(0.15, 0.45))
-	material.set_shader_parameter("sway_scale", _rng.randf_range(1.0, 10.0))
-	material.set_shader_parameter("sway_duration", _rng.randf_range(0.35, 5.0))
-	material.set_shader_parameter("sway_direction", sway_direction)
-	material.set_shader_parameter("phase_offset", phase)
-	material.set_shader_parameter("albedo_color", random_color)
-	material.set_shader_parameter("metallic", _rng.randf_range(0.0, 1.0))
-	material.set_shader_parameter("roughness", _rng.randf_range(0.05, 1.0))
-	material.set_shader_parameter("specular", _rng.randf_range(0.2, 1.0))
-	material.set_shader_parameter("opacity", _rng.randf_range(0.72, 1.0))
-	for child in exo_inst.find_children("*", "MeshInstance3D", true, false):
-		(child as MeshInstance3D).material_override = material
-	return exo_inst
-
-
-func _create_energy_shield_sphere(size: float, phase: float, exo_profile: Dictionary) -> MeshInstance3D:
-	var sphere_instance := MeshInstance3D.new()
-	var sphere := SphereMesh.new()
-	sphere.radius = 1.0
-	sphere.height = 2.0
-	sphere.radial_segments = 64
-	sphere.rings = 32
-	sphere_instance.mesh = sphere
-	sphere_instance.scale = Vector3.ONE * size
-	sphere_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-	var shield_color: Color = exo_profile.get("pulse_color", Color(0.28, 0.85, 1.0, 1.0))
-	var material := ShaderMaterial.new()
-	material.shader = EXO_ENERGY_SHIELD_SHADER
-	material.set_shader_parameter("shield_color", shield_color)
-	material.set_shader_parameter("energy", 2.4)
-	material.set_shader_parameter("rim_power", 2.2)
-	material.set_shader_parameter("base_alpha", 0.045)
-	material.set_shader_parameter("hex_scale", 12.0)
-	material.set_shader_parameter("hex_line", 0.075)
-	material.set_shader_parameter("hex_strength", 0.55)
-	material.set_shader_parameter("scroll_speed", _rng.randf_range(-0.28, 0.28))
-	material.set_shader_parameter("pulse_speed", _rng.randf_range(1.2, 2.4))
-	material.set_shader_parameter("ripple_speed", 1.8)
-	material.set_shader_parameter("ripple_width", 0.14)
-	material.set_shader_parameter("ripple_life", 1.1)
-	material.set_shader_parameter("ripple_strength", 3.2)
-	material.set_shader_parameter("appear", 1.0)
-	material.set_shader_parameter("phase_offset", phase)
-	sphere_instance.material_override = material
-	return sphere_instance
-
-
-func _create_impact_shield_sphere(size: float, phase: float, exo_profile: Dictionary) -> MeshInstance3D:
-	var sphere_instance := MeshInstance3D.new()
-	var sphere := SphereMesh.new()
-	sphere.radius = 1.0
-	sphere.height = 2.0
-	sphere.radial_segments = 72
-	sphere.rings = 36
-	sphere_instance.mesh = sphere
-	var visual_scale := float(exo_profile.get("visual_scale", 1.0))
-	sphere_instance.scale = Vector3.ONE * size * visual_scale
-	sphere_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-	var shield_color: Color = exo_profile.get("shield_color", Color(0.15, 0.003, 0.001, 1.0))
-	var material := ShaderMaterial.new()
-	material.shader = EXO_IMPACT_SHIELD_SHADER
-	material.set_shader_parameter("_shield_color", Vector3(shield_color.r, shield_color.g, shield_color.b))
-	material.set_shader_parameter("_shield_color_brightness", float(exo_profile.get("shield_brightness", 5.0)))
-	material.set_shader_parameter("_shield_intensity", 1.7)
-	material.set_shader_parameter("_rotation", Vector3(0.11, 0.075, 0.045))
-	material.set_shader_parameter("_pulse_speed", 2.6)
-	material.set_shader_parameter("_pulse_strength", 0.22)
-	material.set_shader_parameter("_phase_offset", phase)
-	material.set_shader_parameter("_impact_frequency", 7.5)
-	material.set_shader_parameter("_impact_density", 6.5)
-	material.set_shader_parameter("_impact_amplitude", 4.2)
-	material.set_shader_parameter("_impact_radius", 1.1)
-	sphere_instance.material_override = material
-	return sphere_instance
 
 
 func _spawn_pop(pos: Vector3, col: Color, radius: float) -> void:
@@ -623,8 +498,8 @@ func destroy_target(target: Area3D) -> void:
 			SFX.play_exo_inferno(2.0, 0.06)
 			_spawn_polygon_inferno(pos, exo_visual_size)
 		else:
-			SFX.play("exo_shatter", -1.5, 0.12)
-			_spawn_exo_glass_shards(pos, exo_visual_size)
+			var faces := target.find_child("CageFaces", true, false) as MeshInstance3D
+			_spawn_exo_face_release(faces)
 		_exos_destroyed += 1
 		if _exos_destroyed >= _exos_total:
 			_spawn_final_exo_shockwave(pos)
@@ -979,47 +854,67 @@ func _spawn_exo_vertex_shatter(pos: Vector3) -> void:
 	tw.tween_callback(root.queue_free)
 
 
-func _spawn_exo_glass_shards(pos: Vector3, visual_size: float) -> void:
-	var root := Node3D.new()
-	get_tree().current_scene.add_child(root)
-	root.global_position = pos
+func _spawn_exo_face_release(source: MeshInstance3D) -> void:
+	if not is_instance_valid(source) or source.mesh == null:
+		return
+	var vertices := source.mesh.get_faces()
+	if vertices.is_empty():
+		return
 
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.albedo_color = Color(0.75, 0.96, 1.0, 0.85)
+	var source_pose := source.global_transform
+	var cage_center := source_pose * source.mesh.get_aabb().get_center()
+	var effect := Node3D.new()
+	effect.name = "ExoFaceRelease"
+	get_tree().current_scene.add_child(effect)
+	effect.global_position = cage_center
 
-	var spread := maxf(visual_size * 0.75, 2.2)
-	var shards: Array[Dictionary] = []
-	for i in range(28):
-		var mi := MeshInstance3D.new()
-		var quad := QuadMesh.new()
-		var s := _rng.randf_range(1.6, 3.8) * clampf(visual_size / 4.0, 0.75, 1.5)
-		quad.size = Vector2(s, s)
-		quad.material = mat
-		mi.mesh = quad
-		root.add_child(mi)
-		mi.position = Vector3(_rng.randf_range(-spread, spread), _rng.randf_range(-spread, spread), _rng.randf_range(-spread, spread))
-		mi.rotation = Vector3(_rng.randf() * TAU, _rng.randf() * TAU, _rng.randf() * TAU)
-		var vel := Vector3(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-0.4, 0.9), _rng.randf_range(-1.0, 1.0)).normalized() * _rng.randf_range(18.0, 44.0)
-		var spin := Vector3(_rng.randf_range(-8.0, 8.0), _rng.randf_range(-8.0, 8.0), _rng.randf_range(-8.0, 8.0))
-		shards.append({ "n": mi, "v": vel, "s": spin })
+	var material := EXO_CAGE_FACE_MATERIAL.duplicate() as StandardMaterial3D
+	var source_material := source.material_override as StandardMaterial3D
+	var opacity := source_material.albedo_color.a if source_material else material.albedo_color.a
+	var pale_green := Color(0.73, 1.0, 0.68, opacity)
+	material.albedo_color = pale_green
 
-	var tw := root.create_tween()
-	tw.tween_method(func(t: float) -> void:
-		mat.albedo_color.a = lerpf(0.9, 0.0, pow(t, 1.4))
-		for item in shards:
-			var n: MeshInstance3D = item["n"]
-			if is_instance_valid(n):
-				var v: Vector3 = item["v"]
-				n.position += v * 0.016
-				v.y -= 24.0 * 0.016
-				item["v"] = v
-				n.rotation += (item["s"] as Vector3) * 0.016
-				n.scale = Vector3.ONE * lerpf(1.0, 0.25, t)
-	, 0.0, 1.0, 1.25)
-	tw.tween_callback(root.queue_free)
+	var faces: Array[MeshInstance3D] = []
+	var centers := PackedVector3Array()
+	var normals := PackedVector3Array()
+	for i in range(0, vertices.size(), 3):
+		var a := source_pose * vertices[i] - cage_center
+		var b := source_pose * vertices[i + 1] - cage_center
+		var c := source_pose * vertices[i + 2] - cage_center
+		var center := (a + b + c) / 3.0
+		var normal := (b - a).cross(c - a).normalized()
+		if normal.dot(center) < 0.0:
+			normal = -normal
+
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([a - center, b - center, c - center])
+		var triangle := ArrayMesh.new()
+		triangle.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var face := MeshInstance3D.new()
+		face.mesh = triangle
+		face.material_override = material
+		face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		face.position = center
+		effect.add_child(face)
+		faces.append(face)
+		centers.append(center)
+		normals.append(normal)
+
+	SFX.play("cage_off", 0.0, 0.0)
+	var tween := effect.create_tween()
+	tween.tween_method(func(offset: float) -> void:
+		for i in range(faces.size()):
+			faces[i].position = centers[i] + normals[i] * offset
+	, 0.0, 3.0, 0.25).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_callback(func() -> void: SFX.play_exo_inferno(2.0, 0.06))
+	tween.tween_method(func(progress: float) -> void:
+		var face_scale := Vector3.ONE * lerpf(1.0, 1.5, progress)
+		for face in faces:
+			face.scale = face_scale
+		material.albedo_color = Color(pale_green, opacity * (1.0 - progress))
+	, 0.0, 1.0, 0.08)
+	tween.tween_callback(effect.queue_free)
 
 
 func _spawn_explosion_shards(pos: Vector3, col: Color, radius: float) -> void:

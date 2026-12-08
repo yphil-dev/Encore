@@ -645,7 +645,10 @@ func prepare_next_level_from_tunnel(tunnel: Node) -> void:
 
 func finish_tunnel_transition(tunnel: Node) -> void:
 	if is_instance_valid(tunnel):
-		tunnel.queue_free()
+		if tunnel.has_method("retire_after_flock"):
+			tunnel.call("retire_after_flock")
+		else:
+			tunnel.queue_free()
 	_room_transitioning = false
 
 

@@ -15,6 +15,49 @@ const CELL_CORNERS: Array[Vector2] = [
 	Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(0.5, 0.5), Vector2(-0.5, 0.5),
 ]
 const CELL_SIDES: Array[Vector2i] = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
+const FLOCK_CRUISE_SPEED := 68.0
+const FLOCK_ACCELERATION := 58.0
+const HATCH_SPREAD_RADIUS := 0.36
+const HATCH_SPREAD_ANGLE := 2.39996323
+const HATCH_MARKED_CELLS := 32
+const HATCH_AUDIO := preload("res://audio/watoowatoo.wav")
+const HATCH_AUDIO_FADE := 1.1
+const CAMERA_WALL_MARGIN := 0.45
+
+class EscapeSwimmer:
+	var octopus: OctopusSwimmer
+	var progress := 0.0
+	var speed := 0.0
+	var joined := false
+	var crossed := false
+	var hatch_offset := Vector3.ZERO
+	var lane := 0.0
+	var phase := 0.0
+	var time := 0.0
+	var cruise_scale := 1.0
+	var roll_sign := 1.0
+
+var _escape_leg_start := -1
+var _escape_leg_end := -1
+var _escape_cell := Vector2i.ZERO
+var _escape_side := 0
+var _escape_center := Vector3.ZERO
+var _escape_normal := Vector3.ZERO
+var _escape_axis := Vector3.ZERO
+var _escape_rail := Curve3D.new()
+var _escape_turn_distance := 0.0
+var _escape_length := 0.0
+var _escape_flock: Array[EscapeSwimmer] = []
+var _next_cage_cell: Dictionary = {}
+var _hatch_sheen: ShaderMaterial
+var _hatch_pulse := 0.0
+var _hatch_audio: AudioStreamPlayer3D
+var _hatch_audio_fading := false
+var _flock_dispatched := false
+var _retiring := false
+var _entrance_cap: MeshInstance3D
+var _entrance_faces := PackedVector3Array()
+var _hatch_barrier := PackedVector3Array()
 
 var _cell_offsets: Array[Vector2i] = []
 var _cell_size := 20.0
@@ -59,10 +102,17 @@ func setup(
 	_vertex_material = _make_vertex_material(vertex_color)
 
 	_build_path(leg_lengths, curved_turn_count, source_sphere_radius)
+	_build_escape_rail()
 	_build_shell()
+	_build_escape_beam(vertex_color)
+	_start_hatch_audio()
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
+	_update_escape_flock(delta)
+	if _hatch_pulse > 0.0:
+		_hatch_pulse = move_toward(_hatch_pulse, 0.0, delta * 1.7)
+		_hatch_sheen.set_shader_parameter("pulse", _hatch_pulse)
 	if not is_instance_valid(_player) or _exited or _spans.is_empty():
 		return
 	var position := to_local(_player.global_position)
@@ -70,6 +120,8 @@ func _physics_process(_delta: float) -> void:
 	if span >= 0:
 		_inside = true
 		_last_safe_position = position
+		if not _flock_dispatched:
+			_dispatch_flock()
 		if not _crossfade_prepared:
 			_crossfade_prepared = true
 			SFX.prepare_tunnel_crossfade(GameData.current_level + 1)
@@ -77,12 +129,14 @@ func _physics_process(_delta: float) -> void:
 		if not _prepared and span >= _prepare_span:
 			_prepared = true
 			prepare_next_room.emit(self)
+		_constrain_camera()
 		return
 
 	if not _inside:
 		return
 	var exit_pos := _exit_local_transform.affine_inverse() * position
 	if _prepared and exit_pos.z >= EXIT_CLEARANCE and _in_aperture(exit_pos):
+		_constrain_camera()
 		_exited = true
 		SFX.commit_tunnel_crossfade()
 		tunnel_exited.emit(self)
@@ -95,9 +149,27 @@ func _physics_process(_delta: float) -> void:
 		_player.global_position = to_global(_last_safe_position)
 		if _player is CharacterBody3D:
 			(_player as CharacterBody3D).velocity = Vector3.ZERO
+		_constrain_camera()
+
+
+func retire_after_flock() -> void:
+	if _escape_flock.is_empty():
+		_fade_hatch_audio()
+		if not _hatch_audio_is_playing():
+			queue_free()
+			return
+	_retiring = true
+	# Stop acting as the active tunnel while the remaining swimmers finish.
+	name = "DepartingFlockTunnel"
+	for child in get_children():
+		if child is StaticBody3D:
+			child.set_deferred("collision_layer", 0)
+			child.set_deferred("collision_mask", 0)
 
 
 func allows_passage(world_position: Vector3) -> bool:
+	if _exited:
+		return false
 	var position := to_local(world_position)
 	if _find_span(position) >= 0:
 		return true
@@ -129,7 +201,9 @@ func align_exit_to_next_room(next_room_shape: String) -> void:
 	for cell in _cell_offsets:
 		var points := _cell_ring(_rings[0], cell)
 		_add_quad(cap, points[0], points[1], points[2], points[3])
-	_add_shell_surface(cap, "DisconnectedEntrance")
+	_entrance_faces = cap
+	_entrance_cap = _add_shell_surface(cap, "DisconnectedEntrance")
+	_entrance_cap.visible = _escape_flock.is_empty()
 
 
 func get_entry_cells() -> Array[Vector2i]:
@@ -186,6 +260,10 @@ func _build_path(leg_lengths: Vector3, curved_turn_count: int, source_sphere_rad
 			var end_skew := 0.0 if last_leg else _ring_skew(_miter_basis(direction, next_direction), direction.z)
 			steps = maxi(steps, ceili((start_skew + end_skew) / _cell_size) + 1)
 		var end_position := start.origin + direction.z * (steps * _cell_size)
+		if leg == 1:
+			_escape_leg_start = _rings.size() - 1
+			_escape_leg_end = _escape_leg_start + steps
+			_choose_escape_cell(direction, start.origin.lerp(end_position, 0.5))
 		var end_basis := direction if last_leg or curved_turn else _miter_basis(direction, next_direction)
 		for step in range(1, steps + 1):
 			var t := float(step) / float(steps)
@@ -206,6 +284,179 @@ func _build_path(leg_lengths: Vector3, curved_turn_count: int, source_sphere_rad
 		if i > 0:
 			accum_dist += _rings[i - 1].origin.distance_to(_rings[i].origin)
 		_ring_distances.append(accum_dist)
+
+
+func _choose_escape_cell(basis: Basis, leg_center: Vector3) -> void:
+	_escape_side = randi_range(0, 3)
+	var side := CELL_SIDES[_escape_side]
+	var outermost := -INF
+	var candidates: Array[Vector2i] = []
+	for cell in _cell_offsets:
+		var edge := Vector2(side).dot(Vector2(cell))
+		if edge > outermost:
+			outermost = edge
+			candidates.clear()
+		if edge == outermost:
+			candidates.append(cell)
+	if candidates.is_empty():
+		return
+	_escape_cell = candidates.pick_random()
+	_escape_axis = basis.z
+	_escape_normal = basis.x * float(side.x) + basis.y * float(side.y)
+	_escape_center = leg_center + (basis.x * float(_escape_cell.x) + basis.y * float(_escape_cell.y) + _escape_normal * 0.5) * _cell_size
+
+
+func _build_escape_rail() -> void:
+	if _escape_normal.is_zero_approx():
+		return
+	var corner := _escape_center - _escape_normal * (_cell_size * 0.5)
+	var turn_start := corner - _escape_axis * (_cell_size * 0.35)
+	for index in range(_escape_leg_end):
+		var ring := _rings[index]
+		if index >= _escape_leg_start and (_rings[index].origin - corner).dot(_escape_axis) >= -_cell_size * 0.8:
+			break
+		_escape_rail.add_point(ring * (Vector3(_escape_cell.x, _escape_cell.y, 0) * _cell_size))
+	_escape_rail.add_point(turn_start)
+	_escape_turn_distance = _escape_rail.get_baked_length()
+	var turn_end := corner + _escape_normal * (_cell_size * 0.35)
+	for step in range(1, 7):
+		var t := float(step) / 6.0
+		_escape_rail.add_point(turn_start.lerp(corner, t).lerp(corner.lerp(turn_end, t), t))
+	_escape_rail.add_point(_escape_center + _escape_normal * (_cell_size * 0.8))
+	_escape_length = _escape_rail.get_baked_length()
+
+	# Route between adjoining cells rather than cutting diagonally through a concave bend.
+	var connected: Array[Vector2i] = [_escape_cell]
+	_next_cage_cell[_escape_cell] = _escape_cell
+	var index := 0
+	while index < connected.size():
+		var cell := connected[index]
+		for side in CELL_SIDES:
+			var neighbor := cell + side
+			if neighbor in _cell_offsets and not _next_cage_cell.has(neighbor):
+				_next_cage_cell[neighbor] = cell
+				connected.append(neighbor)
+		index += 1
+
+
+func _dispatch_flock() -> void:
+	_flock_dispatched = true
+	if _escape_length <= 0.0:
+		return
+	var flock := get_tree().get_nodes_in_group(OctopusSwimmer.FLOCK_GROUP)
+	var hatch_width := _escape_axis.cross(_escape_normal) * _cell_size
+	var hatch_length := _escape_axis * _cell_size
+	for node in flock:
+		if not (node is OctopusSwimmer) or node.is_queued_for_deletion():
+			continue
+		var octopus := node as OctopusSwimmer
+		var local_position := to_local(octopus.global_position)
+		var entry := EscapeSwimmer.new()
+		entry.octopus = octopus
+		entry.phase = randf() * TAU
+		var index := _escape_flock.size()
+		entry.lane = float((index % 3) - 1) * _cell_size * 0.20
+		entry.cruise_scale = randf_range(0.78, 1.19)
+		entry.roll_sign = -1.0 if randf() < 0.5 else 1.0
+		# Spread paths over the plane of the opening; none of them need a reservation.
+		if flock.size() > 1:
+			var angle := float(index) * HATCH_SPREAD_ANGLE
+			var radius := HATCH_SPREAD_RADIUS * sqrt((float(index) + 0.5) / float(flock.size()))
+			entry.hatch_offset = (hatch_width * cos(angle) + hatch_length * sin(angle)) * radius
+		if _find_span(local_position) >= 0:
+			entry.progress = _escape_rail.get_closest_offset(local_position)
+		if octopus.begin_tunnel_escape(self):
+			_escape_flock.append(entry)
+
+
+func _update_escape_flock(delta: float) -> void:
+	var all_inside := true
+	for index in range(_escape_flock.size() - 1, -1, -1):
+		var entry := _escape_flock[index]
+		if not is_instance_valid(entry.octopus):
+			_escape_flock.remove_at(index)
+			continue
+		entry.time += delta
+		var roll := entry.roll_sign * pow(maxf(0.0, sin(entry.time * 1.8 + entry.phase)), 2.0) * 4.0 * delta
+		if not entry.joined:
+			var anchor := _flock_rail_point(entry, entry.progress)
+			var target := _flock_join_target(entry.octopus.position, anchor, entry.progress)
+			entry.octopus.swim_tunnel_step(target, delta, false, roll)
+			if entry.octopus.position.distance_squared_to(anchor) < 0.01:
+				entry.joined = true
+		else:
+			_advance_escape_swimmer(entry, delta, roll)
+		if _entrance_cap != null and not entry.joined and _find_span(entry.octopus.position) < 0:
+			all_inside = false
+		if entry.joined and entry.progress >= _escape_length - 0.001:
+			SFX.play("octopus_escape", -6.0, 0.025)
+			entry.octopus.queue_free()
+			_escape_flock.remove_at(index)
+
+	if is_instance_valid(_entrance_cap) and not _entrance_cap.visible and all_inside:
+		_entrance_cap.show()
+	if _flock_dispatched and _escape_flock.is_empty():
+		_fade_hatch_audio()
+		if _retiring and not _hatch_audio_is_playing():
+			queue_free()
+
+
+func _advance_escape_swimmer(entry: EscapeSwimmer, delta: float, roll: float) -> void:
+	entry.speed = move_toward(entry.speed, FLOCK_CRUISE_SPEED * entry.cruise_scale, FLOCK_ACCELERATION * delta)
+	var next_progress := minf(entry.progress + entry.speed * delta, _escape_length)
+	var target := _flock_rail_point(entry, next_progress)
+	var preview_progress := minf(next_progress + maxf(2.0, entry.speed * 0.075), _escape_length)
+	var preview := _flock_rail_point(entry, preview_progress)
+	if not swim_step_is_clear(entry.octopus.position, target):
+		target = _flock_rail_point(entry, next_progress, false)
+		preview = _flock_rail_point(entry, preview_progress, false)
+	if entry.octopus.swim_tunnel_step(target, delta, true, roll, preview - target):
+		entry.progress = next_progress
+	if not entry.crossed and (entry.octopus.position - _escape_center).dot(_escape_normal) >= 0.0:
+		entry.crossed = true
+		_hatch_pulse = 1.0
+
+
+func _flock_rail_point(entry: EscapeSwimmer, offset: float, weave: bool = true) -> Vector3:
+	var hatch_blend := smoothstep(_escape_turn_distance - _cell_size * 1.6, _escape_turn_distance + _cell_size * 0.4, offset)
+	var hatch_offset := entry.hatch_offset * hatch_blend
+	if not weave or offset >= _escape_turn_distance:
+		return _escape_rail.sample_baked(offset) + hatch_offset
+	var frame := _escape_rail.sample_baked_with_rotation(offset)
+	var spread := 1.0 - smoothstep(_escape_turn_distance - _cell_size * 1.6, _escape_turn_distance, offset)
+	var wave := entry.phase + offset * 0.093
+	return frame.origin + hatch_offset + (frame.basis.x * (entry.lane + sin(wave) * 2.0) + frame.basis.y * (cos(wave * 1.2) * 2.4)) * spread
+
+
+func _flock_join_target(start: Vector3, anchor: Vector3, progress: float) -> Vector3:
+	if swim_step_is_clear(start, anchor):
+		return anchor
+	var span := _find_span(start)
+	if span < 0:
+		var approach := _escape_rail.sample_baked(0.0) - _rings[0].basis.z * (_cell_size * 0.55)
+		if swim_step_is_clear(start, approach):
+			return approach
+		# Outside the shell, go back to the entrance plane before turning inward.
+		return Vector3(start.x, start.y, approach.z)
+
+	var ring_a := _rings[span]
+	var ring_b := _rings[span + 1]
+	var segment := ring_b.origin - ring_a.origin
+	var t := clampf((start - ring_a.origin).dot(segment) / maxf(segment.length_squared(), 0.001), 0.0, 1.0)
+	var ring := Transform3D(Basis(ring_a.basis.x.lerp(ring_b.basis.x, t), ring_a.basis.y.lerp(ring_b.basis.y, t), ring_a.basis.z), ring_a.origin.lerp(ring_b.origin, t))
+	var cross_section := ring.affine_inverse() * start / _cell_size
+	var cell := Vector2i(roundi(cross_section.x), roundi(cross_section.y))
+	if _next_cage_cell.has(cell) and cell != _escape_cell:
+		var next_cell: Vector2i = _next_cage_cell[cell]
+		var neighbor := ring * (Vector3(next_cell.x, next_cell.y, 0.0) * _cell_size)
+		if swim_step_is_clear(start, neighbor):
+			return neighbor
+	else:
+		var here := _escape_rail.get_closest_offset(start)
+		var next := _escape_rail.sample_baked(move_toward(here, progress, _cell_size * 0.35))
+		if swim_step_is_clear(start, next):
+			return next
+	return ring * (Vector3(cell.x, cell.y, 0.0) * _cell_size)
 
 
 func _compute_normalized_progress(local_position: Vector3, span: int) -> float:
@@ -278,7 +529,9 @@ func _cell_ring(ring: Transform3D, cell: Vector2i) -> PackedVector3Array:
 func _build_shell() -> void:
 	var faces := PackedVector3Array()
 	var edges: Array[Transform3D] = []
+	var wall_cells: Array[Dictionary] = []
 	for span in range(_rings.size() - 1):
+		var span_faces := PackedVector3Array()
 		var volumes: Array[PackedVector4Array] = []
 		var span_bounds := AABB(_rings[span].origin, Vector3.ZERO)
 		var longitudinal_edges := {}
@@ -293,19 +546,230 @@ func _build_shell() -> void:
 				planes.append(_outward_plane(a[side], a[next], b[next], center))
 				if cell + CELL_SIDES[side] in _cell_offsets:
 					continue
-				_add_quad(faces, a[side], a[next], b[next], b[side])
-				_append_edge(edges, a[side], a[next])
+				var first_vertex := span_faces.size()
+				if _is_escape_wall(span, cell, side):
+					_add_escape_wall_pieces(span_faces, [a[side], a[next], b[next], b[side]])
+					_append_escape_edge(edges, a[side], a[next])
+				else:
+					_add_quad(span_faces, a[side], a[next], b[next], b[side])
+					_append_edge(edges, a[side], a[next])
+				if span_faces.size() > first_vertex:
+					var panel_center := (a[side] + a[next] + b[next] + b[side]) * 0.25
+					var plane := planes[side + 2]
+					wall_cells.append({
+						"distance": panel_center.distance_to(_escape_center),
+						"faces": span_faces.slice(first_vertex),
+						"inward": -Vector3(plane.x, plane.y, plane.z),
+					})
 				if span == _rings.size() - 2:
 					_append_edge(edges, b[side], b[next])
 				for corner in [side, next]:
 					var key := Vector2(cell) + CELL_CORNERS[corner]
 					if not longitudinal_edges.has(key):
 						longitudinal_edges[key] = true
-						_append_edge(edges, a[corner], b[corner])
+						if _is_escape_corner(span, key):
+							_append_escape_edge(edges, a[corner], b[corner])
+						else:
+							_append_edge(edges, a[corner], b[corner])
 			volumes.append(planes)
-		_spans.append({"bounds": span_bounds.grow(0.02), "volumes": volumes})
-	_add_shell_surface(faces, "TunnelShell")
+		_spans.append({"bounds": span_bounds.grow(0.02), "volumes": volumes, "walls": span_faces})
+		faces.append_array(span_faces)
+
+	var ship_barrier := PackedVector3Array()
+	if not _escape_normal.is_zero_approx():
+		var length_edge := _escape_axis * (_cell_size * 0.5)
+		var width_edge := _escape_axis.cross(_escape_normal) * (_cell_size * 0.5)
+		var a := _escape_center - length_edge - width_edge
+		var b := _escape_center - length_edge + width_edge
+		var c := _escape_center + length_edge + width_edge
+		var d := _escape_center + length_edge - width_edge
+		_add_quad(ship_barrier, a, b, c, d)
+		_append_edge(edges, a, b)
+		_append_edge(edges, c, d)
+	_hatch_barrier = ship_barrier
+	_add_shell_surface(faces, "TunnelShell", ship_barrier)
 	_build_vertex_edges(edges)
+	_build_hatch_gradient(wall_cells)
+
+
+func _build_hatch_gradient(wall_cells: Array[Dictionary]) -> void:
+	if _escape_normal.is_zero_approx() or wall_cells.is_empty():
+		return
+	wall_cells.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["distance"]) < float(b["distance"]))
+	var count := mini(HATCH_MARKED_CELLS, wall_cells.size())
+	var outer_distance := float(wall_cells[count - 1]["distance"]) + _cell_size * 0.5
+	var vertices := PackedVector3Array()
+	var colors := PackedColorArray()
+	var distant := Color(0.10, 0.48, 0.49, 0.36)
+	var highlight := Color(1.0, 0.86, 0.34, 0.84)
+	for i in range(count):
+		var panel := wall_cells[i]
+		var panel_faces: PackedVector3Array = panel["faces"]
+		var inward: Vector3 = panel["inward"]
+		for point in panel_faces:
+			vertices.append(point + inward * 0.05)
+			var warmth := 1.0 - smoothstep(_cell_size * 0.35, outer_distance, point.distance_to(_escape_center))
+			colors.append(distant.lerp(highlight, warmth))
+
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_COLOR] = colors
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.vertex_color_use_as_albedo = true
+	var marked_cells := MeshInstance3D.new()
+	marked_cells.name = "OctopusHatchGradient"
+	marked_cells.mesh = mesh
+	marked_cells.material_override = material
+	marked_cells.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(marked_cells)
+
+
+func _is_escape_wall(span: int, cell: Vector2i, side: int) -> bool:
+	return span >= _escape_leg_start and span < _escape_leg_end and cell == _escape_cell and side == _escape_side
+
+
+func _is_escape_corner(span: int, corner: Vector2) -> bool:
+	if span < _escape_leg_start or span >= _escape_leg_end:
+		return false
+	var cell := Vector2(_escape_cell)
+	return corner == cell + CELL_CORNERS[_escape_side] or corner == cell + CELL_CORNERS[(_escape_side + 1) % 4]
+
+
+func _add_escape_wall_pieces(faces: PackedVector3Array, corners: Array[Vector3]) -> void:
+	# Clip against planes normal to the leg, so the opening stays square at mitered bends.
+	for side in [-1.0, 1.0]:
+		var clipped := PackedVector3Array()
+		var previous := corners.back() as Vector3
+		var previous_dist := (previous - _escape_center).dot(_escape_axis) * float(side) - _cell_size * 0.5
+		for point in corners:
+			var distance := (point - _escape_center).dot(_escape_axis) * float(side) - _cell_size * 0.5
+			if (distance >= 0.0) != (previous_dist >= 0.0):
+				clipped.append(previous.lerp(point, previous_dist / (previous_dist - distance)))
+			if distance >= 0.0:
+				clipped.append(point)
+			previous = point
+			previous_dist = distance
+		for index in range(1, clipped.size() - 1):
+			faces.append_array(PackedVector3Array([clipped[0], clipped[index], clipped[index + 1]]))
+
+
+func _append_escape_edge(edges: Array[Transform3D], a: Vector3, b: Vector3) -> void:
+	for side in [-1.0, 1.0]:
+		var a_dist := (a - _escape_center).dot(_escape_axis) * float(side) - _cell_size * 0.5
+		var b_dist := (b - _escape_center).dot(_escape_axis) * float(side) - _cell_size * 0.5
+		if a_dist >= 0.0 and b_dist >= 0.0:
+			_append_edge(edges, a, b)
+		elif (a_dist > 0.0) != (b_dist > 0.0):
+			var boundary := a.lerp(b, a_dist / (a_dist - b_dist))
+			_append_edge(edges, a if a_dist > 0.0 else b, boundary)
+
+
+func _build_escape_beam(color: Color) -> void:
+	if _escape_normal.is_zero_approx():
+		return
+	var length := _cell_size * 2.2
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
+uniform vec4 tint : source_color;
+uniform float beam_length;
+varying float fade;
+void vertex() {
+	float along_beam = clamp(VERTEX.z / beam_length + 0.5, 0.0, 1.0);
+	VERTEX.xy *= mix(1.0, 2.4, along_beam);
+	fade = 1.0 - smoothstep(0.05, 1.0, along_beam);
+}
+void fragment() {
+	ALBEDO = tint.rgb;
+	EMISSION = tint.rgb * 3.0;
+	ALPHA = fade * 0.22;
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	material.set_shader_parameter("tint", color.lerp(Color(0.72, 0.96, 1.0), 0.55))
+	material.set_shader_parameter("beam_length", length)
+	var box := BoxMesh.new()
+	box.size = Vector3(_cell_size, _cell_size, length)
+	box.material = material
+	var beam := MeshInstance3D.new()
+	beam.name = "OctopusEscapeBeam"
+	beam.mesh = box
+	beam.extra_cull_margin = _cell_size * 0.7
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var inward := -_escape_normal
+	var hatch_basis := Basis(_escape_axis.cross(inward), _escape_axis, inward)
+	beam.transform = Transform3D(hatch_basis, _escape_center + inward * (length * 0.5))
+	add_child(beam)
+
+	var sheen_shader := Shader.new()
+	sheen_shader.code = """
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never;
+uniform float pulse : hint_range(0.0, 1.0) = 0.0;
+void fragment() {
+	vec2 p = UV - vec2(0.5);
+	float square = max(abs(p.x), abs(p.y));
+	float rim = smoothstep(0.44, 0.49, square);
+	float sweep = fract(UV.y + UV.x * 0.55 - TIME * 0.49);
+	float sheen = pow(1.0 - abs(sweep * 2.0 - 1.0), 8.0);
+	float radius = mix(0.06, 0.73, 1.0 - pulse);
+	float ripple = (1.0 - smoothstep(0.015, 0.064, abs(length(p) - radius))) * pulse;
+	vec3 mint = vec3(0.30, 1.0, 0.78);
+	vec3 gold = vec3(1.0, 0.84, 0.29);
+	ALBEDO = mix(mint, gold, sheen * 0.7 + rim * 0.3);
+	EMISSION = ALBEDO * (0.4 + 2.2 * rim + 2.0 * ripple);
+	ALPHA = 0.09 + 0.61 * rim + 0.21 * sheen + 0.48 * ripple;
+}
+"""
+	_hatch_sheen = ShaderMaterial.new()
+	_hatch_sheen.shader = sheen_shader
+	var opening := QuadMesh.new()
+	opening.size = Vector2.ONE * _cell_size
+	opening.material = _hatch_sheen
+	var sheet := MeshInstance3D.new()
+	sheet.name = "OctopusHatchSheen"
+	sheet.mesh = opening
+	sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sheet.transform = Transform3D(hatch_basis, _escape_center + inward * 0.05)
+	add_child(sheet)
+
+
+func _start_hatch_audio() -> void:
+	if _escape_normal.is_zero_approx():
+		return
+	var stream := HATCH_AUDIO.duplicate() as AudioStreamWAV
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	_hatch_audio = AudioStreamPlayer3D.new()
+	_hatch_audio.name = "OctopusHatchAudio"
+	_hatch_audio.stream = stream
+	_hatch_audio.bus = &"SFX"
+	_hatch_audio.unit_size = 28.0
+	_hatch_audio.max_distance = _cell_size * 7.0
+	_hatch_audio.volume_db = -8.0
+	_hatch_audio.position = _escape_center
+	add_child(_hatch_audio)
+	_hatch_audio.play()
+
+
+func _hatch_audio_is_playing() -> bool:
+	return is_instance_valid(_hatch_audio) and _hatch_audio.playing
+
+
+func _fade_hatch_audio() -> void:
+	if _hatch_audio_fading or not _hatch_audio_is_playing():
+		return
+	_hatch_audio_fading = true
+	var fade := _hatch_audio.create_tween()
+	fade.tween_property(_hatch_audio, "volume_db", -60.0, HATCH_AUDIO_FADE).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	fade.tween_callback(_hatch_audio.stop)
 
 
 func _outward_plane(a: Vector3, b: Vector3, c: Vector3, inside_point: Vector3) -> Vector4:
@@ -336,7 +800,7 @@ func _add_quad(faces: PackedVector3Array, a: Vector3, b: Vector3, c: Vector3, d:
 	faces.append_array(PackedVector3Array([a, b, c, a, c, d]))
 
 
-func _add_shell_surface(faces: PackedVector3Array, surface_name: String) -> void:
+func _add_shell_surface(faces: PackedVector3Array, surface_name: String, ship_barrier := PackedVector3Array()) -> MeshInstance3D:
 	var mesh := ArrayMesh.new()
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -350,12 +814,70 @@ func _add_shell_surface(faces: PackedVector3Array, surface_name: String) -> void
 
 	var body := StaticBody3D.new()
 	var shell := ConcavePolygonShape3D.new()
-	shell.set_faces(faces)
+	var collision_faces := faces.duplicate()
+	collision_faces.append_array(ship_barrier)
+	shell.set_faces(collision_faces)
 	shell.backface_collision = true
 	var collider := CollisionShape3D.new()
 	collider.shape = shell
 	body.add_child(collider)
 	add_child(body)
+	return visual
+
+
+func swim_step_is_clear(from_local: Vector3, to_local_point: Vector3) -> bool:
+	return _shell_hit_distance(from_local, to_local_point, false) >= from_local.distance_to(to_local_point)
+
+
+func _shell_hit_distance(start: Vector3, finish: Vector3, camera_barriers: bool) -> float:
+	var distance := start.distance_to(finish)
+	if distance < 0.00001:
+		return distance
+	var bounds := AABB(start, Vector3.ZERO).expand(finish).grow(0.02)
+	var nearest := distance
+	for span in _spans:
+		var span_bounds: AABB = span["bounds"]
+		if span_bounds.intersects(bounds):
+			nearest = _triangle_hit_distance(span["walls"], start, finish, nearest)
+	if camera_barriers:
+		nearest = _triangle_hit_distance(_hatch_barrier, start, finish, nearest)
+		nearest = _triangle_hit_distance(_entrance_faces, start, finish, nearest)
+	return nearest
+
+
+func _triangle_hit_distance(triangles: PackedVector3Array, start: Vector3, finish: Vector3, nearest: float) -> float:
+	for i in range(0, triangles.size(), 3):
+		var hit: Variant = Geometry3D.segment_intersects_triangle(start, finish, triangles[i], triangles[i + 1], triangles[i + 2])
+		if hit is Vector3:
+			nearest = minf(nearest, start.distance_to(hit))
+	return nearest
+
+
+func _constrain_camera() -> void:
+	var camera := _player.get_node_or_null("Camera3D") as Camera3D
+	if not is_instance_valid(camera):
+		return
+	var anchor := to_local(_player.global_position)
+	var goal := to_local(camera.global_position)
+	var travel := goal - anchor
+	var distance := travel.length()
+	if distance < 0.001:
+		return
+	var probe := goal + travel * (CAMERA_WALL_MARGIN / distance)
+	var allowed := _shell_hit_distance(anchor, probe, true)
+	# Probe around the camera as well, so a nearby wall cannot slice its near plane.
+	var camera_basis := global_basis.inverse() * camera.global_basis
+	var right := camera_basis.x.normalized() * CAMERA_WALL_MARGIN
+	var up := camera_basis.y.normalized() * CAMERA_WALL_MARGIN
+	for corner in [right + up, right - up, -right + up, -right - up]:
+		var edge_probe := probe + (corner as Vector3)
+		var edge_distance := anchor.distance_to(edge_probe)
+		var hit_distance := _shell_hit_distance(anchor, edge_probe, true)
+		if hit_distance < edge_distance:
+			allowed = minf(allowed, (distance + CAMERA_WALL_MARGIN) * hit_distance / edge_distance)
+	allowed = maxf(allowed - CAMERA_WALL_MARGIN, 0.0)
+	if allowed < distance:
+		camera.global_position = to_global(anchor + travel * (allowed / distance))
 
 
 func _append_edge(edges: Array[Transform3D], a: Vector3, b: Vector3) -> void:

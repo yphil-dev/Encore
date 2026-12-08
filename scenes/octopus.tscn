@@ -3,7 +3,6 @@
 [ext_resource type="PackedScene" uid="uid://diffhotlkb8q2" path="res://models/octopus.glb" id="1_o2tub"]
 [ext_resource type="Script" uid="uid://6uk4pgbqeqb3" path="res://scripts/octopus.gd" id="2_w6hxi"]
 [ext_resource type="Material" uid="uid://ktc33c02m2yj" path="res://materials/octopus/tentacle.tres" id="3_fhwgg"]
-[ext_resource type="Material" uid="uid://dp2b4cil8r163" path="res://materials/octopus/head.tres" id="3_ionst"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_yra1r"]
 albedo_color = Color(0.3686127, 0.24161157, 4.813075e-08, 1)
@@ -44,4 +43,4 @@ surface_material_override/0 = SubResource("StandardMaterial3D_yra1r")
 surface_material_override/1 = ExtResource("3_fhwgg")
 
 [node name="Head" parent="HeadSkel/Skeleton3D" parent_id_path=PackedInt32Array(1467032515) index="1" unique_id=1892325238]
-surface_material_override/0 = ExtResource("3_ionst")
+surface_material_override/0 = ExtResource("3_fhwgg")

@@ -62,14 +62,6 @@ func _ready() -> void:
 		AudioServer.set_bus_name(sfx_bus_idx, &"SFX")
 		AudioServer.set_bus_send(sfx_bus_idx, &"Master")
 
-	var reverb := AudioEffectReverb.new()
-	reverb.room_size = 0.38   # Large arena cube reflections
-	reverb.damping = 0.45     # Warm high-frequency roll-off so lasers don't harsh out
-	reverb.spread = 0.15      # Wide stereo arena space
-	reverb.wet = 0.16         # Subtle 16% wet mix (crisp dry punch + spacious tail)
-	reverb.dry = 0.92
-	AudioServer.add_bus_effect(sfx_bus_idx, reverb)
-
 	# 2. Create the dedicated "Music" bus with a resonant Low-Pass Filter
 	var bus_idx := AudioServer.get_bus_index(&"Music")
 	if bus_idx == -1:
@@ -95,6 +87,7 @@ func _ready() -> void:
 	_sounds["explosion"] = _gen_explosion()
 	_sounds["victory_power_down"] = load("res://audio/power_down.wav")
 	_sounds["ring"] = _gen_ring_pass()
+	_sounds["octopus_escape"] = _gen_octopus_escape_chime()
 	_sounds["pillar_warn"] = _gen_pillar_warn()
 	_sounds["pillar_slam"] = _gen_pillar_slam()
 	_sounds["lock_on"] = _gen_lock_on()
@@ -120,6 +113,9 @@ func _ready() -> void:
 	_sounds["eye_click"] = _gen_eye_click()
 	_sounds["eye_lens_whir"] = _gen_eye_lens_whir()
 	_sounds["eye_cannon_deploy"] = _gen_eye_cannon_deploy()
+
+	if ResourceLoader.exists("res://audio/cage_off.wav"):
+		_sounds["cage_off"] = load("res://audio/cage_off.wav")
 
 	if ResourceLoader.exists("res://audio/breach_explosion.wav"):
 		_sounds["breach_explosion"] = load("res://audio/breach_explosion.wav")
@@ -790,6 +786,26 @@ func _gen_ring_pass(volume_db: float = 0.0) -> AudioStreamWAV:
 		var env := (1.0 - t) * 0.65
 		data[i] = int(clampf(wave * env, -1.0, 1.0) * 127.0)
 	return _make_wav(data, volume_db)
+
+func _gen_octopus_escape_chime() -> AudioStreamWAV:
+	var duration := 0.56
+	var data := PackedByteArray()
+	data.resize(int(SAMPLE_RATE * duration))
+	var notes := PackedFloat32Array([659.25, 830.61, 987.77])
+	for i in range(data.size()):
+		var t := float(i) / SAMPLE_RATE
+		var tone := 0.0
+		for note in range(notes.size()):
+			var age := t - float(note) * 0.075
+			if age < 0.0:
+				continue
+			var phase := age * notes[note] * TAU
+			var envelope := smoothstep(0.0, 0.01, age) * exp(-age * 12.0)
+			tone += (sin(phase) + 0.18 * sin(phase * 2.0)) * envelope * 0.4
+		var tail := 1.0 - smoothstep(duration - 0.08, duration, t)
+		data[i] = int(clampf(tone * tail, -1.0, 1.0) * 127.0)
+	return _make_wav(data)
+
 
 func _gen_pillar_warn(volume_db: float = 0.0) -> AudioStreamWAV:
 	# Low radar pulse beep (0.16s)
