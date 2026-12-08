@@ -3,6 +3,7 @@ extends Node
 const MUSIC_FULL_MIX_EXO_RATIO: float = 0.75
 const ENEMY_PLAYER_MIN_DISTANCE: float = 5.0
 const ENEMY_PLAYER_AVOIDANCE_DISTANCE: float = 12.0
+const OCTOPUS_FLOCK_SCREEN_Y: float = 0.88 # 0 = top, 1 = bottom.
 
 # Final-sector victory cinematic tuning.
 const VICTORY_GROWL_DURATION: float = 2.8 # Legacy generated sound length; not used by the victory sequence.

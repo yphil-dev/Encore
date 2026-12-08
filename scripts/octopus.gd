@@ -7,13 +7,23 @@ extends Node3D
 @export var cage_radius: float = 0.85
 
 enum TrappedState { IDLE_CENTER, PACE_AROUND, LOOK_AT_PLAYER }
-enum FreeState { CELEBRATE, APPROACH_PLAYER, ORBIT_PLAYER }
+enum FreeState { CELEBRATE, FOLLOW_FLOCK }
+
+const CELEBRATION_DURATION := 1.6
+const RELEASE_DRIFT_DURATION := 0.45
+const FLOCK_GROUP := &"freed_octopus"
+const SHIP_CLEARANCE := 5.5
 
 var is_trapped: bool = true
 var _free_state: FreeState = FreeState.CELEBRATE
-var _free_state_timer: float = 0.0
-var _celebrate_origin: Vector3 = Vector3.ZERO
+var _celebrate_elapsed: float = 0.0
+var _celebrate_offset: Vector3 = Vector3.ZERO
+var _celebrate_basis: Basis = Basis.IDENTITY
+var _celebrate_entry_velocity: Vector3 = Vector3.ZERO
 var _celebrate_spin_dir: float = 1.0
+var _motion_velocity: Vector3 = Vector3.ZERO
+var _flock_slot: int = -1
+var _room_ray := PhysicsRayQueryParameters3D.new()
 
 var _cage_exo: Node3D = null
 var _trapped_state: TrappedState = TrappedState.IDLE_CENTER
@@ -31,6 +41,8 @@ var _head_skeleton: Skeleton3D = null
 var _head_rest_poses: Array[Quaternion] = []
 var _head_unfold_axes: Array[Vector3] = []
 var _head_stretch: float = 0.0
+var _head_squeeze: float = 0.0
+var _mantle_breathing: float = 0.0
 
 var _eyes_mesh: MeshInstance3D = null
 var _blink_blend_idx: int = -1
@@ -55,13 +67,8 @@ var _arm_bias: Array[float] = []
 var _swim_dir: Vector3 = Vector3.FORWARD
 var _wander_timer: float = 0.0
 var _phase: float = 0.0
+var _phase_rate: float = 0.42
 var _velocity_boost: float = 0.0
-
-var _follow_orbit_angle: float = 0.0
-var _follow_orbit_radius: float = 16.0
-var _follow_orbit_height: float = 4.0
-var _follow_orbit_dir: float = 1.0
-var _liberation_timer: float = 0.0
 
 var _rng := RandomNumberGenerator.new()
 
@@ -73,10 +80,6 @@ func _ready() -> void:
 	_phase = _rng.randf_range(0.0, 1.0)
 	_orbit_angle = _rng.randf_range(0.0, TAU)
 	_orbit_dir = 1.0 if _rng.randf() > 0.5 else -1.0
-	_follow_orbit_angle = _rng.randf_range(0.0, TAU)
-	_follow_orbit_radius = _rng.randf_range(1.2, 1.8)
-	_follow_orbit_height = _rng.randf_range(2.5, 4.0)
-	_follow_orbit_dir = 1.0 if _rng.randf() > 0.5 else -1.0
 	_orbit_basis = _random_tilted_orbit_basis()
 	_trapped_look_dir = Vector3(_rng.randfn(), 0.0, _rng.randfn()).normalized()
 	_collect_skeletons(self)
@@ -184,23 +187,21 @@ func _collect_skeletons(node: Node) -> void:
 func liberate() -> void:
 	if not is_trapped:
 		return
-	var saved_pos := global_position
-	var saved_basis := global_transform.basis.orthonormalized()
+	var release_pose := global_transform
 	is_trapped = false
 	_free_state = FreeState.CELEBRATE
-	_free_state_timer = 1.6
-	_celebrate_origin = saved_pos
+	_celebrate_elapsed = 0.0
+	_celebrate_offset = Vector3.ZERO
+	_celebrate_basis = release_pose.basis.orthonormalized()
+	_celebrate_entry_velocity = _motion_velocity
 	_celebrate_spin_dir = 1.0 if _rng.randf() > 0.5 else -1.0
-	_phase = 0.25
 
 	var scene_root := get_tree().current_scene
 	if is_instance_valid(scene_root) and get_parent() != scene_root:
-		get_parent().remove_child(self)
-		scene_root.add_child(self)
+		reparent(scene_root)
 	top_level = false
-	global_position = saved_pos
-	global_transform.basis = saved_basis
-	scale = _base_scale
+	global_transform = release_pose
+	_claim_flock_slot()
 
 
 func _physics_process(delta: float) -> void:
@@ -256,33 +257,33 @@ func _process_trapped(delta: float) -> void:
 
 	match _trapped_state:
 		TrappedState.IDLE_CENTER:
-			_phase += delta * 0.42
+			_advance_phase(delta, 0.42)
 			var bob_pos := cage_center + Vector3(0.0, sin(_phase * TAU) * (cage_radius * 0.25), 0.0)
-			global_position = global_position.lerp(bob_pos, delta * 2.0)
+			_move_trapped_toward(bob_pos, delta, 2.0)
 			_animate_trapped(delta, _swim_blend)
 
 			if dist_to_player < 80.0 and _rng.randf() < delta * 0.65:
 				_enter_trapped_state(TrappedState.LOOK_AT_PLAYER)
 			else:
 				_steer_upright_yaw(_trapped_look_dir, delta * 1.8)
-			_apply_mantle_breathing(sin(_phase * TAU) * 0.07)
+			_apply_mantle_breathing(sin(_phase * TAU) * 0.07, delta)
 			_update_head_rig(delta, _swim_blend, 0.0)
 
 		TrappedState.LOOK_AT_PLAYER:
-			_phase += delta * 0.48
+			_advance_phase(delta, 0.48)
 			var bob_pos := cage_center + Vector3(0.0, sin(_phase * TAU) * (cage_radius * 0.20), 0.0)
-			global_position = global_position.lerp(bob_pos, delta * 2.2)
+			_move_trapped_toward(bob_pos, delta, 2.2)
 			_animate_trapped(delta, _swim_blend)
 
 			if is_instance_valid(player) and dist_to_player < 105.0:
 				_steer_upright_yaw(flat_dir_to_player, delta * 4.5)
 			else:
 				_enter_trapped_state(TrappedState.IDLE_CENTER)
-			_apply_mantle_breathing(sin(_phase * TAU) * 0.06)
+			_apply_mantle_breathing(sin(_phase * TAU) * 0.06, delta)
 			_update_head_rig(delta, _swim_blend, 0.0)
 
 		TrappedState.PACE_AROUND:
-			_phase += delta * (cycle_rate * 0.9)
+			_advance_phase(delta, cycle_rate * 0.9)
 			var thrust := _animate_trapped(delta, _swim_blend)
 
 			var angular_speed := (0.85 + thrust * 1.15) * _orbit_dir
@@ -293,13 +294,24 @@ func _process_trapped(delta: float) -> void:
 			var local_circle := Vector3(cos(_orbit_angle) * orbit_r, 0.0, sin(_orbit_angle) * orbit_r)
 			var orbit_offset := _orbit_basis * local_circle
 			var target_pos := cage_center + orbit_offset
-			global_position = global_position.lerp(target_pos, delta * 4.5)
+			_move_trapped_toward(target_pos, delta, 4.5)
 
 			var local_tangent := Vector3(-sin(_orbit_angle) * _orbit_dir, 0.0, cos(_orbit_angle) * _orbit_dir)
 			var world_tangent := (_orbit_basis * local_tangent).normalized()
 			_steer_swim_attitude(world_tangent, delta * 4.0)
-			_apply_mantle_breathing((thrust - 0.3) * 0.09)
+			_apply_mantle_breathing((thrust - 0.3) * 0.09, delta)
 			_update_head_rig(delta, _swim_blend, _get_swim_squeeze() * _swim_blend)
+
+
+func _move_trapped_toward(target: Vector3, delta: float, response: float) -> void:
+	var desired_velocity := (target - global_position) * response
+	_motion_velocity = _motion_velocity.lerp(desired_velocity, 1.0 - exp(-10.0 * delta))
+	global_position += _motion_velocity * delta
+
+
+func _advance_phase(delta: float, target_rate: float) -> void:
+	_phase_rate = lerpf(_phase_rate, target_rate, 1.0 - exp(-5.0 * delta))
+	_phase += _phase_rate * delta
 
 
 func _steer_swim_attitude(swim_dir: Vector3, weight: float) -> void:
@@ -322,19 +334,19 @@ func _pick_next_trapped_state() -> void:
 
 
 func _steer_upright_yaw(world_dir: Vector3, weight: float) -> void:
-	# Strictly rotate around vertical Y only (X = 0, Z = 0 -> never pitches or rolls!)
-	# Model eyes face +Z, so atan2(flat.x, flat.z) points +Z directly toward world_dir
 	var flat := Vector3(world_dir.x, 0.0, world_dir.z)
 	if flat.length_squared() < 0.0001:
 		return
-	var target_yaw := atan2(flat.x, flat.z)
-	var new_yaw := lerp_angle(rotation.y, target_yaw, clampf(weight, 0.0, 1.0))
-	rotation = Vector3(0.0, new_yaw, 0.0)
+	# The eyes face +Z. Blend the full attitude so pitch and roll settle too.
+	var upright := Basis(Vector3.UP, atan2(flat.x, flat.z))
+	var current := global_transform.basis.orthonormalized()
+	global_transform.basis = current.slerp(upright, clampf(weight, 0.0, 1.0))
 
 
-func _apply_mantle_breathing(amount: float) -> void:
-	var radial_bulge := 1.0 + amount
-	var height_stretch := 1.0 - amount * 0.65
+func _apply_mantle_breathing(amount: float, delta: float) -> void:
+	_mantle_breathing = lerpf(_mantle_breathing, amount, 1.0 - exp(-12.0 * delta))
+	var radial_bulge := 1.0 + _mantle_breathing
+	var height_stretch := 1.0 - _mantle_breathing * 0.65
 	scale = Vector3(
 		_base_scale.x * radial_bulge,
 		_base_scale.y * height_stretch,
@@ -353,7 +365,8 @@ func _get_swim_squeeze() -> float:
 func _update_head_rig(delta: float, unfold_target: float, squeeze_amount: float) -> void:
 	if not is_instance_valid(_head_skeleton):
 		return
-	_head_stretch = lerpf(_head_stretch, clampf(unfold_target, 0.0, 1.0), delta * 5.0)
+	_head_stretch = lerpf(_head_stretch, clampf(unfold_target, 0.0, 1.0), 1.0 - exp(-5.0 * delta))
+	_head_squeeze = lerpf(_head_squeeze, squeeze_amount, 1.0 - exp(-12.0 * delta))
 	for b in range(_head_skeleton.get_bone_count()):
 		var rest := _head_rest_poses[b]
 		var axis := _head_unfold_axes[b]
@@ -363,9 +376,9 @@ func _update_head_rig(delta: float, unfold_target: float, squeeze_amount: float)
 
 		# Squeezes mantle Z (front-back depth) and slightly Y (height) while grouping before propulsion
 		if b >= 1:
-			var s_z := 1.0 - squeeze_amount * 0.22
-			var s_y := 1.0 - squeeze_amount * 0.08
-			var s_x := 1.0 + squeeze_amount * 0.08
+			var s_z := 1.0 - _head_squeeze * 0.22
+			var s_y := 1.0 - _head_squeeze * 0.08
+			var s_x := 1.0 + _head_squeeze * 0.08
 			_head_skeleton.set_bone_pose_scale(b, Vector3(s_x, s_y, s_z))
 
 
@@ -591,88 +604,141 @@ func _animate_swimming(intensity: float) -> float:
 
 func _move_free_follow(delta: float) -> void:
 	var player := _find_player()
+	var ship_velocity := (player as CharacterBody3D).velocity if player is CharacterBody3D else Vector3.ZERO
+	if _free_state == FreeState.CELEBRATE:
+		_update_celebration(delta, player, ship_velocity)
+		return
 
-	match _free_state:
-		FreeState.CELEBRATE:
-			_free_state_timer -= delta
-			_swim_blend = lerpf(_swim_blend, 1.0, clampf(delta * 5.0, 0.0, 1.0))
-			_phase += delta * 1.45
-			_animate_trapped(delta, _swim_blend)
-			_update_head_rig(delta, 1.0, _get_swim_squeeze() * _swim_blend)
-			_apply_mantle_breathing(sin(_phase * TAU * 2.0) * 0.14)
+	var desired_velocity := Vector3.ZERO
+	var effort := 0.0
+	if is_instance_valid(player):
+		var ship_basis := player.global_transform.basis.orthonormalized()
+		var waypoint := _flock_waypoint(player, ship_basis)
+		var to_waypoint := waypoint - global_position
+		desired_velocity = ship_velocity + (to_waypoint * 1.6).limit_length(swim_speed)
+		effort = smoothstep(2.0, 14.0, to_waypoint.length())
+		var look_dir := (-ship_basis.z).lerp(to_waypoint.normalized(), effort)
+		_steer_swim_attitude(look_dir, 1.0 - exp(-turn_speed * delta))
 
-			var t_prog := 1.0 - clampf(_free_state_timer / 1.6, 0.0, 1.0)
-			var bob_up := sin(t_prog * PI) * 2.2
-			global_position = _celebrate_origin + Vector3(0.0, bob_up, 0.0)
-			rotate_y(_celebrate_spin_dir * TAU * 1.25 * delta)
-			rotation.z = sin(t_prog * TAU * 2.0) * 0.35
+	# Feed forward the ship's motion and ease into the flock slot.
+	_motion_velocity = _motion_velocity.lerp(desired_velocity, 1.0 - exp(-4.0 * delta))
+	_motion_velocity = _avoid_ship_on_step(_motion_velocity, player, ship_velocity, delta)
+	global_position += _motion_velocity * delta
+	var target_blend := lerpf(0.25, 1.0, effort) if is_instance_valid(player) else 0.0
+	_swim_blend = lerpf(_swim_blend, target_blend, 1.0 - exp(-3.5 * delta))
+	_advance_phase(delta, lerpf(0.52, cycle_rate * 1.1, effort))
+	var thrust := _animate_trapped(delta, _swim_blend)
+	_update_head_rig(delta, _swim_blend, _get_swim_squeeze() * _swim_blend)
+	_apply_mantle_breathing(lerpf(sin(_phase * TAU) * 0.085, (thrust - 0.3) * 0.09, _swim_blend), delta)
 
-			if _free_state_timer <= 0.0:
-				_free_state = FreeState.APPROACH_PLAYER
-				_free_state_timer = 0.0
 
-		FreeState.APPROACH_PLAYER:
-			if not is_instance_valid(player):
-				_free_state = FreeState.ORBIT_PLAYER
-				return
+func _flock_waypoint(player: Node3D, ship_basis: Basis) -> Vector3:
+	var ship_pos := player.global_position
+	var slot := ship_pos + ship_basis * _flock_offset()
+	var ray_origin := ship_pos
+	var camera := player.get_node_or_null("Camera3D") as Camera3D
+	if is_instance_valid(camera) and not camera.is_position_behind(slot):
+		var view := camera.get_viewport().get_visible_rect()
+		var screen_slot := camera.unproject_position(slot)
+		var row := floorf(float(_flock_slot) / 3.0)
+		var screen_y := GameData.OCTOPUS_FLOCK_SCREEN_Y + minf(row * 0.013, 0.05)
+		screen_slot.y = view.position.y + view.size.y * screen_y
+		slot = camera.project_position(screen_slot, -camera.to_local(slot).z)
+		ray_origin = camera.global_position
 
-			_free_state_timer += delta
-			var accel_t := clampf(_free_state_timer / 1.0, 0.0, 1.0)
-			_swim_blend = lerpf(_swim_blend, 1.0, clampf(delta * 3.5, 0.0, 1.0))
-			_phase += delta * (cycle_rate * 1.1)
-			var thrust := _animate_trapped(delta, _swim_blend)
-			_update_head_rig(delta, 1.0, _get_swim_squeeze() * _swim_blend)
-			_apply_mantle_breathing((thrust - 0.3) * 0.09)
+	if player is CollisionObject3D:
+		_room_ray.exclude = [(player as CollisionObject3D).get_rid()]
+	var slot_hit := _flock_room_hit(ray_origin, slot)
+	if not slot_hit.is_empty():
+		# Shorten the view ray rather than raising the slot behind the hull.
+		slot = (slot_hit["position"] as Vector3).move_toward(ray_origin, 1.0)
+	var start := global_position - ship_pos
+	var finish := slot - ship_pos
+	if _clears_ship(start, finish):
+		return slot
 
-			var ship_right := player.global_transform.basis.x.normalized()
-			var ship_back := player.global_transform.basis.z.normalized()
-			var side := -1.0 if cos(_follow_orbit_angle) < 0.0 else 1.0
-			var escort_spot := (
-				player.global_position
-				+ ship_right * (side * 4.5)
-				+ ship_back * 2.5
-				+ Vector3.UP * 1.2
-			)
+	# Try underneath first, then the nearer side and the opposite side.
+	var side := -1.0 if start.dot(ship_basis.x) < 0.0 else 1.0
+	var detours: Array[Vector3] = [Vector3(0, -12, 0), Vector3(side * 12.0, 0, 0), Vector3(-side * 12.0, 0, 0)]
+	for local_detour in detours:
+		var detour := ship_basis * local_detour
+		if _clears_ship(start, detour) and _clears_ship(detour, finish):
+			var world_detour := ship_pos + detour
+			if _flock_room_hit(ship_pos, world_detour).is_empty() and _flock_room_hit(global_position, world_detour).is_empty():
+				return world_detour
 
-			var to_player := escort_spot - global_position
-			var dist := to_player.length()
-			if dist <= 3.0:
-				_free_state = FreeState.ORBIT_PLAYER
-				return
+	# If already inside the clearance zone or boxed in, move away before rejoining.
+	var away := start.normalized() if start.length_squared() > 0.0001 else ship_basis.x * side
+	return global_position + away * SHIP_CLEARANCE
 
-			var swim_dir := to_player / dist
-			_steer_swim_attitude(swim_dir, delta * 2.5)
-			var speed := lerpf(2.0, clampf(dist * 0.8, 8.0, 22.0), accel_t) * (0.75 + thrust * 0.45)
-			global_position = global_position.move_toward(escort_spot, speed * delta)
 
-		FreeState.ORBIT_PLAYER:
-			if not is_instance_valid(player):
-				_phase += delta * 0.45
-				_animate_trapped(delta, 0.0)
-				return
+func _flock_room_hit(from: Vector3, to: Vector3) -> Dictionary:
+	_room_ray.from = from
+	_room_ray.to = to
+	return get_world_3d().direct_space_state.intersect_ray(_room_ray)
 
-			_swim_blend = lerpf(_swim_blend, 0.25, clampf(delta * 2.5, 0.0, 1.0))
-			_phase += delta * 0.52
-			_animate_trapped(delta, _swim_blend)
-			_update_head_rig(delta, 1.0, 0.0)
-			_apply_mantle_breathing(sin(_phase * TAU) * 0.085)
 
-			_follow_orbit_angle += 0.65 * _follow_orbit_dir * delta
-			var ship_fwd := -player.global_transform.basis.z.normalized()
-			var ship_right := player.global_transform.basis.x.normalized()
-			var ship_back := player.global_transform.basis.z.normalized()
+func _clears_ship(from: Vector3, to: Vector3) -> bool:
+	var closest := Geometry3D.get_closest_point_to_segment(Vector3.ZERO, from, to)
+	return closest.length_squared() >= SHIP_CLEARANCE * SHIP_CLEARANCE
 
-			var orbit_pos := (
-				player.global_position
-				+ ship_right * (cos(_follow_orbit_angle) * 5.0)
-				+ ship_back * (2.0 + absf(sin(_follow_orbit_angle)) * 2.5)
-				+ Vector3.UP * (1.0 + sin(_phase * TAU) * 0.8)
-			)
-			var to_orbit := orbit_pos - global_position
-			var orbit_dist := to_orbit.length()
-			var orbit_speed := clampf(orbit_dist * 2.5, 4.0, 24.0)
-			global_position = global_position.move_toward(orbit_pos, orbit_speed * delta)
-			_steer_swim_attitude(ship_fwd, delta * 3.0)
+
+func _avoid_ship_on_step(next_velocity: Vector3, player: Node3D, ship_velocity: Vector3, delta: float) -> Vector3:
+	if not is_instance_valid(player):
+		return next_velocity
+	var offset := global_position - player.global_position
+	var relative_velocity := next_velocity - ship_velocity
+	if _clears_ship(offset, offset + relative_velocity * delta):
+		return next_velocity
+	var distance := offset.length()
+	var outward := offset / distance if distance > 0.001 else player.global_transform.basis.x.normalized()
+	var closing_speed := minf(relative_velocity.dot(outward), 0.0)
+	var escape_speed := minf(maxf(SHIP_CLEARANCE - distance, 0.0) * 4.0, swim_speed)
+	return next_velocity + outward * (escape_speed - closing_speed)
+
+
+func _update_celebration(delta: float, player: Node3D, ship_velocity: Vector3) -> void:
+	_celebrate_elapsed = minf(_celebrate_elapsed + delta, CELEBRATION_DURATION)
+	var progress := _celebrate_elapsed / CELEBRATION_DURATION
+	var envelope := pow(sin(progress * PI), 2.0)
+	var drift_t := minf(_celebrate_elapsed / RELEASE_DRIFT_DURATION, 1.0)
+	# Integrate a quadratic velocity fade so the release carries momentum without a jump.
+	var drift := _celebrate_entry_velocity * RELEASE_DRIFT_DURATION * (drift_t - drift_t * drift_t + drift_t * drift_t * drift_t / 3.0)
+	var offset := drift + Vector3.UP * (envelope * 2.2)
+	var dance_velocity := (offset - _celebrate_offset) / maxf(delta, 0.0001)
+	global_position += _avoid_ship_on_step(dance_velocity, player, ship_velocity, delta) * delta
+	_celebrate_offset = offset
+	var spin := Basis(Vector3.UP, _celebrate_spin_dir * TAU * 2.0 * smoothstep(0.0, 1.0, progress))
+	var bank := Basis(Vector3.BACK, sin(progress * TAU * 2.0) * envelope * 0.35)
+	global_transform.basis = spin * _celebrate_basis * bank
+
+	_swim_blend = lerpf(_swim_blend, 1.0, 1.0 - exp(-5.0 * delta))
+	_advance_phase(delta, lerpf(cycle_rate * 1.1, 1.45, envelope))
+	_animate_trapped(delta, _swim_blend)
+	_update_head_rig(delta, _swim_blend, _get_swim_squeeze() * _swim_blend)
+	_apply_mantle_breathing(sin(_phase * TAU * 2.0) * lerpf(0.07, 0.14, envelope), delta)
+
+	if _celebrate_elapsed >= CELEBRATION_DURATION:
+		_motion_velocity = Vector3.ZERO
+		_free_state = FreeState.FOLLOW_FLOCK
+
+
+func _claim_flock_slot() -> void:
+	var used: Array[int] = []
+	for other in get_tree().get_nodes_in_group(FLOCK_GROUP):
+		if other is OctopusSwimmer and not other.is_queued_for_deletion():
+			used.append((other as OctopusSwimmer)._flock_slot)
+	_flock_slot = 0
+	while _flock_slot in used:
+		_flock_slot += 1
+	add_to_group(FLOCK_GROUP)
+
+
+func _flock_offset() -> Vector3:
+	var lane := _flock_slot % 3
+	var column := 0.0 if lane == 0 else (-1.0 if lane == 1 else 1.0)
+	var row := floorf(float(_flock_slot) / 3.0)
+	return Vector3(column * 7.0, 0.0, -34.0 - float(lane) * 4.5 - row * 4.0)
 
 
 func _pick_new_swim_direction() -> void:
