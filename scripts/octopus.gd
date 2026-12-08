@@ -28,8 +28,8 @@ var _head_stretch: float = 0.0
 
 var _eyes_mesh: MeshInstance3D = null
 var _blink_blend_idx: int = -1
-var _blink_timer: float = 2.0
-var _blink_amount: float = 0.0
+var _blink_timer: float = 1.5
+var _blink_progress: float = -1.0 # -1.0 = eyes open; 0.0 -> 1.0 = slow poulpe blink cycle
 
 var _skeletons: Array[Skeleton3D] = []
 var _rest_poses: Dictionary = {} # Skeleton3D -> Array[Quaternion]
@@ -82,6 +82,8 @@ func _collect_skeletons(node: Node) -> void:
 	if node is MeshInstance3D and _blink_blend_idx < 0:
 		var mi := node as MeshInstance3D
 		var idx := mi.find_blend_shape_by_name("Blink")
+		if idx < 0 and mi.name.to_lower().contains("eye") and mi.get_blend_shape_count() > 0:
+			idx = 0
 		if idx >= 0:
 			_eyes_mesh = mi
 			_blink_blend_idx = idx
@@ -352,12 +354,32 @@ func _update_head_rig(delta: float, unfold_target: float, squeeze_amount: float)
 func _update_blink(delta: float) -> void:
 	if not is_instance_valid(_eyes_mesh) or _blink_blend_idx < 0:
 		return
-	_blink_timer -= delta
-	if _blink_timer <= 0.0:
-		_blink_amount = 1.0
-		_blink_timer = _rng.randf_range(2.2, 5.5)
-	_blink_amount = move_toward(_blink_amount, 0.0, delta * 7.5)
-	_eyes_mesh.set_blend_shape_value(_blink_blend_idx, clampf(_blink_amount, 0.0, 1.0))
+
+	if _blink_progress < 0.0:
+		_blink_timer -= delta
+		if _blink_timer <= 0.0:
+			_blink_progress = 0.0
+			_blink_timer = _rng.randf_range(2.8, 6.2)
+		else:
+			_eyes_mesh.set_blend_shape_value(_blink_blend_idx, 0.0)
+			return
+
+	_blink_progress += delta / 0.75
+	if _blink_progress >= 1.0:
+		_blink_progress = -1.0
+		_eyes_mesh.set_blend_shape_value(_blink_blend_idx, 0.0)
+		return
+
+	var val := 0.0
+	if _blink_progress < 0.38:
+		val = sin((_blink_progress / 0.38) * PI * 0.5)
+	elif _blink_progress < 0.62:
+		val = 1.0
+	else:
+		val = cos(((_blink_progress - 0.62) / 0.38) * PI * 0.5)
+
+	_eyes_mesh.set_blend_shape_value(_blink_blend_idx, clampf(val, 0.0, 1.0))
+
 
 
 func _find_player() -> Node3D:
