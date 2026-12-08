@@ -11,10 +11,14 @@ var _hit_ripples: Array[Vector4] = []
 var _impact_visual: Node3D = null
 var _impact_material: ShaderMaterial = null
 var _impact_age: float = -1.0
+
 var _hit_flash_materials: Array[ShaderMaterial] = []
 var _hit_flash_instances: Array[GeometryInstance3D] = []
 var _damage_heat_materials: Array[ShaderMaterial] = []
+var _cage_flash_shell: MeshInstance3D = null
+var _cage_flash_mat: StandardMaterial3D = null
 var _hit_flash_age: float = -1.0
+
 var _pending_destruction: float = -1.0
 var _hit_radius: float = 4.8
 const IMPACT_DURATION: float = 0.48
@@ -47,6 +51,12 @@ func configure_hit_flash(materials: Array[ShaderMaterial]) -> void:
 
 func configure_instance_hit_flash(instances: Array[GeometryInstance3D]) -> void:
 	_hit_flash_instances = instances.duplicate()
+	set_process(true)
+
+
+func configure_cage_flash_shell(shell: MeshInstance3D, mat: StandardMaterial3D) -> void:
+	_cage_flash_shell = shell
+	_cage_flash_mat = mat
 	set_process(true)
 
 
@@ -105,8 +115,13 @@ func _process(delta: float) -> void:
 		for instance in _hit_flash_instances:
 			if is_instance_valid(instance):
 				instance.set_instance_shader_parameter("hit_flash", flash_strength)
+		if is_instance_valid(_cage_flash_shell) and is_instance_valid(_cage_flash_mat):
+			_cage_flash_shell.visible = flash_strength > 0.01
+			_cage_flash_mat.albedo_color = Color(0.85, 0.98, 1.0, 0.20 * flash_strength)
 		if flash_t >= 1.0:
 			_hit_flash_age = -1.0
+			if is_instance_valid(_cage_flash_shell):
+				_cage_flash_shell.visible = false
 
 	if _pending_destruction >= 0.0:
 		_pending_destruction -= delta

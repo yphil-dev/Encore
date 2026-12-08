@@ -50,6 +50,12 @@ var _swim_dir: Vector3 = Vector3.FORWARD
 var _wander_timer: float = 0.0
 var _phase: float = 0.0
 var _velocity_boost: float = 0.0
+
+var _follow_orbit_angle: float = 0.0
+var _follow_orbit_radius: float = 16.0
+var _follow_orbit_height: float = 4.0
+var _follow_orbit_dir: float = 1.0
+
 var _rng := RandomNumberGenerator.new()
 
 
@@ -60,6 +66,10 @@ func _ready() -> void:
 	_phase = _rng.randf_range(0.0, 1.0)
 	_orbit_angle = _rng.randf_range(0.0, TAU)
 	_orbit_dir = 1.0 if _rng.randf() > 0.5 else -1.0
+	_follow_orbit_angle = _rng.randf_range(0.0, TAU)
+	_follow_orbit_radius = _rng.randf_range(14.0, 32.0)
+	_follow_orbit_height = _rng.randf_range(6.0, 8.0) # Way below player ship so the whole flock is clearly visible
+	_follow_orbit_dir = 1.0 if _rng.randf() > 0.5 else -1.0
 	_orbit_basis = _random_tilted_orbit_basis()
 	_trapped_look_dir = Vector3(_rng.randfn(), 0.0, _rng.randfn()).normalized()
 	_collect_skeletons(self)
@@ -191,10 +201,7 @@ func _physics_process(delta: float) -> void:
 	if is_trapped:
 		_process_trapped(delta)
 	else:
-		_phase += delta * cycle_rate
-		var thrust := _animate_swimming(1.0)
-		_update_head_rig(delta, 1.0, _get_swim_squeeze())
-		_move_free_swim(delta, thrust)
+		_move_free_follow(delta)
 
 func _enter_trapped_state(new_state: TrappedState) -> void:
 	_trapped_state = new_state
@@ -571,35 +578,64 @@ func _animate_swimming(intensity: float) -> float:
 	return global_thrust
 
 
-func _move_free_swim(delta: float, thrust: float) -> void:
-	_wander_timer -= delta
-	if _wander_timer <= 0.0:
-		_pick_new_swim_direction()
+func _move_free_follow(delta: float) -> void:
+	var player := _find_player()
+	if not is_instance_valid(player):
+		_phase += delta * 0.45
+		_swim_blend = lerpf(_swim_blend, 0.0, delta * 2.5)
+		_animate_trapped(delta, _swim_blend)
+		_update_head_rig(delta, 1.0, 0.0)
+		_apply_mantle_breathing(sin(_phase * TAU) * 0.08)
+		return
 
-	if str(GameData.get_level_data().get("room_shape", "cube")) == "sphere":
-		if global_position.length() > 130.0:
-			_swim_dir = (-global_position).normalized()
+	var ship_fwd := -player.global_transform.basis.z.normalized()
+	var ship_right := player.global_transform.basis.x.normalized()
+
+	# Gathering formation WAY below the player (-26m to -40m down) and slightly forward/behind so all are clearly visible
+	var slot_offset := (
+		ship_right * (cos(_follow_orbit_angle) * _follow_orbit_radius)
+		+ ship_fwd * (sin(_follow_orbit_angle) * (_follow_orbit_radius * 0.75) + 6.0)
+		+ Vector3.DOWN * _follow_orbit_height
+	)
+	var target_pos := player.global_position + slot_offset
+	if str(GameData.get_level_data().get("room_shape", "cube")) != "sphere":
+		target_pos.x = clampf(target_pos.x, -124.0, 124.0)
+		target_pos.z = clampf(target_pos.z, -124.0, 124.0)
+		target_pos.y = clampf(target_pos.y, 8.0, 134.0)
+
+	var to_target := target_pos - global_position
+	var dist := to_target.length()
+	var is_catching_up := dist > 7.5
+
+	if is_catching_up:
+		# Actively swimming to catch up to the flock below the player
+		_swim_blend = lerpf(_swim_blend, 1.0, clampf(delta * 3.0, 0.0, 1.0))
+		_phase += delta * (cycle_rate * 0.95)
+		var thrust := _animate_trapped(delta, _swim_blend)
+		_update_head_rig(delta, 1.0, _get_swim_squeeze() * _swim_blend)
+		_apply_mantle_breathing((thrust - 0.3) * 0.08)
+
+		var swim_dir := to_target.normalized()
+		_steer_swim_attitude(swim_dir, delta * 3.6)
+		var move_speed := clampf(dist * 1.5, 10.0, 56.0) * (0.55 + thrust * 0.95)
+		global_position += swim_dir * (move_speed * delta)
 	else:
-		if absf(global_position.x) > 120.0 or absf(global_position.z) > 120.0 or global_position.y < 12.0 or global_position.y > 130.0:
-			var center := Vector3(0.0, 55.0, 0.0)
-			_swim_dir = (center - global_position).normalized()
+		# WAITING_BEHIND state:
+		# Head is unfolded in the sleek horizontal swimming posture facing forward,
+		# head breathes slowly, and tentacles float/undulate freely behind while barely moving!
+		_swim_blend = lerpf(_swim_blend, 0.0, clampf(delta * 2.2, 0.0, 1.0))
+		_phase += delta * 0.38
+		_animate_trapped(delta, _swim_blend)
+		_update_head_rig(delta, 1.0, 0.0)
+		_apply_mantle_breathing(sin(_phase * TAU) * 0.085)
 
-	# +Y is the top of the head (forward swim direction), -Z is the face/eyes (facing downward)
-	var head_forward := _swim_dir.normalized()
-	var up_ref := Vector3.UP if absf(head_forward.dot(Vector3.UP)) < 0.96 else Vector3.FORWARD
-	var right_dir := up_ref.cross(head_forward).normalized()
-	var dorsal_dir := right_dir.cross(head_forward).normalized()
-	var target_basis := Basis(right_dir, head_forward, dorsal_dir).orthonormalized()
-
-	var current_basis := global_transform.basis.orthonormalized()
-	global_transform.basis = current_basis.slerp(target_basis, turn_speed * delta).orthonormalized()
-	_apply_mantle_breathing((thrust - 0.3) * 0.09)
-
-	# Move strictly forward along the octopus's +Y head axis
-	var forward_dir := global_transform.basis.y.normalized()
-	_velocity_boost = lerpf(_velocity_boost, thrust * 2.1, delta * 9.0)
-	var current_speed := swim_speed * (0.28 + _velocity_boost)
-	global_position += forward_dir * (current_speed * delta)
+		var gentle_drift := target_pos + Vector3(
+			sin(_phase * TAU + _follow_orbit_angle) * 1.4,
+			cos(_phase * TAU * 0.75 + _follow_orbit_angle) * 1.2,
+			cos(_phase * TAU + _follow_orbit_angle) * 1.4
+		)
+		global_position = global_position.lerp(gentle_drift, delta * 1.8)
+		_steer_swim_attitude(ship_fwd, delta * 2.4)
 
 
 func _pick_new_swim_direction() -> void:

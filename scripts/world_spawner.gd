@@ -19,7 +19,7 @@ const EXO_GLBS := [
 
 const EXO_WIRE_SHADER_CODE := """
 shader_type spatial;
-render_mode unshaded, cull_disabled;
+render_mode unshaded, cull_disabled, blend_mix;
 
 uniform vec4 base_wire_color : source_color = vec4(0.03, 0.28, 0.42, 1.0);
 uniform vec4 pulse_color : source_color = vec4(0.28, 0.85, 1.0, 1.0);
@@ -52,7 +52,8 @@ void fragment() {
 	// Distance depth cue: far cages stay readable while close ones burn brightest
 	float fog_factor = smoothstep(fog_near, fog_far, cam_dist);
 	vec3 final_color = mix(wire_col, void_fog_color.rgb, fog_factor * 0.45);
-	ALBEDO = final_color + vec3(hit_flash * 2.2);
+	ALBEDO = mix(final_color, vec3(2.4, 2.8, 3.0), hit_flash);
+	ALPHA = 1.0;
 }
 """
 
@@ -327,9 +328,11 @@ func _spawn_exos() -> void:
 		var visual_scale := float(exo_profile.get("visual_scale", 1.0))
 		exo.set_meta(&"exo_destruction_type", str(exo_profile.get("destruction_type", "wire_shatter")))
 		exo.set_meta(&"exo_visual_size", size * visual_scale)
+		var outer_cage_radius := size * visual_scale * 2.45
 		if visual_type == "metaballs_cube":
 			var metaballs := _create_metaballs_cube(size, phase, exo_profile)
 			exo.add_child(metaballs)
+			outer_cage_radius = size * visual_scale * 0.72
 			var metaballs_material := metaballs.material_override as ShaderMaterial
 			hit_flash_materials.append(metaballs_material)
 			if bool(exo_profile.get("damage_heat_enabled", false)):
@@ -337,14 +340,17 @@ func _spawn_exos() -> void:
 		elif visual_type == "swaying_model":
 			var swaying_model := _create_swaying_model(exo_scene, size, phase)
 			exo.add_child(swaying_model)
+			outer_cage_radius = _compute_exo_visual_radius(swaying_model, size * 2.45)
 			_collect_hit_flash_materials(swaying_model, hit_flash_materials)
 		elif visual_type == "energy_shield_sphere":
 			var shield_sphere := _create_energy_shield_sphere(size, phase, exo_profile)
 			exo.add_child(shield_sphere)
+			outer_cage_radius = size
 			exo.call("configure_hit_ripples", shield_sphere, shield_sphere.material_override)
 		elif visual_type == "impact_shield_sphere":
 			var impact_sphere := _create_impact_shield_sphere(size, phase, exo_profile)
 			exo.add_child(impact_sphere)
+			outer_cage_radius = size * visual_scale
 			exo.call("configure_impact_shader", impact_sphere, impact_sphere.material_override)
 		else:
 			var exo_inst := exo_scene.instantiate() as Node3D
@@ -357,6 +363,7 @@ func _spawn_exos() -> void:
 				mesh_instance.set_instance_shader_parameter("hit_flash", 0.0)
 				hit_flash_instances.append(mesh_instance)
 			exo.add_child(exo_inst)
+			outer_cage_radius = _compute_exo_visual_radius(exo_inst, size * 2.55)
 
 		# 2. Inner "Ball of Light" (2-triangle camera-facing procedural glow quad)
 		var core_mi := MeshInstance3D.new()
@@ -376,6 +383,25 @@ func _spawn_exos() -> void:
 		exo.add_child(octo)
 		exo.set_meta(&"trapped_octopus", octo)
 
+		# Whole-cage 20% opaque glass flash shell sized to the true outer cage radius
+		var cage_flash_shell := MeshInstance3D.new()
+		var shell_sphere := SphereMesh.new()
+		shell_sphere.radius = outer_cage_radius * 1.02
+		shell_sphere.height = outer_cage_radius * 2.04
+		shell_sphere.radial_segments = 24
+		shell_sphere.rings = 14
+		var shell_mat := StandardMaterial3D.new()
+		shell_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		shell_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		shell_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		shell_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		shell_mat.albedo_color = Color(0.75, 0.96, 1.0, 0.0)
+		shell_sphere.material = shell_mat
+		cage_flash_shell.mesh = shell_sphere
+		cage_flash_shell.visible = false
+		exo.add_child(cage_flash_shell)
+		exo.call("configure_cage_flash_shell", cage_flash_shell, shell_mat)
+
 		hit_flash_instances.append(core_mi)
 		exo.call("configure_hit_flash", hit_flash_materials)
 		exo.call("configure_instance_hit_flash", hit_flash_instances)
@@ -383,13 +409,13 @@ func _spawn_exos() -> void:
 			exo.call("configure_damage_heat", damage_heat_materials)
 
 		var col := CollisionShape3D.new()
-		var shape := SphereShape3D.new()
+		var box_shape := BoxShape3D.new()
 		var collision_scale := float(exo_profile.get("collision_scale", 1.0))
-		shape.radius = size * 0.95 * collision_scale
-		col.shape = shape
+		var full_cage_extent := outer_cage_radius * 2.0 * collision_scale
+		box_shape.size = Vector3.ONE * full_cage_extent
+		col.shape = box_shape
 		exo.add_child(col)
-		if exo_profile.has("collision_scale"):
-			exo.call("set_hit_radius", shape.radius)
+		exo.call("set_hit_radius", outer_cage_radius * collision_scale)
 
 		add_child(exo)
 		_exos.append({
@@ -403,6 +429,23 @@ func _collect_hit_flash_materials(root: Node3D, materials: Array[ShaderMaterial]
 		var material := (child as MeshInstance3D).material_override as ShaderMaterial
 		if is_instance_valid(material) and not materials.has(material):
 			materials.append(material)
+
+
+func _compute_exo_visual_radius(root: Node3D, fallback: float) -> float:
+	var max_r := 0.0
+	for child in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := child as MeshInstance3D
+		if not is_instance_valid(mi.mesh):
+			continue
+		var aabb := mi.mesh.get_aabb()
+		var scale_factor := maxf(absf(root.scale.x), maxf(absf(root.scale.y), absf(root.scale.z)))
+		var corner := Vector3(
+			maxf(absf(aabb.position.x), absf(aabb.end.x)),
+			maxf(absf(aabb.position.y), absf(aabb.end.y)),
+			maxf(absf(aabb.position.z), absf(aabb.end.z))
+		) * scale_factor
+		max_r = maxf(max_r, corner.length() * 0.85)
+	return maxf(max_r, fallback)
 
 
 func _create_metaballs_cube(size: float, phase: float, exo_profile: Dictionary) -> MeshInstance3D:
@@ -581,7 +624,7 @@ func destroy_target(target: Area3D) -> void:
 			_spawn_polygon_inferno(pos, exo_visual_size)
 		else:
 			SFX.play("exo_shatter", -1.5, 0.12)
-			_spawn_exo_vertex_shatter(pos)
+			_spawn_exo_glass_shards(pos, exo_visual_size)
 		_exos_destroyed += 1
 		if _exos_destroyed >= _exos_total:
 			_spawn_final_exo_shockwave(pos)
@@ -935,6 +978,48 @@ func _spawn_exo_vertex_shatter(pos: Vector3) -> void:
 	, 0.0, 1.0, 1.45)
 	tw.tween_callback(root.queue_free)
 
+
+func _spawn_exo_glass_shards(pos: Vector3, visual_size: float) -> void:
+	var root := Node3D.new()
+	get_tree().current_scene.add_child(root)
+	root.global_position = pos
+
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = Color(0.75, 0.96, 1.0, 0.85)
+
+	var spread := maxf(visual_size * 0.75, 2.2)
+	var shards: Array[Dictionary] = []
+	for i in range(28):
+		var mi := MeshInstance3D.new()
+		var quad := QuadMesh.new()
+		var s := _rng.randf_range(1.6, 3.8) * clampf(visual_size / 4.0, 0.75, 1.5)
+		quad.size = Vector2(s, s)
+		quad.material = mat
+		mi.mesh = quad
+		root.add_child(mi)
+		mi.position = Vector3(_rng.randf_range(-spread, spread), _rng.randf_range(-spread, spread), _rng.randf_range(-spread, spread))
+		mi.rotation = Vector3(_rng.randf() * TAU, _rng.randf() * TAU, _rng.randf() * TAU)
+		var vel := Vector3(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-0.4, 0.9), _rng.randf_range(-1.0, 1.0)).normalized() * _rng.randf_range(18.0, 44.0)
+		var spin := Vector3(_rng.randf_range(-8.0, 8.0), _rng.randf_range(-8.0, 8.0), _rng.randf_range(-8.0, 8.0))
+		shards.append({ "n": mi, "v": vel, "s": spin })
+
+	var tw := root.create_tween()
+	tw.tween_method(func(t: float) -> void:
+		mat.albedo_color.a = lerpf(0.9, 0.0, pow(t, 1.4))
+		for item in shards:
+			var n: MeshInstance3D = item["n"]
+			if is_instance_valid(n):
+				var v: Vector3 = item["v"]
+				n.position += v * 0.016
+				v.y -= 24.0 * 0.016
+				item["v"] = v
+				n.rotation += (item["s"] as Vector3) * 0.016
+				n.scale = Vector3.ONE * lerpf(1.0, 0.25, t)
+	, 0.0, 1.0, 1.25)
+	tw.tween_callback(root.queue_free)
 
 
 func _spawn_explosion_shards(pos: Vector3, col: Color, radius: float) -> void:
