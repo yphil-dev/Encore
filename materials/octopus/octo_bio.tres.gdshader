@@ -7,7 +7,7 @@ uniform vec4 pulse_color : source_color = vec4(1.0, 0.25, 0.75, 1.0); // Hot pin
 
 uniform float rim_power : hint_range(0.5, 2.0) = 0.4;
 uniform float rim_intensity : hint_range(0.0, 1.0) = 0.1;
-uniform float pulse_speed : hint_range(0.1, 10.0) = 0.8;
+uniform float pulse_speed : hint_range(0.1, 10.0) = 0.08;
 uniform float ring_thickness : hint_range(0.01, 0.5) = 0.08;
 uniform float pulse_rarity : hint_range(0.0, 0.99) = 0.42; // Higher = rarer pulses
 uniform float time_offset = 0.0; // Set a random value per octopus instance so they don't sync
@@ -39,8 +39,8 @@ void fragment() {
 	float roll = hash11(cycle_id * 17.31);
 	float active = step(pulse_rarity, roll);
 
-	// Travel across the mesh's local Y span (-2.0 to +2.0) and isolate a thin ring
-	float ring_y = mix(-2.0, 2.0, cycle_progress);
+	// Travel downward from head (+2.0) to tentacle tips (-2.0)
+	float ring_y = mix(2.0, -2.0, cycle_progress);
 	float dist_to_ring = abs(local_pos.y - ring_y);
 	float thin_ring = (1.0 - smoothstep(0.0, ring_thickness, dist_to_ring)) * active;
 

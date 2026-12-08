@@ -3,6 +3,7 @@
 [ext_resource type="PackedScene" uid="uid://diffhotlkb8q2" path="res://models/octopus.glb" id="1_o2tub"]
 [ext_resource type="Script" uid="uid://6uk4pgbqeqb3" path="res://scripts/octopus.gd" id="2_w6hxi"]
 [ext_resource type="Material" uid="uid://ktc33c02m2yj" path="res://materials/octopus/tentacle.tres" id="3_fhwgg"]
+[ext_resource type="Material" uid="uid://e8emtg2fqtoe" path="res://materials/octopus/octo_bio.tres" id="4_ionst"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_yra1r"]
 albedo_color = Color(0.3686127, 0.24161157, 4.813075e-08, 1)
@@ -16,31 +17,31 @@ surface_material_override/1 = ExtResource("3_fhwgg")
 
 [node name="TentacleMesh_001" parent="HeadSkel/TentacleSkel_001/Skeleton3D" parent_id_path=PackedInt32Array(1896692500) index="0" unique_id=465969242]
 surface_material_override/0 = SubResource("StandardMaterial3D_yra1r")
-surface_material_override/1 = ExtResource("3_fhwgg")
+surface_material_override/1 = ExtResource("4_ionst")
 
 [node name="TentacleMesh_002" parent="HeadSkel/TentacleSkel_002/Skeleton3D" parent_id_path=PackedInt32Array(1245679586) index="0" unique_id=1201368738]
 surface_material_override/0 = SubResource("StandardMaterial3D_yra1r")
-surface_material_override/1 = ExtResource("3_fhwgg")
+surface_material_override/1 = ExtResource("4_ionst")
 
 [node name="TentacleMesh_003" parent="HeadSkel/TentacleSkel_003/Skeleton3D" parent_id_path=PackedInt32Array(514990660) index="0" unique_id=883026151]
 surface_material_override/0 = SubResource("StandardMaterial3D_yra1r")
-surface_material_override/1 = ExtResource("3_fhwgg")
+surface_material_override/1 = ExtResource("4_ionst")
 
 [node name="TentacleMesh_004" parent="HeadSkel/TentacleSkel_004/Skeleton3D" parent_id_path=PackedInt32Array(1892708516) index="0" unique_id=1939962097]
 surface_material_override/0 = SubResource("StandardMaterial3D_yra1r")
-surface_material_override/1 = ExtResource("3_fhwgg")
+surface_material_override/1 = ExtResource("4_ionst")
 
 [node name="TentacleMesh_005" parent="HeadSkel/TentacleSkel_005/Skeleton3D" parent_id_path=PackedInt32Array(459033946) index="0" unique_id=457366310]
 surface_material_override/0 = SubResource("StandardMaterial3D_yra1r")
-surface_material_override/1 = ExtResource("3_fhwgg")
+surface_material_override/1 = ExtResource("4_ionst")
 
 [node name="TentacleMesh_006" parent="HeadSkel/TentacleSkel_006/Skeleton3D" parent_id_path=PackedInt32Array(1755738097) index="0" unique_id=384465483]
 surface_material_override/0 = SubResource("StandardMaterial3D_yra1r")
-surface_material_override/1 = ExtResource("3_fhwgg")
+surface_material_override/1 = ExtResource("4_ionst")
 
 [node name="TentacleMesh_007" parent="HeadSkel/TentacleSkel_007/Skeleton3D" parent_id_path=PackedInt32Array(1629802694) index="0" unique_id=1070752219]
 surface_material_override/0 = SubResource("StandardMaterial3D_yra1r")
-surface_material_override/1 = ExtResource("3_fhwgg")
+surface_material_override/1 = ExtResource("4_ionst")
 
 [node name="Head" parent="HeadSkel/Skeleton3D" parent_id_path=PackedInt32Array(1467032515) index="1" unique_id=1892325238]
-surface_material_override/0 = ExtResource("3_fhwgg")
+surface_material_override/0 = ExtResource("4_ionst")
