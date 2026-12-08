@@ -14,10 +14,6 @@ const RELEASE_DRIFT_DURATION := 0.45
 const FLOCK_GROUP := &"freed_octopus"
 const SHIP_CLEARANCE := 5.5
 const HEAD_AIM_LIMIT := 32.0 * PI / 180.0
-const SHOULDER_RESPONSE := 25.0
-const TIP_RESPONSE := 6.5
-const ARM_GESTURE_LAG := 0.62
-const ARM_MAX_STRAIN := 0.24
 const IDLE_DRIFT_RADIUS := 1.1
 const IDLE_DRIFT_RATE := 0.26
 
@@ -63,20 +59,11 @@ var _skeletons: Array[Skeleton3D] = []
 var _rest_poses: Dictionary = {} # Skeleton3D -> Array[Quaternion]
 var _hinge_axes: Dictionary = {} # Skeleton3D -> Array[Vector3]
 var _sway_axes: Dictionary = {} # Skeleton3D -> Array[Vector3]
-class ArmGeometry:
-	var offsets := PackedVector3Array()
-	var scales := PackedVector3Array()
-	var arc := PackedFloat32Array()
+var _twist_axes: Dictionary = {} # Skeleton3D -> Array[Vector3]
 
-var _arm_geometry: Array[ArmGeometry] = []
 var _arm_phases: Array[float] = []
 var _arm_scales: Array[float] = []
-var _arm_chain_dirs: Array = [] # Lagged forward axes per bone, in world or tunnel space.
-var _arm_bend_state: Array[PackedVector3Array] = []
-var _arm_rng := RandomNumberGenerator.new()
-var _gesturing_arms := Vector2i(-1, -1)
-var _arm_gesture_age := 0.0
-var _arm_gesture_duration := 0.0
+var _arm_brains: Array[Dictionary] = []
 var _prev_head_pos: Vector3 = Vector3.ZERO
 var _head_vel: Vector3 = Vector3.ZERO
 
@@ -150,30 +137,26 @@ func _collect_skeletons(node: Node) -> void:
 		_skeletons.append(skel)
 		_arm_phases.append(_rng.randf_range(-0.14, 0.14))
 		_arm_scales.append(_rng.randf_range(0.78, 1.24))
-		_arm_bias.append(_rng.randf_range(-0.05, 0.05))
-		var geometry := ArmGeometry.new()
-		var rest_length := 0.0
-		var init_dirs: Array[Vector3] = []
-		for b in range(skel.get_bone_count()):
-			var offset := skel.get_bone_pose_position(b)
-			if b > 0:
-				rest_length += offset.length()
-			geometry.offsets.append(offset)
-			geometry.scales.append(skel.get_bone_pose_scale(b))
-			geometry.arc.append(rest_length)
-			init_dirs.append(Vector3.ZERO)
-		if rest_length > 0.0:
-			for b in range(geometry.arc.size()):
-				geometry.arc[b] /= rest_length
-		_arm_geometry.append(geometry)
-		_arm_chain_dirs.append(init_dirs)
-		var initial_bends := PackedVector3Array()
-		initial_bends.resize(skel.get_bone_count())
-		_arm_bend_state.append(initial_bends)
+		_arm_bias.append(_rng.randf_range(-0.035, 0.045))
+		_arm_brains.append({
+			"phase": _rng.randf_range(0.0, TAU),
+			"sway_phase": _rng.randf_range(0.0, TAU),
+			"twist_phase": _rng.randf_range(0.0, TAU),
+			"speed": _rng.randf_range(0.45, 0.75),
+			"target_speed": _rng.randf_range(0.45, 0.75),
+			"spread": _rng.randf_range(0.18, 0.42),
+			"target_spread": _rng.randf_range(0.18, 0.45),
+			"wave_amp": _rng.randf_range(0.32, 0.46),
+			"sway_amp": _rng.randf_range(0.26, 0.40),
+			"spatial_freq": _rng.randf_range(2.25, 2.85),
+			"lateral_freq": _rng.randf_range(1.75, 2.35),
+			"timer": _rng.randf_range(0.6, 2.8),
+		})
 
 		var rests: Array[Quaternion] = []
 		var hinges: Array[Vector3] = []
 		var sways: Array[Vector3] = []
+		var twists: Array[Vector3] = []
 
 		var root_octo := to_local(skel.global_transform * skel.get_bone_global_pose(0).origin)
 		var tip_octo := to_local(skel.global_transform * skel.get_bone_global_pose(skel.get_bone_count() - 1).origin)
@@ -194,10 +177,12 @@ func _collect_skeletons(node: Node) -> void:
 			var inv_basis := bone_global_basis.inverse()
 			hinges.append((inv_basis * (global_transform.basis * hinge_octo)).normalized())
 			sways.append((inv_basis * (global_transform.basis * radial_octo)).normalized())
+			twists.append((inv_basis * (global_transform.basis * arm_dir_octo)).normalized())
 
 		_rest_poses[skel] = rests
 		_hinge_axes[skel] = hinges
 		_sway_axes[skel] = sways
+		_twist_axes[skel] = twists
 
 	for child in node.get_children():
 		_collect_skeletons(child)
@@ -477,106 +462,96 @@ func _get_swim_thrust() -> float:
 	return sin(((base_t - 0.42) / 0.26) * PI) if base_t >= 0.42 and base_t <= 0.68 else 0.0
 
 
-func _advance_arm_gesture(delta: float) -> void:
-	_arm_gesture_age += delta
-	if _gesturing_arms.x >= 0 and _arm_gesture_age < _arm_gesture_duration + ARM_GESTURE_LAG + 0.10:
-		return
-	var count := _skeletons.size()
-	var first := _arm_rng.randi_range(0, count - 1)
-	if count > 1 and first == _gesturing_arms.x:
-		first = (first + _arm_rng.randi_range(1, count - 1)) % count
-	var second := -1
-	if count > 1 and _arm_rng.randf() < 0.35:
-		second = (first + _arm_rng.randi_range(1, count - 1)) % count
-	_gesturing_arms = Vector2i(first, second)
-	_arm_gesture_duration = _arm_rng.randf_range(1.45, 2.35)
-	_arm_gesture_age = -_arm_rng.randf_range(0.2, 0.65)
-
-
-func _sample_arm_gesture(distance: float, onset: float) -> float:
-	var progress := (_arm_gesture_age - onset - distance * ARM_GESTURE_LAG) / _arm_gesture_duration
-	if progress <= 0.0 or progress >= 1.0:
-		return 0.0
-	if progress < 0.30:
-		return -smoothstep(0.0, 0.30, progress)
-	if progress < 0.66:
-		return lerpf(-1.0, 1.0, smoothstep(0.30, 0.66, progress))
-	return 1.0 - smoothstep(0.66, 1.0, progress)
-
-
 func _animate_trapped(delta: float, swim_blend: float = 0.0) -> float:
-	if _skeletons.is_empty():
-		return _get_swim_thrust()
-	_advance_arm_gesture(delta)
-	var tracking_basis := _steering_frame().transposed() * global_basis.orthonormalized()
-	var into_body := tracking_basis.transposed()
+	var vertical_drag := clampf(-_head_vel.y / maxf(1.0, cage_radius * 1.5), -1.0, 1.0)
 
 	for s_idx in range(_skeletons.size()):
 		var skel := _skeletons[s_idx]
 		var rests: Array = _rest_poses[skel]
 		var hinges: Array = _hinge_axes[skel]
 		var sways: Array = _sway_axes[skel]
-		var geometry := _arm_geometry[s_idx]
-		var chain_dirs: Array = _arm_chain_dirs[s_idx]
-		var bends := _arm_bend_state[s_idx]
+		var twists: Array = _twist_axes[skel]
+		var brain: Dictionary = _arm_brains[s_idx]
 		var bone_count := skel.get_bone_count()
-		var active := s_idx == _gesturing_arms.x or s_idx == _gesturing_arms.y
-		var onset := 0.10 if s_idx == _gesturing_arms.y else 0.0
+		var count := float(maxi(1, bone_count))
+
+		brain["timer"] = float(brain["timer"]) - delta
+		if float(brain["timer"]) <= 0.0:
+			brain["timer"] = _rng.randf_range(1.6, 3.6)
+			brain["target_speed"] = _rng.randf_range(0.38, 0.68)
+			brain["target_spread"] = _rng.randf_range(0.18, 0.44)
+
+		brain["speed"] = lerpf(float(brain["speed"]), float(brain["target_speed"]), delta * 1.1)
+		brain["spread"] = lerpf(float(brain["spread"]), float(brain["target_spread"]), delta * 1.1)
+		brain["phase"] = float(brain["phase"]) + delta * float(brain["speed"]) * TAU
+		brain["sway_phase"] = float(brain["sway_phase"]) + delta * float(brain["speed"]) * 0.79 * TAU
+		brain["twist_phase"] = float(brain["twist_phase"]) + delta * float(brain["speed"]) * 0.53 * TAU
+
+		var arm_phase := float(brain["phase"])
+		var sway_phase := float(brain["sway_phase"])
+		var twist_phase := float(brain["twist_phase"])
+		var spread := float(brain["spread"])
+		var wave_amp := float(brain["wave_amp"])
+		var sway_amp := float(brain["sway_amp"])
+		var freq := float(brain["spatial_freq"])
+		var lat_freq := float(brain["lateral_freq"])
 		var amp := _arm_scales[s_idx]
-		var bias := _arm_bias[s_idx]
 
-		var root_local := to_local(skel.global_transform * geometry.offsets[0])
-		var radial_local := Vector3(root_local.x, 0.0, root_local.z).normalized()
-		if radial_local.is_zero_approx():
-			radial_local = Vector3.RIGHT
-		var tangent_local := Vector3.DOWN.cross(radial_local).normalized()
-		var leading_axis := tracking_basis.y if _head_heading.is_zero_approx() else _head_heading
-		var segment_length_scale := 1.0
-		var parent_width := 1.0
+		var arm_t := fmod(_phase + _arm_phases[s_idx] + 1.0, 1.0)
+		var bell_open := 0.0
+		if arm_t < 0.42:
+			bell_open = sin((arm_t / 0.42) * PI * 0.5)
+		elif arm_t < 0.64:
+			bell_open = cos(((arm_t - 0.42) / 0.22) * PI * 0.5)
 
+		var prev_total_radial := 0.0
+		var prev_total_lateral := 0.0
 		for b in range(bone_count):
-			var next := mini(b + 1, bone_count - 1)
-			var t := float(geometry.arc[b])
-			var segment_center := (t + geometry.arc[next]) * 0.5
-			var proximal := 1.0 - smoothstep(0.12, 0.59, segment_center)
-			var distal := smoothstep(0.42, 0.95, t)
-			var gesture := amp * _sample_arm_gesture(segment_center, onset) if active else 0.0
-			var curl_weight := clampf((geometry.arc[next] - t) * float(bone_count - 1), 0.28, 1.5)
-			var fan := lerpf(0.13, 0.03, swim_blend) * proximal - 0.07 * distal
-			var target_bend := Vector3(
-				fan - gesture * (0.20 * proximal - 0.10 * distal),
-				bias * (proximal + 0.45 * distal) + gesture * bias * (0.5 + distal),
-				0.0
-			) * curl_weight
+			var t := float(b) / count
+			var is_passive_tip := (b >= bone_count - 2)
+			var rest_radial := 0.0
+			var rest_lateral := 0.0
+			var axial_twist := 0.0
 
-			# Steering and a proximal gesture arrive first at the shoulder; the end follows.
-			var response := lerpf(SHOULDER_RESPONSE, TIP_RESPONSE, smoothstep(0.0, 1.0, t))
-			var follow_weight := 1.0 - exp(-response * delta)
-			var old_axis: Vector3 = chain_dirs[b]
-			var first_pose := old_axis.is_zero_approx()
-			if first_pose:
-				old_axis = leading_axis
-			var trailing_axis := old_axis.lerp(leading_axis, follow_weight).normalized()
-			if trailing_axis.is_zero_approx():
-				trailing_axis = old_axis
-			chain_dirs[b] = trailing_axis
-			var turn_bend := into_body * leading_axis.cross(trailing_axis)
-			leading_axis = old_axis
+			if is_passive_tip:
+				# The tips counter-relax rather than initiating a new bend.
+				rest_radial = -prev_total_radial * 0.35
+				rest_lateral = -prev_total_lateral * 0.35
+			else:
+				var drive_envelope := sin(clampf((t + 0.12) / 0.92, 0.0, 1.0) * PI)
+				var s_posture := sin(t * TAU * 1.5) * (spread * 0.22 + vertical_drag * 0.18)
+				var radial_s_wave := sin(arm_phase - t * TAU * maxf(freq, 2.35)) * (wave_amp * 0.95) * drive_envelope * amp
+				var lateral_s_wave := (
+					cos(sway_phase - t * TAU * maxf(lat_freq, 2.0)) * (sway_amp * 0.9)
+					+ sin(sway_phase * 1.35 - t * TAU * 3.1) * (sway_amp * 0.35)
+				) * drive_envelope * amp
+				rest_radial = s_posture + radial_s_wave
+				rest_lateral = lateral_s_wave
+				axial_twist = sin(twist_phase - t * TAU * 1.8) * 0.15 * drive_envelope
 
-			target_bend += Vector3(turn_bend.dot(tangent_local), turn_bend.dot(radial_local), 0.0).limit_length(0.10)
-			var filtered := target_bend if first_pose else bends[b].lerp(target_bend, follow_weight)
-			bends[b] = filtered
-			var bend := Quaternion(hinges[b] as Vector3, filtered.x) * Quaternion(sways[b] as Vector3, filtered.y)
+			prev_total_radial = rest_radial
+			prev_total_lateral = rest_lateral
+			var swim_radial := 0.0
+			var swim_lateral := 0.0
+			if swim_blend > 0.001:
+				if is_passive_tip:
+					swim_radial = -prev_total_radial * 0.3
+					swim_lateral = -prev_total_lateral * 0.3
+				else:
+					var scoop_s := bell_open * 0.14 * amp * sin(t * TAU * 1.25)
+					var s_wave := sin((arm_t * 2.0 - t * 2.1) * TAU) * 0.14 * (0.4 + bell_open * 0.6) * amp
+					swim_radial = scoop_s + s_wave
+					swim_lateral = cos((arm_t * 2.0 - t * 2.1 + 0.25) * TAU) * 0.06 * (0.35 + bell_open * 0.65) * 0.95
+
+			var final_radial := lerpf(rest_radial, swim_radial, swim_blend)
+			var final_lateral := lerpf(rest_lateral, swim_lateral, swim_blend)
+			var final_twist := lerpf(axial_twist, 0.0, swim_blend)
+			var bend := (
+				Quaternion(hinges[b] as Vector3, final_radial)
+				* Quaternion(sways[b] as Vector3, final_lateral)
+				* Quaternion(twists[b] as Vector3, final_twist)
+			)
 			skel.set_bone_pose_rotation(b, (rests[b] as Quaternion) * bend)
-
-			# Change segment length, not root position. Counter-scale width in the local X/Z plane.
-			skel.set_bone_pose_position(b, geometry.offsets[b] * segment_length_scale)
-			segment_length_scale = 1.0 + ARM_MAX_STRAIN * gesture * proximal
-			var width := 1.0 / sqrt(segment_length_scale)
-			var width_ratio := width / parent_width
-			skel.set_bone_pose_scale(b, geometry.scales[b] * Vector3(width_ratio, 1.0, width_ratio))
-			parent_width = width
-		_arm_bend_state[s_idx] = bends
 
 	return _get_swim_thrust()
 
@@ -640,9 +615,6 @@ func begin_tunnel_escape(tunnel: Node3D) -> bool:
 	remove_from_group(FLOCK_GROUP)
 	var into_tunnel := tunnel.global_basis.orthonormalized().transposed()
 	_head_heading = into_tunnel * _head_heading
-	for chain: Array in _arm_chain_dirs:
-		for i in range(chain.size()):
-			chain[i] = into_tunnel * (chain[i] as Vector3)
 	reparent(tunnel)
 	return true
 
@@ -690,11 +662,13 @@ func _move_free_follow(delta: float) -> void:
 		return
 
 	var desired_velocity := Vector3.ZERO
+	var effort := 0.0
 	if is_instance_valid(player):
 		var ship_basis := player.global_transform.basis.orthonormalized()
 		var waypoint := _flock_waypoint(player, ship_basis)
 		var to_waypoint := waypoint - global_position
 		desired_velocity = ship_velocity + (to_waypoint * 1.6).limit_length(swim_speed)
+		effort = smoothstep(2.0, 14.0, to_waypoint.length())
 
 	# Avoidance picks a heading; it must not add a sideways shove after the turn.
 	desired_velocity = _avoid_ship_on_step(desired_velocity, player, ship_velocity, delta)
@@ -704,7 +678,6 @@ func _move_free_follow(delta: float) -> void:
 		global_position = next
 	else:
 		_motion_velocity = Vector3.ZERO
-	var effort := smoothstep(0.5, swim_speed, _motion_velocity.length())
 	var target_blend := lerpf(0.25, 1.0, effort) if is_instance_valid(player) else 0.0
 	_swim_blend = lerpf(_swim_blend, target_blend, 1.0 - exp(-3.5 * delta))
 	_advance_phase(delta, lerpf(0.52, cycle_rate * 1.1, effort))

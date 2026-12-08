@@ -837,17 +837,6 @@ func _update_reticle(delta: float) -> void:
 	var active_target := _aim_candidate if is_instance_valid(_aim_candidate) else _locked_target
 	var has_target := is_instance_valid(active_target)
 
-	# Gently glide toward the target sightline inside the aim cone so it reads as an active gunsight
-	var desired_local_pos := Vector3(0.0, 0.0, -14.0)
-	if has_target:
-		var local_target := camera.to_local(active_target.global_position)
-		if local_target.z < -1.0:
-			var projected := Vector2(local_target.x, local_target.y) * (14.0 / -local_target.z)
-			projected = projected.limit_length(0.95)
-			desired_local_pos.x = projected.x
-			desired_local_pos.y = projected.y
-	_reticle_root.position = _reticle_root.position.lerp(desired_local_pos, 18.0 * delta)
-
 	# Color reflects weapon state: cool mint-green -> warm amber as heat rises -> crisp target crimson -> dim grey on overheat
 	var target_col := Color(0.45, 0.45, 0.5, 0.65)
 	if not _laser_overheated:
