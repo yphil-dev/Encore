@@ -222,18 +222,15 @@ func liberate() -> void:
 	_free_state = FreeState.CELEBRATE
 	_celebrate_elapsed = 0.0
 	_celebrate_offset = 0.0
-	var flat_eye := Vector3(release_pose.basis.z.x, 0.0, release_pose.basis.z.z)
-	if flat_eye.length_squared() < 0.0001:
-		flat_eye = Vector3.FORWARD
-	_celebrate_basis = Basis.looking_at(flat_eye.normalized(), Vector3.UP, true)
-
+	_celebrate_basis = release_pose.basis.orthonormalized()
 	_celebrate_entry_speed = maxf(_motion_velocity.dot(_celebrate_basis.y), 0.0)
 	_celebrate_spin_dir = 1.0 if _rng.randf() > 0.5 else -1.0
 
+	top_level = false
 	var scene_root := get_tree().current_scene
 	if is_instance_valid(scene_root) and get_parent() != scene_root:
-		reparent(scene_root)
-	top_level = false
+		get_parent().remove_child(self)
+		scene_root.add_child(self)
 	global_position = release_pose.origin
 	global_basis = _celebrate_basis
 	scale = _base_scale
@@ -977,9 +974,14 @@ func _update_celebration(delta: float, player: Node3D, ship_velocity: Vector3) -
 	var eased := smoothstep(0.0, 1.0, progress)
 	var offset := drift + 2.2 * eased
 	var dance_velocity := _celebrate_basis.y * ((offset - _celebrate_offset) / maxf(delta, 0.0001))
+	var aim_dir := (player.global_position - global_position).slide(Vector3.UP) if is_instance_valid(player) else Vector3(_celebrate_basis.z.x, 0.0, _celebrate_basis.z.z)
+	if aim_dir.length_squared() < 0.0001:
+		aim_dir = Vector3.FORWARD
+	var target_upright := Basis.looking_at(aim_dir.normalized(), Vector3.UP, true)
+	var leveled_basis := _celebrate_basis.slerp(target_upright, eased).orthonormalized()
 	var spin := Basis(Vector3.UP, _celebrate_spin_dir * TAU * 2.0 * eased)
 	var saved_scale := scale
-	global_basis = _celebrate_basis * spin
+	global_basis = leveled_basis * spin
 	scale = saved_scale
 	var next := global_position + dance_velocity * delta
 	if _ship_step_is_clear(dance_velocity, player, ship_velocity, delta) and _free_step_clears_tunnel(next):
@@ -993,7 +995,7 @@ func _update_celebration(delta: float, player: Node3D, ship_velocity: Vector3) -
 	_apply_mantle_breathing(sin(_phase * TAU * 2.0) * lerpf(0.07, 0.14, envelope), delta)
 
 	if _celebrate_elapsed >= CELEBRATION_DURATION:
-		_motion_velocity = Vector3.ZERO
+		_motion_velocity = dance_velocity * 0.35
 		_free_state = FreeState.FOLLOW_FLOCK
 
 
