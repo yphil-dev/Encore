@@ -4,7 +4,7 @@ const DRONE_ROSTER := [
 	{ "name": "eye",  "path": "res://scenes/enemies/eye.tscn",  "scale_mult": 1.00 },
 	{ "name": "quad", "path": "res://scenes/enemies/quad.tscn", "scale_mult": 0.90 },
 	{ "name": "wing", "path": "res://scenes/enemies/wing.tscn", "scale_mult": 0.68 },
-	{ "name": "tank", "path": "res://scenes/enemies/tank.tscn", "scale_mult": 0.56 },
+	# { "name": "tank", "path": "res://scenes/enemies/tank.tscn", "scale_mult": 0.56 },
 ]
 
 @onready var _pivot_2: Node3D = $Pivot2

@@ -114,6 +114,7 @@ func _ready() -> void:
 	_orbit_dir = 1.0 if _rng.randf() > 0.5 else -1.0
 	_orbit_basis = _random_tilted_orbit_basis()
 	_collect_skeletons(self)
+	_apply_random_shader_offset(self, _rng.randf_range(0.0, 250.0))
 	if is_trapped and is_instance_valid(_cage_exo):
 		global_position = _cage_exo.global_position + _cage_orbit_offset(cage_radius * IDLE_DRIFT_RADIUS)
 	_prev_head_pos = global_position
@@ -1026,3 +1027,10 @@ func _pick_new_swim_direction() -> void:
 	_wander_timer = _rng.randf_range(2.8, 5.8)
 	var dir := Vector3(_rng.randf_range(-0.35, 0.35), _rng.randf_range(-0.25, 0.35), _rng.randf_range(-1.0, -0.45)).normalized()
 	_swim_dir = dir if dir.length_squared() > 0.01 else Vector3.FORWARD
+
+
+func _apply_random_shader_offset(node: Node, offset: float) -> void:
+	if node is GeometryInstance3D:
+		(node as GeometryInstance3D).set_instance_shader_parameter(&"time_offset", offset)
+	for child in node.get_children():
+		_apply_random_shader_offset(child, offset)

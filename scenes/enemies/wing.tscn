@@ -18,5 +18,13 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.5095296, -0.57632995, -1.9
 [node name="Right" type="Marker3D" parent="Muzzle" index="1" unique_id=1546394134]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.5447516, -0.57632995, -1.9658802)
 
-[node name="Exhaust" parent="." index="2" unique_id=69311290 instance=ExtResource("3_j5ic1")]
+[node name="Exhaust" type="Node3D" parent="." index="2" unique_id=385260125]
+
+[node name="Center" parent="Exhaust" index="0" unique_id=69311290 instance=ExtResource("3_j5ic1")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1.491633, 0, 0, 4.356025)
+
+[node name="Left" parent="Exhaust" index="1" unique_id=30303929 instance=ExtResource("3_j5ic1")]
+transform = Transform3D(0.9659258, 0.06698729, -0.37290826, -0.25881907, 0.25, -1.3917127, 0, 0.9659258, 0.386063, -2.312087, 0, 2.8523393)
+
+[node name="Right" parent="Exhaust" index="2" unique_id=251729526 instance=ExtResource("3_j5ic1")]
+transform = Transform3D(0.033502817, 0.96764666, 0.3730199, -0.25896007, 0.2500748, -1.3916245, -0.9653068, -0.033502813, 0.38627344, 2.312, 0, 2.852)

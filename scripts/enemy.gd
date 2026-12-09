@@ -137,7 +137,7 @@ func _physics_process(delta: float) -> void:
 		_update_attack_burst(delta)
 
 	# Back off after taking a hit
-	if _retreat_timer > 0.0 and not _is_tank and attack_mode != "eye":
+	if _retreat_timer > 0.0 and not _is_tank and attack_mode != "eye" and attack_mode != "patrol_and_defend":
 		_retreat_timer -= delta
 		var away := (-dir + Vector3(0.0, 0.25, 0.0)).normalized()
 		_vel = _vel.lerp(away * (speed * 0.85), 4.5 * delta)
@@ -763,7 +763,7 @@ func register_hit(impact_from: Vector3, amount: int = 1) -> void:
 	if is_instance_valid(_model_root) and _model_root.has_method("on_host_hit"):
 		_model_root.call("on_host_hit", impact_from)
 
-	if attack_mode == "eye" or _is_tank:
+	if attack_mode == "eye" or attack_mode == "patrol_and_defend" or _is_tank:
 		_retreat_timer = 0.0
 		return
 

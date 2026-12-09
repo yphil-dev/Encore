@@ -9,12 +9,12 @@ uniform float base_alpha : hint_range(0.05, 1.0, 0.01) = 0.35;
 uniform float rim_power : hint_range(0.5, 5.0, 0.1) = 2.0;
 uniform float rim_intensity : hint_range(0.0, 2.0, 0.05) = 0.85;
 uniform float cycle_seconds : hint_range(1.0, 20.0, 0.5) = 5.0; // Total seconds per cycle
-uniform float sweep_duration : hint_range(0.3, 5.0, 0.1) = 1.8; // Seconds it takes the ring to travel head -> tips
+uniform float sweep_duration : hint_range(0.3, 5.0, 0.1) = 3.8; // Seconds it takes the ring to travel head -> tips
 uniform float sweep_top : hint_range(-2.0, 5.0, 0.1) = 1.0;
 uniform float sweep_bottom : hint_range(-10.0, 2.0, 0.1) = -2.5;
 uniform float ring_thickness : hint_range(0.02, 0.8, 0.01) = 0.14;
 uniform float pulse_rarity : hint_range(0.0, 0.95, 0.01) = 0.30; // 0.0 = every cycle, 0.35 = ~65% of cycles
-uniform float time_offset = 0.0;
+instance uniform float time_offset = 0.0;
 uniform float roughness_val : hint_range(0.0, 1.0, 0.01) = 0.15;
 uniform float metallic_val : hint_range(0.0, 1.0, 0.01) = 0.1;
 
