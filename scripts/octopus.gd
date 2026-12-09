@@ -7,15 +7,28 @@ extends Node3D
 @export var cage_radius: float = 0.85
 
 enum TrappedState { IDLE, PACE_AROUND, LOOK_AT_PLAYER }
-enum FreeState { CELEBRATE, FOLLOW_FLOCK }
+enum FreeState { CELEBRATE, FOLLOW_FLOCK, ALIGN_HOVER, HOVER }
 
 const CELEBRATION_DURATION := 1.6
 const RELEASE_DRIFT_DURATION := 0.45
 const FLOCK_GROUP := &"freed_octopus"
 const SHIP_CLEARANCE := 5.5
-const FLOCK_LANE_CLEARANCE := 6.5
+
+const FLOCK_LANE_CLEARANCE: float = 3.2
+const FLOCK_SCREEN_SLOTS: int = 3
+
+@export_group("Flock Formation")
+@export var flock_height_offset: float = -35.0
+@export var flock_height_row_step: float = -1.5
+@export var flock_follow_distance: float = -22.0
+@export var flock_follow_row_step: float = -7.0
+@export var flock_side_spread: float = 7.0
+
 const FLOCK_MAX_DIVE := 0.24
 const FLOCK_MAX_CLIMB := 0.40
+const FLOCK_HOVER_ARRIVAL := 1.2
+const FLOCK_HOVER_ROLL_TIME := 2.8
+const FLOCK_THRUST_DELAY := 0.5
 const HEAD_AIM_LIMIT := 32.0 * PI / 180.0
 const IDLE_DRIFT_RADIUS := 1.1
 const IDLE_DRIFT_RATE := 0.26
@@ -29,9 +42,18 @@ var _celebrate_entry_speed: float = 0.0
 var _celebrate_spin_dir: float = 1.0
 var _motion_velocity: Vector3 = Vector3.ZERO
 var _flock_slot: int = -1
+var _hover_ship_heading := Vector3.FORWARD
+var _hover_roll_time := 0.0
+var _hover_roll_sign := 1.0
+var _hover_blink_pending := false
 var _room_ray := PhysicsRayQueryParameters3D.new()
 static var _free_flock_frame := -1
 static var _free_flock_members: Array[Node] = []
+static var _flock_course_frame := -1
+static var _flock_course_player := 0
+static var _flock_course := Basis.IDENTITY
+static var _flock_thrust_time := 0.0
+static var _flock_advancing := false
 var _escaping_tunnel := false
 
 var _cage_exo: Node3D = null
@@ -200,7 +222,11 @@ func liberate() -> void:
 	_free_state = FreeState.CELEBRATE
 	_celebrate_elapsed = 0.0
 	_celebrate_offset = 0.0
-	_celebrate_basis = release_pose.basis.orthonormalized()
+	var flat_eye := Vector3(release_pose.basis.z.x, 0.0, release_pose.basis.z.z)
+	if flat_eye.length_squared() < 0.0001:
+		flat_eye = Vector3.FORWARD
+	_celebrate_basis = Basis.looking_at(flat_eye.normalized(), Vector3.UP, true)
+
 	_celebrate_entry_speed = maxf(_motion_velocity.dot(_celebrate_basis.y), 0.0)
 	_celebrate_spin_dir = 1.0 if _rng.randf() > 0.5 else -1.0
 
@@ -208,7 +234,9 @@ func liberate() -> void:
 	if is_instance_valid(scene_root) and get_parent() != scene_root:
 		reparent(scene_root)
 	top_level = false
-	global_transform = release_pose
+	global_position = release_pose.origin
+	global_basis = _celebrate_basis
+	scale = _base_scale
 	_claim_flock_slot()
 
 
@@ -328,7 +356,6 @@ func _turn_swim_axis(direction: Vector3, delta: float, turn_multiplier: float = 
 	_head_heading = frame.transposed() * (_swing_between(head_before, head_target, turn * 2.6, attitude.x) * head_before)
 	_head_has_input = true
 
-	# An already anticipated rail step can align exactly while the head looks into the next bend.
 	var body_target := target if on_rail and head_before.dot(target) >= cos(HEAD_AIM_LIMIT) else head_before
 	var step_angle := atan2(forward.cross(target).length(), clampf(forward.dot(target), -1.0, 1.0))
 	var aligned_step := on_rail and body_target == target and step_angle <= turn
@@ -391,7 +418,7 @@ func _get_swim_squeeze() -> float:
 	return 0.0
 
 
-func _update_head_rig(delta: float, unfold_target: float, squeeze_amount: float) -> void:
+func _update_head_rig(delta: float, unfold_target: float, squeeze_amount: float, swivel_head: bool = true) -> void:
 	var frame := _steering_frame()
 	var attitude := global_basis.orthonormalized()
 	if _head_heading.is_zero_approx():
@@ -402,18 +429,19 @@ func _update_head_rig(delta: float, unfold_target: float, squeeze_amount: float)
 	_head_has_input = false
 	if not is_instance_valid(_head_skeleton):
 		return
-	var local_heading := attitude.transposed() * (frame * _head_heading)
-	var lead := _swing_between(Vector3.UP, local_heading, HEAD_AIM_LIMIT, Vector3.RIGHT)
 	var head_lead := Quaternion.IDENTITY
-	if lead.get_angle() > 0.00001:
-		head_lead = Quaternion((_head_aim_space * lead.get_axis()).normalized(), lead.get_angle())
+	if swivel_head:
+		var local_heading := attitude.transposed() * (frame * _head_heading)
+		var lead := _swing_between(Vector3.UP, local_heading, HEAD_AIM_LIMIT, Vector3.RIGHT)
+		if lead.get_angle() > 0.00001:
+			head_lead = Quaternion((_head_aim_space * lead.get_axis()).normalized(), lead.get_angle())
 	_head_stretch = lerpf(_head_stretch, clampf(unfold_target, 0.0, 1.0), 1.0 - exp(-5.0 * delta))
 	_head_squeeze = lerpf(_head_squeeze, squeeze_amount, 1.0 - exp(-12.0 * delta))
 	for b in range(_head_skeleton.get_bone_count()):
 		var rest := _head_rest_poses[b]
 		var axis := _head_unfold_axes[b]
 		# Positive pitch around +X lifts the backward-folded mantle straight up into the sleek swimming silhouette
-		var bone_angle := (_head_stretch * 0.12) if b == 0 else (_head_stretch * 0.52)
+		var bone_angle := _head_stretch * (0.52 if b > 0 else (0.12 if swivel_head else 0.0))
 		var bend := Quaternion(axis, bone_angle)
 		_head_skeleton.set_bone_pose_rotation(b, rest * (head_lead * bend if b == 0 else bend))
 
@@ -667,20 +695,9 @@ func _move_free_follow(delta: float) -> void:
 		return
 
 	if is_instance_valid(player):
-		var ship_basis := player.global_transform.basis.orthonormalized()
-		var waypoint := _flock_waypoint(player, ship_basis)
-		var to_waypoint := waypoint - global_position
-		var correction := Vector3.ZERO
-		if to_waypoint.length_squared() > 0.49:
-			correction = (to_waypoint * 1.6).limit_length(swim_speed)
-		var desired := ship_velocity + correction + _free_flock_separation(ship_basis)
-		var wall_hit := _flock_room_hit(global_position, global_position + desired.limit_length(swim_speed) * 0.30)
-		if not wall_hit.is_empty():
-			var normal: Vector3 = wall_hit["normal"]
-			desired = desired.slide(normal) + normal * 2.0
-		desired = _avoid_ship_on_step(desired, player, ship_velocity, delta)
-		_step_free_flock(desired, player, ship_velocity, delta)
+		_update_free_formation(player, ship_velocity, delta)
 	else:
+		_free_state = FreeState.FOLLOW_FLOCK
 		_motion_velocity = Vector3.ZERO
 
 	var effort := smoothstep(0.6, 9.0, _motion_velocity.length())
@@ -688,8 +705,100 @@ func _move_free_follow(delta: float) -> void:
 	_swim_blend = lerpf(_swim_blend, target_blend, 1.0 - exp(-3.5 * delta))
 	_advance_phase(delta, lerpf(0.52, cycle_rate * 1.1, effort))
 	var thrust := _animate_trapped(delta, _swim_blend)
-	_update_head_rig(delta, _swim_blend, _get_swim_squeeze() * _swim_blend)
+	_update_head_rig(delta, _swim_blend, _get_swim_squeeze() * _swim_blend, false)
 	_apply_mantle_breathing(lerpf(sin(_phase * TAU) * 0.085, (thrust - 0.3) * 0.09, _swim_blend), delta)
+
+
+func _sample_flock_course(player: Node3D, ship_velocity: Vector3, delta: float) -> void:
+	var frame := Engine.get_physics_frames()
+	var player_id := player.get_instance_id()
+	if _flock_course_frame == frame and _flock_course_player == player_id:
+		return
+	var current_course := player.global_basis.orthonormalized()
+	if _flock_course_player != player_id or frame > _flock_course_frame + 1:
+		_flock_course = current_course
+		_flock_thrust_time = 0.0
+	_flock_course_player = player_id
+	_flock_course_frame = frame
+	var forward_thrust := Input.get_action_strength(&"thrust") > 0.08
+	_flock_thrust_time = minf(_flock_thrust_time + delta, FLOCK_THRUST_DELAY) if forward_thrust else 0.0
+	_flock_advancing = _flock_thrust_time >= FLOCK_THRUST_DELAY - 0.00001 and ship_velocity.dot(-current_course.z) > 0.3
+	if _flock_advancing:
+		_flock_course = current_course
+
+
+func _update_free_formation(player: Node3D, ship_velocity: Vector3, delta: float) -> void:
+	var raw_fwd := -player.global_basis.z.slide(Vector3.UP).normalized()
+	if raw_fwd.is_zero_approx():
+		raw_fwd = Vector3.FORWARD
+	var target_course := player.global_basis.orthonormalized()
+	# Slower course lag creates a wider, more graceful flock turning arc
+	_flock_course = _flock_course.orthonormalized().slerp(target_course, 1.0 - exp(-1.8 * delta))
+
+	var waypoint := _flock_waypoint(player, _flock_course)
+	var to_waypoint := waypoint - global_position
+	var dist := to_waypoint.length()
+
+	# Smoothly glide into slot with wider momentum carry-through
+	var pull_speed := clampf(dist * 1.4, 0.0, 42.0)
+	var pull_vel := (to_waypoint / dist) * pull_speed if dist > 0.15 else Vector3.ZERO
+	var desired := ship_velocity + pull_vel + _free_flock_separation(_flock_course)
+
+	var wall_hit := _flock_room_hit(global_position, global_position + desired.limit_length(40.0) * 0.25)
+	if not wall_hit.is_empty():
+		var normal: Vector3 = wall_hit["normal"]
+		desired = desired.slide(normal) + normal * 2.0
+
+	_motion_velocity = _motion_velocity.lerp(desired, 1.0 - exp(-2.4 * delta))
+	global_position += _motion_velocity * delta
+
+	# Continuously blend between head-first swim tilt and upright cruise posture (no hard threshold snap)
+	var upright_basis := Basis.looking_at(raw_fwd, Vector3.UP, true)
+	var target_basis := upright_basis
+	var speed_sq := _motion_velocity.length_squared()
+	if speed_sq > 0.25:
+		var swim_head := _motion_velocity.normalized()
+		var eye_hint := raw_fwd.slide(swim_head)
+		if eye_hint.length_squared() < 0.001:
+			eye_hint = global_basis.z.slide(swim_head)
+		if eye_hint.length_squared() >= 0.001:
+			eye_hint = eye_hint.normalized()
+			var right_axis := swim_head.cross(eye_hint).normalized()
+			var swim_basis := Basis(right_axis, swim_head, eye_hint).orthonormalized()
+			var swim_weight := smoothstep(1.5, 16.0, dist) * smoothstep(1.0, 12.0, sqrt(speed_sq))
+			target_basis = upright_basis.slerp(swim_basis, swim_weight).orthonormalized()
+
+	var saved_scale := scale
+	global_basis = global_basis.orthonormalized().slerp(target_basis, 1.0 - exp(-1.6 * delta))
+	scale = saved_scale
+
+
+func _schedule_hover_roll() -> void:
+	_hover_roll_time = -_rng.randf_range(6.0, 16.0)
+	_hover_roll_sign = -1.0 if _rng.randf() < 0.5 else 1.0
+	_hover_blink_pending = _rng.randf() < 0.65
+
+
+func _update_hover_roll(player: Node3D, delta: float) -> void:
+	var before := clampf(_hover_roll_time / FLOCK_HOVER_ROLL_TIME, 0.0, 1.0)
+	_hover_roll_time += delta
+	if _hover_roll_time <= 0.0:
+		return
+	var after := minf(_hover_roll_time / FLOCK_HOVER_ROLL_TIME, 1.0)
+	var roll := (smoothstep(0.0, 1.0, after) - smoothstep(0.0, 1.0, before)) * TAU * _hover_roll_sign
+	var saved_scale := scale
+	global_basis = global_basis.orthonormalized() * Basis(Vector3.UP, roll)
+	scale = saved_scale
+	if _hover_blink_pending:
+		var camera := player.get_node_or_null("Camera3D") as Camera3D
+		if is_instance_valid(camera):
+			var toward_camera := (camera.global_position - global_position).slide(global_basis.y.normalized()).normalized()
+			if global_basis.z.normalized().dot(toward_camera) > 0.94:
+				_hover_blink_pending = false
+				_blink_progress = maxf(_blink_progress, 0.24)
+				_blink_timer = _rng.randf_range(2.8, 6.2)
+	if after >= 1.0:
+		_schedule_hover_roll()
 
 
 func _step_free_flock(desired: Vector3, player: Node3D, ship_velocity: Vector3, delta: float) -> void:
@@ -700,40 +809,34 @@ func _step_free_flock(desired: Vector3, player: Node3D, ship_velocity: Vector3, 
 		return
 
 	var attitude := global_basis.orthonormalized()
-	var forward := attitude.y
+	var forward := attitude.z.slide(Vector3.UP).normalized()
+	if forward.is_zero_approx():
+		forward = Vector3.FORWARD
 	var lateral := desired.slide(Vector3.UP)
 	if lateral.length_squared() < 0.01:
-		# Make height corrections on a shallow swimming arc instead of pivoting vertically.
-		lateral = forward.slide(Vector3.UP)
-		if lateral.length_squared() < 0.01:
-			lateral = -player.global_basis.z.slide(Vector3.UP)
-		if lateral.length_squared() < 0.01:
-			lateral = Vector3.FORWARD
-		lateral = lateral.normalized() * maxf(0.7, absf(desired.y) * 1.5)
+		lateral = forward * maxf(0.7, absf(desired.y) * 1.5)
 	var goal := (lateral + Vector3.UP * clampf(desired.y, -lateral.length() * FLOCK_MAX_DIVE, lateral.length() * FLOCK_MAX_CLIMB)).normalized()
-	var head_before := forward if _head_heading.is_zero_approx() else _head_heading
 	var turn := turn_speed * 1.4 * delta
-	_head_heading = _free_flock_heading(head_before, goal, turn * 2.6)
+	var heading := _free_flock_heading(forward, goal, turn)
+	_head_heading = heading
 	_head_has_input = true
-	var heading := _free_flock_heading(forward, head_before, turn)
-	var drive := lerpf(0.25, 1.0, smoothstep(0.1, 0.98, heading.dot(goal)))
+	var drive := lerpf(0.35, 1.0, smoothstep(0.0, 0.95, heading.dot(goal)))
 	var speed := lerpf(carried_speed, speed_target * drive, 1.0 - exp(-6.0 * delta))
 	var velocity := heading * speed
 	if not _free_flock_step_is_clear(velocity, player, ship_velocity, delta):
-		# If already boxed in, let the head find a clear direction before leaving on it.
-		if head_before.dot(goal) < 0.98:
-			return
-		heading = head_before
-		velocity = heading * speed
-		if not _free_flock_step_is_clear(velocity, player, ship_velocity, delta):
-			return
+		return
 	if (velocity * delta).length_squared() < 0.000000001:
 		return
 
-	# Swing the heading only on an accepted swim step; add no twist about the body.
-	var saved_scale := scale
-	global_basis = Basis(Quaternion(forward, heading)) * attitude
-	scale = saved_scale
+	var flat_heading := Vector3(heading.x, 0.0, heading.z)
+	if flat_heading.length_squared() > 0.0001:
+		flat_heading = flat_heading.normalized()
+		var target_yaw := atan2(flat_heading.x, flat_heading.z)
+		var cur_yaw := atan2(attitude.z.x, attitude.z.z)
+		var next_yaw := cur_yaw + clampf(angle_difference(cur_yaw, target_yaw), -turn, turn)
+		var saved_scale := scale
+		global_basis = Basis(Vector3.UP, next_yaw)
+		scale = saved_scale
 	global_position += velocity * delta
 	_motion_velocity = velocity
 
@@ -781,38 +884,20 @@ func _free_flock_separation(ship_basis: Basis) -> Vector3:
 func _flock_waypoint(player: Node3D, ship_basis: Basis) -> Vector3:
 	var ship_pos := player.global_position
 	var slot := ship_pos + ship_basis * _flock_offset()
-	var ray_origin := ship_pos
-	var camera := player.get_node_or_null("Camera3D") as Camera3D
-	var row := floorf(float(_flock_slot) / 3.0)
-	var screen_y := 0.0
-	var use_camera := is_instance_valid(camera) and not camera.is_position_behind(slot)
-	if use_camera:
-		var view := camera.get_viewport().get_visible_rect()
-		screen_y = view.position.y + view.size.y * (GameData.OCTOPUS_FLOCK_SCREEN_Y + minf(row * 0.013, 0.05))
-		slot = _project_free_slot(camera, slot, screen_y)
-		ray_origin = camera.global_position
 
 	if player is CollisionObject3D:
 		_room_ray.exclude = [(player as CollisionObject3D).get_rid()]
-	if not _flock_room_hit(ray_origin, slot).is_empty():
-		# Interleave the floor lanes in world space; don't shrink their width with the sight rays.
-		var lane := _flock_slot % 3
-		var column := 0.0 if lane == 0 else (-1.0 if lane == 1 else 1.0)
-		var near_x := (column * 2.0 + (0.5 if int(row) % 2 == 1 else -0.5)) * FLOCK_LANE_CLEARANCE
-		var ahead := 8.5 + float(int(row) % 2) * 0.9 + floorf(row * 0.5) * FLOCK_LANE_CLEARANCE
-		slot = ship_pos + ship_basis * Vector3(near_x, 0.0, -ahead)
-		if use_camera and not camera.is_position_behind(slot):
-			slot = _project_free_slot(camera, slot, screen_y)
-		for attempt in range(2):
-			var hit := _flock_room_hit(ray_origin, slot)
-			if hit.is_empty():
-				break
-			var normal: Vector3 = hit["normal"]
-			var point: Vector3 = hit["position"]
-			var margin := clampf(_base_scale.y * 0.36, 1.15, 2.5) if normal.y > 0.55 else 2.5
-			slot += normal * maxf(margin - (slot - point).dot(normal), 0.0)
-		if (slot - ship_pos).dot(-ship_basis.z) < 7.0 or not _flock_room_hit(ray_origin, slot).is_empty():
-			slot = global_position
+	for attempt in range(2):
+		var hit := _flock_room_hit(ship_pos, slot)
+		if hit.is_empty():
+			break
+		var normal: Vector3 = hit["normal"]
+		var point: Vector3 = hit["position"]
+		var margin := clampf(_base_scale.y * 0.36, 1.15, 2.5) if normal.y > 0.55 else 2.5
+		slot += normal * maxf(margin - (slot - point).dot(normal), 0.0)
+	if not _flock_room_hit(ship_pos, slot).is_empty():
+		slot = global_position
+
 	var start := global_position - ship_pos
 	var finish := slot - ship_pos
 	if _clears_ship(start, finish):
@@ -893,7 +978,9 @@ func _update_celebration(delta: float, player: Node3D, ship_velocity: Vector3) -
 	var offset := drift + 2.2 * eased
 	var dance_velocity := _celebrate_basis.y * ((offset - _celebrate_offset) / maxf(delta, 0.0001))
 	var spin := Basis(Vector3.UP, _celebrate_spin_dir * TAU * 2.0 * eased)
+	var saved_scale := scale
 	global_basis = _celebrate_basis * spin
+	scale = saved_scale
 	var next := global_position + dance_velocity * delta
 	if _ship_step_is_clear(dance_velocity, player, ship_velocity, delta) and _free_step_clears_tunnel(next):
 		global_position = next
@@ -925,7 +1012,12 @@ func _flock_offset() -> Vector3:
 	var lane := _flock_slot % 3
 	var column := 0.0 if lane == 0 else (-1.0 if lane == 1 else 1.0)
 	var row := floorf(float(_flock_slot) / 3.0)
-	return Vector3(column * 7.0, 0.0, -34.0 - float(lane) * 4.5 - row * 4.0)
+	var stagger := (0.5 if int(row) % 2 == 1 else -0.5) * 2.5
+	return Vector3(
+		column * (flock_side_spread + row * 3.5) + stagger,
+		flock_height_offset + row * flock_height_row_step,
+		flock_follow_distance - absf(column) * 3.0 + row * flock_follow_row_step
+	)
 
 
 func _pick_new_swim_direction() -> void:
