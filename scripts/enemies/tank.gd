@@ -14,6 +14,13 @@ var _base_pitch: float = 1.0
 var _prev_pos: Vector3 = Vector3.ZERO
 var _has_prev_pos: bool = false
 var _move_energy: float = 0.0
+var _local_vel_smooth: Vector3 = Vector3.ZERO
+
+var _exhaust_rear_l: Node3D = null
+var _exhaust_rear_r: Node3D = null
+var _exhaust_front_l: Node3D = null
+var _exhaust_front_r: Node3D = null
+var _exhaust_base_scales: Dictionary = {}
 
 var _combat_host: Node3D = null
 var _combat_player: Node3D = null
@@ -31,11 +38,15 @@ var _departure_target: Vector3 = Vector3.ZERO
 var _departure_initialized: bool = false
 var _departing: bool = false
 var _guard_arrival_distance: float = 8.0
+
 var _engagement_radius: float = 90.0
 var _engagement_delay: float = 2.5
 var _engagement_timer: float = 0.0
 var _has_reached_guard: bool = false
 var _engaged: bool = false
+var _standoff_distance: float = 82.0
+var _hit_strafe_timer: float = 0.0
+var _hit_strafe_dir: float = 1.0
 
 var _escort_count: int = 2
 var _escort_lateral_distance: float = 42.0
@@ -58,6 +69,14 @@ var _charge_started: bool = false
 
 func _ready() -> void:
 	_find_center_muzzle_material(self)
+	_exhaust_rear_l = get_node_or_null("Exhaust/Rear/Left") as Node3D
+	_exhaust_rear_r = get_node_or_null("Exhaust/Rear/Right") as Node3D
+	_exhaust_front_l = get_node_or_null("Exhaust/Front/Left") as Node3D
+	_exhaust_front_r = get_node_or_null("Exhaust/Front/Right") as Node3D
+	for ex in [_exhaust_rear_l, _exhaust_rear_r, _exhaust_front_l, _exhaust_front_r]:
+		if is_instance_valid(ex):
+			_exhaust_base_scales[ex] = ex.scale
+
 	if is_instance_valid(SFX):
 		var stream := SFX.get_stream("tank_rumble")
 		if stream != null:
@@ -72,29 +91,66 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if delta <= 0.0 or not is_instance_valid(_rumble_player):
+	if delta <= 0.0:
 		return
-	var speed := (global_position - _prev_pos).length() / delta if _has_prev_pos else 0.0
+	var world_vel := (global_position - _prev_pos) / delta if _has_prev_pos else Vector3.ZERO
 	_prev_pos = global_position
 	_has_prev_pos = true
 
+	var local_vel := global_transform.basis.inverse() * world_vel
+	_local_vel_smooth = _local_vel_smooth.lerp(local_vel, clampf(delta * 6.0, 0.0, 1.0))
+	_update_tank_exhausts()
+
+	if not is_instance_valid(_rumble_player):
+		return
+	var speed := world_vel.length()
 	var target_energy := clampf((speed - 0.5) / 14.0, 0.0, 1.0)
 	_move_energy = lerpf(_move_energy, target_energy, clampf(delta * 5.0, 0.0, 1.0))
 
 	if not _rumble_player.playing:
 		_rumble_player.play(randf())
-	var charge_spool := 0.18 if _is_charging else 0.0
+	var charge_spool := 0.25 if _is_charging else 0.0
 
-	var target_pitch := _base_pitch * lerpf(0.92, 1.15, _move_energy + charge_spool)
-	var target_vol := lerpf(-10.0, -4.5, _move_energy + charge_spool)
+	var target_pitch := _base_pitch * lerpf(0.82, 1.05, _move_energy + charge_spool)
+	var target_vol := lerpf(-8.0, -2.5, _move_energy + charge_spool)
 	_rumble_player.pitch_scale = lerpf(_rumble_player.pitch_scale, target_pitch, clampf(delta * 6.0, 0.0, 1.0))
 	_rumble_player.volume_db = lerpf(_rumble_player.volume_db, target_vol, clampf(delta * 6.0, 0.0, 1.0))
+
+
+func _update_tank_exhausts() -> void:
+	# -Z is forward in Godot; +X is right
+	var fwd_drive := clampf(-_local_vel_smooth.z / 14.0, 0.0, 1.3)
+	var retro_brake := clampf(_local_vel_smooth.z / 12.0, 0.0, 1.3)
+	var strafe := clampf(_local_vel_smooth.x / 12.0, -1.0, 1.0)
+	var charge_flare := 0.35 if _is_charging else 0.0
+
+	# Rear main drives fire when advancing + differential thrust when strafing/turning
+	var rear_l_lvl := clampf(0.45 + fwd_drive * 0.9 + maxf(0.0, strafe) * 0.55 + charge_flare, 0.3, 2.0)
+	var rear_r_lvl := clampf(0.45 + fwd_drive * 0.9 + maxf(0.0, -strafe) * 0.55 + charge_flare, 0.3, 2.0)
+
+	# Front retro/RCS thrusters flare when braking, holding position, or counter-strafing
+	var front_l_lvl := clampf(0.25 + retro_brake * 0.95 + maxf(0.0, -strafe) * 0.75 + charge_flare, 0.15, 1.8)
+	var front_r_lvl := clampf(0.25 + retro_brake * 0.95 + maxf(0.0, strafe) * 0.75 + charge_flare, 0.15, 1.8)
+
+	_scale_plume(_exhaust_rear_l, rear_l_lvl)
+	_scale_plume(_exhaust_rear_r, rear_r_lvl)
+	_scale_plume(_exhaust_front_l, front_l_lvl)
+	_scale_plume(_exhaust_front_r, front_r_lvl)
+
+
+func _scale_plume(node: Node3D, power: float) -> void:
+	if not is_instance_valid(node) or not _exhaust_base_scales.has(node):
+		return
+	var bs: Vector3 = _exhaust_base_scales[node]
+	var width_scale := lerpf(0.85, 1.25, clampf(power * 0.6, 0.0, 1.0))
+	node.scale = Vector3(bs.x * width_scale, bs.y * width_scale, bs.z * power)
 
 
 func setup_combat(host: Node3D, player: Node3D) -> void:
 	_combat_host = host
 	_combat_player = player
 	var profile: Dictionary = GameData.get_enemy_profile("tank")
+	_standoff_distance = maxf(65.0, float(profile.get("ship_distance", 45.0)) * 1.85)
 	_exo_guard_radius = float(profile.get("tank_exo_guard_radius", 30.0))
 	_guard_lateral_range = float(profile.get("tank_guard_lateral_range", 22.0))
 	_guard_lateral_speed = float(profile.get("tank_guard_lateral_speed", 0.35))
@@ -118,6 +174,7 @@ func setup_combat(host: Node3D, player: Node3D) -> void:
 	_missile_timer = _missile_cadence * randf_range(0.75, 1.15)
 
 	_guard_phase = randf() * TAU
+	_hit_strafe_dir = 1.0 if randf() > 0.5 else -1.0
 	_escort_claim_timer = randf_range(0.0, _escort_claim_interval)
 	_combat_enabled = true
 
@@ -159,6 +216,13 @@ func update_combat(delta: float) -> void:
 	var host_speed: float = float(_combat_host.get("speed"))
 	var player_distance := (_combat_player.global_position - host_pos).length()
 
+	_hit_strafe_timer = maxf(0.0, _hit_strafe_timer - delta)
+	var to_player := _combat_player.global_position - host_pos
+	var dir_to_player := to_player / player_distance if player_distance > 0.01 else -_combat_host.global_transform.basis.z.normalized()
+	var player_side := dir_to_player.cross(Vector3.UP).normalized()
+	if player_side.length_squared() < 0.01:
+		player_side = Vector3.RIGHT
+
 	if is_instance_valid(_defended_exo) and not _defended_exo.is_queued_for_deletion():
 		var exo_pos := _defended_exo.global_position
 		var station_pos := exo_pos + _guard_direction * _exo_guard_radius
@@ -171,13 +235,13 @@ func update_combat(delta: float) -> void:
 			_guard_phase = 0.0
 
 		if _has_reached_guard:
-			_guard_phase += delta * _guard_lateral_speed * TAU
+			_guard_phase += delta * _guard_lateral_speed * TAU * 0.75
 			var patrol_target := station_pos + lateral_axis * (sin(_guard_phase) * _guard_lateral_range)
-			desired_velocity = (patrol_target - host_pos) * 2.2
-			if desired_velocity.length() > host_speed * 0.7:
-				desired_velocity = desired_velocity.normalized() * (host_speed * 0.7)
+			desired_velocity = (patrol_target - host_pos) * 1.4
+			if desired_velocity.length() > host_speed * 0.55:
+				desired_velocity = desired_velocity.normalized() * (host_speed * 0.55)
 		elif to_station.length() > 0.1:
-			desired_velocity = to_station.normalized() * host_speed
+			desired_velocity = to_station.normalized() * (host_speed * 0.75)
 
 		var player_threatening_exo := (_combat_player.global_position - exo_pos).length() <= _engagement_radius or player_distance <= _engagement_radius
 		if player_threatening_exo:
@@ -189,12 +253,25 @@ func update_combat(delta: float) -> void:
 			_engaged = false
 
 		if _engaged:
-			facing_direction = _combat_player.global_position - host_pos
+			facing_direction = to_player
 	else:
-		desired_velocity = Vector3.ZERO
+		# Stand-off siege mode: stays at distance, faces player squarely, never charges in
 		_engaged = player_distance <= _engagement_radius
-		if _engaged:
-			facing_direction = _combat_player.global_position - host_pos
+		facing_direction = to_player
+		if _engaged and player_distance > 0.1:
+			# Maintain stand-off range (back up if player gets closer than _standoff_distance)
+			var range_error := player_distance - _standoff_distance
+			var radial_speed := clampf(range_error * 0.35, -host_speed * 0.85, host_speed * 0.45)
+			desired_velocity = dir_to_player * radial_speed
+		else:
+			desired_velocity = Vector3.ZERO
+
+	# Heavy lateral thruster strafe whenever shot at!
+	if _hit_strafe_timer > 0.0:
+		var strafe_strength := smoothstep(0.0, 0.25, _hit_strafe_timer)
+		var back_off := -dir_to_player * (host_speed * 0.45) if player_distance < _standoff_distance else Vector3.ZERO
+		desired_velocity = player_side * (_hit_strafe_dir * host_speed * 1.85 * strafe_strength) + back_off
+		facing_direction = to_player
 
 	var vel: Vector3 = (_combat_host.get("_vel") as Vector3).lerp(desired_velocity, clampf(1.4 * delta, 0.0, 1.0))
 	_combat_host.set("_vel", vel)
@@ -340,7 +417,7 @@ func _update_missile_cannon(delta: float, dist: float) -> void:
 			homing_target,
 			_combat_host
 		)
-		SFX.play("enemy_laser", -2.0, -0.25)
+		SFX.play("tank_missile", -1.5, 0.06)
 		_charge_started = false
 		_missile_timer = reload_duration
 
@@ -348,8 +425,11 @@ func _update_missile_cannon(delta: float, dist: float) -> void:
 func on_host_hit(_impact_from: Vector3) -> void:
 	if not _combat_enabled or not is_instance_valid(_combat_host):
 		return
-	_combat_host.set("_vel", Vector3.ZERO)
 	_combat_host.set("_retreat_timer", 0.0)
+	if _hit_strafe_timer <= 0.2:
+		_hit_strafe_dir = -_hit_strafe_dir if randf() < 0.75 else _hit_strafe_dir
+		SFX.play("tank_thruster_burst", -2.5, 0.08)
+	_hit_strafe_timer = 1.35
 
 
 func on_combat_exit() -> void:
@@ -366,6 +446,13 @@ func on_combat_exit() -> void:
 func _find_center_muzzle_material(node: Node) -> void:
 	if node is MeshInstance3D and node.name == "Cylinder_004":
 		var mi := node as MeshInstance3D
+		for s in range(mi.mesh.get_surface_count()):
+			var mat := mi.get_active_material(s)
+			if mat is StandardMaterial3D and "muzzle" in mat.resource_name.to_lower():
+				_center_muzzle_mat = mat as StandardMaterial3D
+				return
+	for child in node.get_children():
+		_find_center_muzzle_material(child)
 
 
 ## Heavy avionic spool-up & muzzle glow pulse on the center missile cannon

@@ -10,7 +10,7 @@ const ENEMY_CATALOG := [
 	{ "name": "quad", "wireframe": false, "attack_mode": "orbit_shot", "scene_path": "res://scenes/enemy_quad.tscn", "color": Color("#38b000"), "is_ship": true, "scale": 1.6 },
 	{ "name": "eye", "wireframe": false, "attack_mode": "eye", "scene_path": "res://scenes/enemy_eye.tscn", "color": Color("#00bbf9"), "is_ship": true, "scale": 2.2 },
 	{ "name": "wing", "wireframe": false, "attack_mode": "patrol_and_defend", "scene_path": "res://scenes/enemy_wing.tscn", "color": Color("#ff2a55"), "is_ship": true, "scale": 2.4 },
-	{ "name": "tank", "wireframe": false, "attack_mode": "tank_heavy", "scene_path": "res://scenes/enemy_tank.tscn", "color": Color("#ff5500"), "is_tank": true, "scale": 4.4, "has_missile_cannon": true },
+	{ "name": "tank", "wireframe": false, "attack_mode": "tank_heavy", "scene_path": "res://scenes/enemy_tank.tscn", "color": Color("#ff5500"), "is_tank": true, "scale": 2.8, "has_missile_cannon": true },
 ]
 
 var _projectile_speed: float = 0.0
@@ -133,11 +133,14 @@ func _physics_process(delta: float) -> void:
 		_clamp_to_arena()
 		return
 
-	if not _is_tank:
-		_update_attack_burst(delta)
+	# Any enemy whose ModelRoot owns combat handles its own AI, firing, and hit reactions
+	if is_instance_valid(_model_root) and _model_root.has_method("update_combat"):
+		_model_root.call("update_combat", delta)
+		return
 
-	# Back off after taking a hit
-	if _retreat_timer > 0.0 and not _is_tank and attack_mode != "eye" and attack_mode != "patrol_and_defend":
+	_update_attack_burst(delta)
+
+	if _retreat_timer > 0.0:
 		_retreat_timer -= delta
 		var away := (-dir + Vector3(0.0, 0.25, 0.0)).normalized()
 		_vel = _vel.lerp(away * (speed * 0.85), 4.5 * delta)
@@ -471,7 +474,7 @@ func _fire_enemy_bolt(bolt_speed: float, yaw_spread_rad: float = 0.0) -> bool:
 	_flash_muzzle()
 	if attack_mode == "eye" and is_instance_valid(_model_root) and _model_root.has_method("eye_cannon_recoil"):
 		_model_root.call("eye_cannon_recoil")
-	SFX.play("enemy_laser", -5.0, 0.12)
+	SFX.play("tank_cannon" if _is_tank else "enemy_laser", -3.0 if _is_tank else -5.0, 0.10)
 	return true
 
 
@@ -763,11 +766,12 @@ func register_hit(impact_from: Vector3, amount: int = 1) -> void:
 	if is_instance_valid(_model_root) and _model_root.has_method("on_host_hit"):
 		_model_root.call("on_host_hit", impact_from)
 
-	if attack_mode == "eye" or attack_mode == "patrol_and_defend" or _is_tank:
-		_retreat_timer = 0.0
+	if is_instance_valid(_model_root) and _model_root.has_method("update_combat"):
+		if _model_root.has_method("on_host_hit"):
+			_model_root.call("on_host_hit", impact_from)
 		return
 
-	# Bounce back, retreat briefly, then re-attack
+	# Fallback bounce-and-retreat only for generic drones without a custom combat controller
 	var bounce_dir := (global_position - impact_from).normalized()
 	if bounce_dir.length_squared() < 0.01:
 		bounce_dir = Vector3.UP

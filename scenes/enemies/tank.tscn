@@ -18,8 +18,20 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.3105907, 0, 0)
 [node name="Center" type="Marker3D" parent="Muzzle" index="2" unique_id=1986686344]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.1617343, 0.056731105, 0)
 
-[node name="Exhaust" parent="." index="2" unique_id=69311290 instance=ExtResource("3_mxdtq")]
+[node name="Exhaust" type="Node3D" parent="." index="2" unique_id=774999536]
+
+[node name="Front" type="Node3D" parent="Exhaust" index="0" unique_id=870686605]
+
+[node name="Right" parent="Exhaust/Front" index="0" unique_id=69311290 instance=ExtResource("3_mxdtq")]
+transform = Transform3D(0.06700587, 1.9352934, 0.5001498, -0.51792026, 0.5001498, -1.865907, -1.9306138, -0.067005515, 0.5179203, 2.7318249, -1.9863853, 0)
+
+[node name="Left" parent="Exhaust/Front" index="1" unique_id=1134332029 instance=ExtResource("3_mxdtq")]
+transform = Transform3D(1.931776, 0.13450551, -0.50014967, -0.51792014, 0.50014967, -1.8659071, -0.00041246414, 1.931776, 0.51792014, -2.732, -1.986, 0)
+
+[node name="Rear" type="Node3D" parent="Exhaust" index="1" unique_id=1979102225]
+
+[node name="Left" parent="Exhaust/Rear" index="0" unique_id=1730942653 instance=ExtResource("3_mxdtq")]
 transform = Transform3D(1.7862961, 0, 0, 0, 2.7821248, 0, 0, 0, 1, -1.2267778, 0, 4.8506384)
 
-[node name="Exhaust2" parent="." index="3" unique_id=1488410302 instance=ExtResource("3_mxdtq")]
+[node name="Right" parent="Exhaust/Rear" index="1" unique_id=1488410302 instance=ExtResource("3_mxdtq")]
 transform = Transform3D(1.7862961, 0, 0, 0, 2.7821248, 0, 0, 0, 1, 1.2729349, 0, 4.8506384)

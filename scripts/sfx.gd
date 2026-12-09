@@ -108,6 +108,9 @@ func _ready() -> void:
 	_sounds["ship_intro"] = _gen_ship_intro()
 	_sounds["quad_wind"] = _gen_quad_wind()
 	_sounds["tank_rumble"] = _gen_tank_rumble()
+	_sounds["tank_cannon"] = _gen_tank_cannon()
+	_sounds["tank_missile"] = _gen_tank_missile()
+	_sounds["tank_thruster_burst"] = _gen_tank_thruster_burst()
 	_sounds["wing_hum"] = _gen_wing_hum()
 	_sounds["eye_hum"] = _gen_eye_hum()
 	_sounds["eye_click"] = _gen_eye_click()
@@ -1939,3 +1942,120 @@ func _is_full_music_mix_unlocked() -> bool:
 		return false
 	var exos_destroyed := int(spawner.get("_exos_destroyed"))
 	return float(exos_destroyed) / float(exos_total) >= GameData.MUSIC_FULL_MIX_EXO_RATIO
+
+func _gen_tank_cannon(volume_db: float = 1.0) -> AudioStreamWAV:
+	# Deep heavy siege-cannon boom + metallic recoil clank (0.38s)
+	var sample_rate := 22050
+	var duration := 0.38
+	var samples := int(sample_rate * duration)
+	var data := PackedByteArray()
+	data.resize(samples * 2)
+
+	var gain := db_to_linear(volume_db)
+	var sub_phase := 0.0
+	var metal_phase := 0.0
+	var lp := 0.0
+
+	for i in range(samples):
+		var t := float(i) / float(sample_rate)
+		var norm := t / duration
+
+		var sub_hz := lerpf(135.0, 28.0, pow(norm, 0.32))
+		sub_phase += TAU * sub_hz / float(sample_rate)
+		var boom := sin(sub_phase) * exp(-norm * 6.5) * 0.85
+
+		metal_phase += TAU * 290.0 / float(sample_rate)
+		var breech := sin(metal_phase) * exp(-norm * 18.0) * 0.32
+
+		lp = lerpf(lp, randf_range(-1.0, 1.0), 0.14)
+		var blast := lp * exp(-norm * 9.0) * 0.65
+
+		var sig := tanh((boom + breech + blast) * 1.3) * 0.88 * gain
+		var s16 := int(clampf(sig, -1.0, 1.0) * 32767.0)
+		data[i * 2] = s16 & 0xFF
+		data[i * 2 + 1] = (s16 >> 8) & 0xFF
+
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = sample_rate
+	wav.stereo = false
+	wav.loop_mode = AudioStreamWAV.LOOP_DISABLED
+	wav.data = data
+	wav.set_meta(&"volume_db", volume_db)
+	return wav
+
+
+func _gen_tank_missile(volume_db: float = 1.5) -> AudioStreamWAV:
+	# Heavy pneumatic tube "thump!" + deep thruster ignition roar (0.58s)
+	var sample_rate := 22050
+	var duration := 0.58
+	var samples := int(sample_rate * duration)
+	var data := PackedByteArray()
+	data.resize(samples * 2)
+
+	var gain := db_to_linear(volume_db)
+	var tube_phase := 0.0
+	var lp := 0.0
+
+	for i in range(samples):
+		var t := float(i) / float(sample_rate)
+		var norm := t / duration
+
+		# Pneumatic launch tube thump in first 90ms
+		tube_phase += TAU * lerpf(92.0, 44.0, clampf(t / 0.09, 0.0, 1.0)) / float(sample_rate)
+		var tube := sin(tube_phase) * exp(-t * 24.0) * 0.85
+
+		# Heavy low-passed rocket roar swelling after tube exit
+		lp = lerpf(lp, randf_range(-1.0, 1.0), 0.11)
+		var roar_env := smoothstep(0.03, 0.14, t) * pow(1.0 - norm, 0.9)
+		var roar := lp * roar_env * 0.95
+
+		var sig := tanh((tube + roar) * 1.25) * 0.85 * gain
+		var s16 := int(clampf(sig, -1.0, 1.0) * 32767.0)
+		data[i * 2] = s16 & 0xFF
+		data[i * 2 + 1] = (s16 >> 8) & 0xFF
+
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = sample_rate
+	wav.stereo = false
+	wav.loop_mode = AudioStreamWAV.LOOP_DISABLED
+	wav.data = data
+	wav.set_meta(&"volume_db", volume_db)
+	return wav
+
+
+func _gen_tank_thruster_burst(volume_db: float = 0.0) -> AudioStreamWAV:
+	# Deep pressurized lateral thruster vent when heavy Tank strafes on hit (0.42s)
+	var sample_rate := 22050
+	var duration := 0.42
+	var samples := int(sample_rate * duration)
+	var data := PackedByteArray()
+	data.resize(samples * 2)
+
+	var gain := db_to_linear(volume_db)
+	var lp := 0.0
+	var sub_phase := 0.0
+
+	for i in range(samples):
+		var t := float(i) / float(sample_rate)
+		var norm := t / duration
+		var env := sin(minf(t * 18.0, 1.0) * PI * 0.5) * pow(1.0 - norm, 1.1)
+
+		lp = lerpf(lp, randf_range(-1.0, 1.0), 0.16)
+		sub_phase += TAU * 54.0 / float(sample_rate)
+		var sub := sin(sub_phase) * 0.45
+
+		var sig := tanh((lp * 0.95 + sub) * env * 1.35) * 0.8 * gain
+		var s16 := int(clampf(sig, -1.0, 1.0) * 32767.0)
+		data[i * 2] = s16 & 0xFF
+		data[i * 2 + 1] = (s16 >> 8) & 0xFF
+
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = sample_rate
+	wav.stereo = false
+	wav.loop_mode = AudioStreamWAV.LOOP_DISABLED
+	wav.data = data
+	wav.set_meta(&"volume_db", volume_db)
+	return wav
