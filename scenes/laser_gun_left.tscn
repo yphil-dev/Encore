@@ -1,11 +1,11 @@
 [gd_scene format=3 uid="uid://baapuq8auov6m"]
 
 [ext_resource type="PackedScene" uid="uid://defianlyk5yc7" path="res://models/laser_gun_left.glb" id="1_xkcgn"]
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_4d0p2"]
-albedo_color = Color(3.3691526e-07, 0.8482095, 0.27074662, 1)
+[ext_resource type="Material" uid="uid://dem5n5ioe5cpk" path="res://materials/laser_gun.tres" id="2_d1kp4"]
 
 [node name="laser_gun_left" unique_id=893601342 instance=ExtResource("1_xkcgn")]
 
 [node name="LaserLeft_001" parent="." index="0" unique_id=687882939]
-surface_material_override/0 = SubResource("StandardMaterial3D_4d0p2")
+name = &"LaserLeft"
+surface_material_override/1 = ExtResource("2_d1kp4")
+surface_material_override/3 = ExtResource("2_d1kp4")

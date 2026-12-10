@@ -161,7 +161,10 @@ func _launch(target: Area3D, is_homing: bool) -> void:
 
 	var missile := MISSILE_SCENE.instantiate() as Node3D
 	get_tree().current_scene.add_child(missile)
-	missile.global_position = spawn_pos
+	var spawn_scale := Vector3.ONE * 2.2
+	missile.global_transform = pylon.global_transform if is_instance_valid(pylon) else Transform3D(Basis(), spawn_pos)
+	missile.scale = spawn_scale
+	_boost_missile_visibility(missile, Color("#ff6b35") if is_homing else Color("#00bbf9"))
 
 	var ship_fwd := -_ship.global_transform.basis.z.normalized()
 	var ship_right := _ship.global_transform.basis.x.normalized()
@@ -175,18 +178,16 @@ func _launch(target: Area3D, is_homing: bool) -> void:
 	var boost_dir := (aim_point - spawn_pos).normalized()
 	if is_instance_valid(target):
 		var side_sign := -1.0 if is_left else 1.0
-		boost_dir = (boost_dir + ship_right * (0.24 * side_sign) + ship_up * 0.10).normalized()
+		boost_dir = (boost_dir + ship_right * (0.18 * side_sign) + ship_up * 0.06).normalized()
 
-	# Initial rail-drop direction: falls downward off the wing pylon with slight outward kick & nose dip
-	var side_kick := (-1.0 if is_left else 1.0) * randf_range(0.08, 0.22)
-	var drop_dir := (ship_fwd * 0.68 - ship_up * 0.72 + ship_right * side_kick).normalized()
-	var roll_angle := randf_range(-0.35, 0.35)
-	var roll_rate := randf_range(-5.5, 5.5)
-	if absf(roll_rate) < 1.8:
-		roll_rate = 2.4 if randf() > 0.5 else -2.4
+	# Detach nearly level with a slight outward kick; gravity drops it a few meters below the wing
+	var side_kick := (-1.0 if is_left else 1.0) * randf_range(0.06, 0.14)
+	var drop_dir := (ship_fwd * 0.96 - ship_up * 0.16 + ship_right * side_kick).normalized()
+	var roll_angle := 0.0
+	var roll_rate := (1.0 if is_left else -1.0) * 3.2
 
 	missile.look_at(spawn_pos + drop_dir, ship_up)
-	missile.rotate_object_local(Vector3.FORWARD, roll_angle)
+	missile.scale = spawn_scale
 
 	# Eye-style ImmediateMesh propulsion ribbon trail (cyan-blue for regular, amber-orange for homing)
 	var trail_col := Color("#00bbf9") if not is_homing else Color("#ff8822")
@@ -210,13 +211,13 @@ func _launch(target: Area3D, is_homing: bool) -> void:
 	var launch_speed := float(_ship.get("homing_launch_speed" if is_homing else "missile_launch_speed"))
 	var max_speed := float(_ship.get("homing_speed" if is_homing else "missile_speed"))
 	var acceleration := float(_ship.get("homing_acceleration" if is_homing else "missile_acceleration"))
-	var drop_duration := maxf(float(_ship.get("homing_guidance_delay" if is_homing else "missile_acceleration_delay")), 0.14)
+	var drop_duration := maxf(float(_ship.get("homing_guidance_delay" if is_homing else "missile_acceleration_delay")), 0.34)
 	var missile_turn_rate := float(_ship.get("homing_turn_rate")) if is_homing else 0.0
 	var damage := int(_ship.get("homing_damage" if is_homing else "missile_damage"))
 	var lifetime := float(_ship.get("homing_lifetime" if is_homing else "missile_lifetime"))
 
-	# During rail drop, inherit ship velocity + gentle downward ejection before booster ignites
-	var drop_vel: Vector3 = _ship.velocity + (ship_fwd * 18.0) - (ship_up * 16.0) + (ship_right * (side_kick * 14.0))
+	# Hang slightly ahead of the camera while dropping ~3.5m below the wing before ignition
+	var drop_vel: Vector3 = _ship.velocity + (ship_fwd * 14.0) - (ship_up * 11.0) + (ship_right * (side_kick * 10.0))
 	_missiles.append({
 		"node": missile,
 		"exhaust": exhaust_marker,
@@ -225,6 +226,9 @@ func _launch(target: Area3D, is_homing: bool) -> void:
 		"trail_points": trail_points,
 		"trail_color": trail_col,
 		"vel": drop_vel,
+		"flight_dir": drop_dir,
+		"drop_up": ship_up,
+		"spawn_scale": spawn_scale,
 		"boost_dir": boost_dir,
 		"boost_ignited": false,
 		"launch_speed": launch_speed,
@@ -299,46 +303,51 @@ func _update_missiles(delta: float) -> void:
 		m["age"] += delta
 		m["life"] -= delta
 
-		var drop_delay := float(m.get("acceleration_delay", 0.16))
+		var drop_delay := float(m.get("acceleration_delay", 0.22))
+		var dir: Vector3 = (m.get("flight_dir", Vector3.FORWARD) as Vector3).normalized()
 		if m["age"] <= drop_delay:
-			# Phase 1: Rail drop under gravity before booster ignites
-			vel += Vector3.DOWN * (24.0 * delta)
+			# Phase 1: Drop along ship-local down so banked launches still clear the wing
+			var drop_up: Vector3 = m.get("drop_up", Vector3.UP)
+			vel -= drop_up * (18.0 * delta)
 			m["vel"] = vel
 		else:
-			# Phase 2: Booster ignition — kick into launch_speed toward aim/target and accelerate hard
-			var dir: Vector3
+			# Phase 2: Ignite, swing nose onto aim/target, then whoosh
 			if not bool(m.get("boost_ignited", false)):
 				m["boost_ignited"] = true
-				dir = (m.get("boost_dir", vel.normalized()) as Vector3).normalized()
-				var init_boost_spd := maxf(vel.length(), float(m.get("launch_speed", 162.0)))
-				vel = dir * init_boost_spd
 				var ex := m.get("exhaust") as Marker3D
 				var puff_pos := ex.global_position if is_instance_valid(ex) else old_pos
 				_spawn_booster_ignition_puff(puff_pos, -dir, m.get("trail_color", Color("#00bbf9")))
-				SFX.play("laser", -8.0, 0.35)
-			else:
-				dir = vel.normalized()
+				SFX.play("missile", -4.0, 0.08)
 
-			var spd := move_toward(vel.length(), float(m.get("max_speed", 82.0)), float(m.get("acceleration", 95.0)) * delta)
+			var goal_dir: Vector3 = (m.get("boost_dir", dir) as Vector3).normalized()
+			var turn_rate := 12.0
 			var tgt = m.get("target")
 			if is_instance_valid(tgt) and (tgt as Node).is_in_group("target"):
 				var to_t := (tgt as Node3D).global_position - old_pos
 				var dist := to_t.length()
 				if dist > 0.01:
-					var rate := float(m.get("turn_rate", 0.0)) * (2.5 if dist < 18.0 else 1.0)
-					dir = dir.slerp(to_t / dist, clampf(rate * delta, 0.0, 1.0)).normalized()
+					goal_dir = to_t / dist
+					turn_rate = maxf(float(m.get("turn_rate", 0.0)), 4.5) * (2.5 if dist < 18.0 else 1.0)
+
+			dir = dir.slerp(goal_dir, clampf(turn_rate * delta, 0.0, 1.0)).normalized()
+			m["flight_dir"] = dir
+
+			var target_spd := maxf(float(m.get("max_speed", 82.0)), float(m.get("launch_speed", 162.0)))
+			var spd := move_toward(vel.length(), target_spd, float(m.get("acceleration", 95.0)) * 2.4 * delta)
 			vel = dir * spd
 			m["vel"] = vel
 
 		var new_pos := old_pos + vel * delta
 		node.global_position = new_pos
-		var roll_angle := float(m.get("roll_angle", 0.0)) + float(m.get("roll_rate", 0.0)) * delta
-		m["roll_angle"] = roll_angle
-		if vel.length_squared() > 0.01:
-			var vel_dir := vel.normalized()
-			var up_ref := Vector3.UP if absf(vel_dir.y) < 0.95 else Vector3.RIGHT
-			node.look_at(new_pos + vel_dir, up_ref)
-			node.rotate_object_local(Vector3.FORWARD, roll_angle)
+		var roll_angle := float(m.get("roll_angle", 0.0))
+		if bool(m.get("boost_ignited", false)):
+			roll_angle += float(m.get("roll_rate", 0.0)) * delta
+			m["roll_angle"] = roll_angle
+		var nose_dir := dir if not bool(m.get("boost_ignited", false)) else (vel.normalized() if vel.length_squared() > 0.01 else dir)
+		var up_ref := Vector3.UP if absf(nose_dir.y) < 0.95 else Vector3.RIGHT
+		node.look_at(new_pos + nose_dir, up_ref)
+		node.rotate_object_local(Vector3.FORWARD, roll_angle)
+		node.scale = m.get("spawn_scale", Vector3.ONE)
 
 		if bool(m.get("boost_ignited", false)):
 			_update_missile_ribbon_trail(m)
@@ -444,7 +453,19 @@ func _update_missile_ribbon_trail(m: Dictionary) -> void:
 	trail_mesh.surface_end()
 
 
-func _spawn_booster_ignition_puff(pos: Vector3, back_dir: Vector3, flash_col: Color) -> void:
+func _boost_missile_visibility(root: Node, accent: Color) -> void:
+	for child in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := child as MeshInstance3D
+		mi.visible = true
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color("#e8eef5")
+		mat.emission_enabled = true
+		mat.emission = accent
+		mat.emission_energy_multiplier = 1.15
+		mat.roughness = 0.35
+		mi.material_override = mat
+
+func _spawn_booster_ignition_puff(pos: Vector3, back_dir: Vector3, color: Color) -> void:
 	var scene := get_tree().current_scene
 	if not is_instance_valid(scene):
 		return
@@ -459,7 +480,7 @@ func _spawn_booster_ignition_puff(pos: Vector3, back_dir: Vector3, flash_col: Co
 	flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	flash_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	flash_mat.albedo_color = Color(flash_col.r, flash_col.g, flash_col.b, 0.95)
+	flash_mat.albedo_color = Color(color.r, color.g, color.b, 0.95)
 	flash_sphere.material = flash_mat
 	var flash_node := MeshInstance3D.new()
 	flash_node.mesh = flash_sphere
