@@ -168,6 +168,15 @@ func is_available_for_exo_alert() -> bool:
 	return _combat_state == CombatState.GUARD_SCAN or _combat_state == CombatState.GUARD_LINE
 
 
+func on_octo_liberated(_octo_pos: Vector3 = Vector3.ZERO) -> void:
+	if not _combat_enabled or not is_instance_valid(_combat_host):
+		return
+	if _combat_state == CombatState.DEPLOY_FIRE:
+		return
+	_active_combat_eye = weakref(self)
+	_start_attack_line()
+
+
 func on_exo_attacked(exo: Node3D) -> void:
 	if not is_available_for_exo_alert():
 		return

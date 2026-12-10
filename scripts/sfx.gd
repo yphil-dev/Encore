@@ -5,12 +5,15 @@ var _incoming_stems: Array[AudioStreamPlayer] = []
 var _active_music_level: int = 0
 var _incoming_music_level: int = 0
 var _crossfade_ratio: float = 0.0
+var _title_level_fade: Tween
 
 const MUSIC_BPM := 116.0
 const BEAT_SEC := 60.0 / MUSIC_BPM
 const BAR_SEC := BEAT_SEC * 4.0
 const CROSSFADE_START_RATIO := 0.15
 const CROSSFADE_END_RATIO := 0.85
+const MUSIC_STEM_DB := -3.0
+const TITLE_TO_LEVEL_ONE_FADE := 0.2
 
 var _victory_music_player: AudioStreamPlayer = null
 
@@ -220,9 +223,10 @@ func set_music_speed(current_speed: float, max_speed: float) -> void:
 
 
 func _create_level_stems(level: int, initial_db: float) -> Array[AudioStreamPlayer]:
-	var clamped_level := clampi(level, 1, 6)
+	var clamped_level := clampi(level, 0, 6)
 	var stems: Array[AudioStreamPlayer] = []
-	for i in range(1, 4):
+	var stem_count := 2 if clamped_level == 0 else 3
+	for i in range(1, stem_count + 1):
 		var player := AudioStreamPlayer.new()
 		player.name = "LevelMusic_%d_Stem_%d" % [clamped_level, i]
 		player.bus = &"Music" if AudioServer.get_bus_index(&"Music") >= 0 else &"Master"
@@ -235,6 +239,9 @@ func _create_level_stems(level: int, initial_db: float) -> Array[AudioStreamPlay
 				_enable_loop(stream)
 				player.stream = stream
 		if player.stream == null:
+			if clamped_level == 0:
+				player.queue_free()
+				continue
 			player.stream = _gen_synthwave_loop(clamped_level)
 		stems.append(player)
 	return stems
@@ -249,6 +256,8 @@ func _free_stems(stems: Array[AudioStreamPlayer]) -> void:
 
 
 func play_level_music(level: int) -> void:
+	if GameData.show_splash:
+		return
 	var clamped_level := clampi(level, 1, 6)
 	if _incoming_music_level == clamped_level and not _incoming_stems.is_empty():
 		return
@@ -260,10 +269,27 @@ func play_level_music(level: int) -> void:
 	_crossfade_ratio = 0.0
 	_active_stems = _create_level_stems(clamped_level, -80.0)
 	if not _active_stems.is_empty():
-		_active_stems[0].volume_db = -3.0
+		_active_stems[0].volume_db = MUSIC_STEM_DB
 	for player in _active_stems:
 		player.play()
 	update_music_intensity()
+
+
+func play_music_from_title(level: int) -> void:
+	if level != 1 or _active_music_level != 0 or _active_stems.is_empty():
+		play_level_music(level)
+		return
+	if is_instance_valid(_title_level_fade):
+		return
+
+	prepare_tunnel_crossfade(level)
+	_set_music_crossfade_ratio(0.0)
+	_title_level_fade = create_tween()
+	_title_level_fade.tween_method(_set_music_crossfade_ratio, 0.0, 1.0, TITLE_TO_LEVEL_ONE_FADE)
+	_title_level_fade.tween_callback(func() -> void:
+		_title_level_fade = null
+		commit_tunnel_crossfade()
+	)
 
 
 func prepare_tunnel_crossfade(next_level: int) -> void:
@@ -286,7 +312,11 @@ func prepare_tunnel_crossfade(next_level: int) -> void:
 
 
 func set_tunnel_crossfade(normalized_tunnel_progress: float) -> void:
-	_crossfade_ratio = smoothstep(CROSSFADE_START_RATIO, CROSSFADE_END_RATIO, clampf(normalized_tunnel_progress, 0.0, 1.0))
+	_set_music_crossfade_ratio(smoothstep(CROSSFADE_START_RATIO, CROSSFADE_END_RATIO, clampf(normalized_tunnel_progress, 0.0, 1.0)))
+
+
+func _set_music_crossfade_ratio(ratio: float) -> void:
+	_crossfade_ratio = ratio
 	update_music_intensity()
 
 
@@ -302,7 +332,22 @@ func commit_tunnel_crossfade() -> void:
 	update_music_intensity()
 
 
+func play_menu_music(options_open: bool = false) -> void:
+	var start_stems := _active_music_level != 0 or _active_stems.is_empty() or is_instance_valid(_title_level_fade)
+	if start_stems:
+		stop_level_music()
+		_active_stems = _create_level_stems(0, -80.0)
+	var weights := Vector3(0.0, 1.0, 0.0) if options_open and _active_stems.size() > 1 else Vector3(1.0, 0.0, 0.0)
+	_apply_stem_weights(_active_stems, weights, db_to_linear(MUSIC_STEM_DB))
+	if start_stems:
+		for stem in _active_stems:
+			stem.play()
+
+
 func stop_level_music() -> void:
+	if is_instance_valid(_title_level_fade):
+		_title_level_fade.kill()
+		_title_level_fade = null
 	_free_stems(_active_stems)
 	_free_stems(_incoming_stems)
 	_active_music_level = 0
@@ -1881,24 +1926,26 @@ func update_music_intensity(speed_ratio: float = -1.0, _is_accel: bool = false, 
 		_current_speed = clampf(speed_ratio, 0.0, 1.0)
 		_max_speed = 1.0
 
+	if _active_music_level == 0 and _incoming_stems.is_empty():
+		return
+
 	if _active_stems.size() < 3 and _incoming_stems.size() < 3:
 		return
 
-	var w := _compute_tier_weights()
-	var tier_weights: Array[float] = [w.x, w.y, w.z]
-	var base_amp := db_to_linear(-3.0)
-
+	var weights := _compute_tier_weights()
+	var base_amp := db_to_linear(MUSIC_STEM_DB)
 	var fade_a := cos(_crossfade_ratio * PI * 0.5)
 	var fade_b := sin(_crossfade_ratio * PI * 0.5)
+	var outgoing_weights := Vector3(1.0, 0.0, 0.0) if _active_music_level == 0 else weights
+	_apply_stem_weights(_active_stems, outgoing_weights, base_amp, fade_a)
+	_apply_stem_weights(_incoming_stems, weights, base_amp, fade_b)
 
-	for i in range(3):
-		var tier_amp := base_amp * tier_weights[i]
-		if i < _active_stems.size() and is_instance_valid(_active_stems[i]):
-			var amp_a := tier_amp * fade_a
-			_active_stems[i].volume_db = -80.0 if amp_a <= 0.0001 else linear_to_db(amp_a)
-		if i < _incoming_stems.size() and is_instance_valid(_incoming_stems[i]):
-			var amp_b := tier_amp * fade_b
-			_incoming_stems[i].volume_db = -80.0 if amp_b <= 0.0001 else linear_to_db(amp_b)
+
+func _apply_stem_weights(stems: Array[AudioStreamPlayer], weights: Vector3, base_amp: float, fade: float = 1.0) -> void:
+	for i in range(mini(stems.size(), 3)):
+		if is_instance_valid(stems[i]):
+			var amp := base_amp * weights[i] * fade
+			stems[i].volume_db = -80.0 if amp <= 0.0001 else linear_to_db(amp)
 
 
 func _is_full_music_mix_unlocked() -> bool:

@@ -3,6 +3,7 @@ extends Node
 const MUSIC_FULL_MIX_EXO_RATIO: float = 0.75
 const ENEMY_PLAYER_MIN_DISTANCE: float = 5.0
 const ENEMY_PLAYER_AVOIDANCE_DISTANCE: float = 12.0
+const DEFAULT_ENEMY_DEPLOYMENT_TIME: float = 3.0
 const OCTOPUS_FLOCK_SCREEN_Y: float = 0.88 # 0 = top, 1 = bottom.
 
 # Final-sector victory cinematic tuning.
@@ -48,7 +49,7 @@ const LEVELS := [
 		"max_pillars": 8, "exo_density": 14, "breach_hp": 10,
 		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 0,
 		"bonus_interval": 10.0, "bonus_duration": 10.0,
-		"max_active_enemies": 7, "enemy_deploy_interval": 5.0,
+		"max_active_enemies": 7, "enemy_deploy_interval": 5.0, "enemy_deployment_time": 1.0,
 		"enemy_hp_mult": 1.0, "enemy_speed_mult": 1.05,
 		"enemy_waves": [
 			{ "type": "quad", "count": 2, "weight": 3 },
@@ -156,13 +157,13 @@ const ENEMY_PROFILES := {
 		"eye_altitude_range": 12.0,
 	},
 	"wing": {
-		"hit_points": 3, "movement_speed": 50.0, "ship_distance": 5.0, "horiz_level_time": 0.65,
-		"steering_response": 1.4, "aim_evasion_strength": 1.0, "score_value": 100,
-		"projectile_speed": 74.0, "volleys_per_second": 0.3846, "burst_shot_count": 2,
-		"burst_shots_per_second": 6.0, "burst_spread": 0.0, "burst_speed_multiplier": 1.0,
+		"hit_points": 3, "movement_speed": 46.0, "ship_distance": 18.0, "horiz_level_time": 0.65,
+		"steering_response": 2.4, "aim_evasion_strength": 1.0, "score_value": 100,
+		"projectile_speed": 108.0, "volleys_per_second": 0.36, "burst_shot_count": 2,
+		"burst_shots_per_second": 5.0, "burst_spread": 0.0, "burst_speed_multiplier": 1.0,
 		"fire_alignment_retry": 0.08, "friendly_fire_vulnerable": true,
 		"radar_blip_radius": 3.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.05,
-		"patrol_radius": 68.0, "approach_distance": 55.0, "post_attack_evasion_duration": 0.75,
+		"patrol_radius": 118.0, "approach_distance": 95.0, "post_attack_evasion_duration": 1.45,
 	},
 	"tank": {
 		"hit_points": 12, "movement_speed": 11.0, "ship_distance": 45.0, "horiz_level_time": 0.45,
@@ -197,10 +198,12 @@ var unlocked_weapons: Array[String] = []
 var regular_missiles: int = 0
 var homing_missiles: int = 0
 var turret_ammo: int = 0
+
 var saved_lives: int = -1 # -1 = use ship's max_lives on fresh run
 var saved_hull: int = -1  # -1 = use ship's max_hull on fresh run
 var voice_muted: bool = false
 var auto_stabilize: bool = false
+var octo_attack_signaled: bool = false
 
 # Room breach balance: a compact random shape of edge-connected grid cells.
 const ROOM_BREACH_CELL_COUNT: int = 9
@@ -236,6 +239,7 @@ func reset_run() -> void:
 	saved_lives = -1
 	saved_hull = -1
 	blast_charges = 0
+	octo_attack_signaled = false
 
 
 func _ensure_default_kb_bindings() -> void:
@@ -440,6 +444,7 @@ func get_enemy_profile(enemy_name: String, level: int = current_level) -> Dictio
 	var spd_mult := float(lvl.get("enemy_speed_mult", 1.0)) * float(diff.get("enemy_speed_mult", 1.0))
 	profile["hit_points"] = maxi(1, int(round(float(profile["hit_points"]) * hp_mult)))
 	profile["movement_speed"] = float(profile["movement_speed"]) * spd_mult
+	profile["deployment_ramp_time"] = float(lvl.get("enemy_deployment_time", DEFAULT_ENEMY_DEPLOYMENT_TIME))
 
 	# Resolve wave squad count from this sector's enemy_waves table
 	var waves: Array = lvl.get("enemy_waves", [])

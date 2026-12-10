@@ -125,6 +125,8 @@ func _ready() -> void:
 			_title_lbl.queue_redraw()
 		SFX.play("electric_buzz", -11.0, 0.10)
 		GameData.show_splash = false
+		SFX.set_music_speed(0.0, 1.0)
+		SFX.play_music_from_title(GameData.current_level)
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		play_pressed.emit()
 	)
@@ -242,8 +244,7 @@ func _show_main_view() -> void:
 	if GameData.show_splash:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		_update_title_for_display()
-		SFX.set_music_speed(0.0, 1.0)
-		SFX.play_level_music(1)
+		SFX.play_menu_music()
 	_cancel_reset_confirm()
 	_cancel_rebind()
 	_arc_burst_timer = randf_range(2.0, 5.6)
@@ -278,6 +279,7 @@ func _show_options_view() -> void:
 	_stop_two_intro()
 	_main_view.visible = false
 	_options_view.visible = true
+	SFX.play_menu_music(true)
 	if not Engine.is_editor_hint() and is_instance_valid(_back_btn):
 		_back_btn.grab_focus()
 	await get_tree().process_frame

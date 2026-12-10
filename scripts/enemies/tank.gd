@@ -422,6 +422,15 @@ func _update_missile_cannon(delta: float, dist: float) -> void:
 		_missile_timer = reload_duration
 
 
+func on_octo_liberated(_octo_pos: Vector3 = Vector3.ZERO) -> void:
+	if not _combat_enabled or not is_instance_valid(_combat_host):
+		return
+	_engagement_timer = _engagement_delay
+	_engaged = true
+	_combat_host.set("_fire_timer", 0.0)
+	_missile_timer = minf(_missile_timer, 0.6)
+
+
 func on_host_hit(_impact_from: Vector3) -> void:
 	if not _combat_enabled or not is_instance_valid(_combat_host):
 		return

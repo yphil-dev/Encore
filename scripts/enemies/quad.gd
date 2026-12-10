@@ -254,6 +254,14 @@ func _update_escort(delta: float, to_player: Vector3, dir: Vector3, dist: float,
 	_combat_host.call("_clamp_to_arena")
 
 
+func on_octo_liberated(_octo_pos: Vector3 = Vector3.ZERO) -> void:
+	if not _combat_enabled or not is_instance_valid(_combat_host):
+		return
+	_hover_timer = 0.0
+	_hover_cooldown = 0.0
+	_combat_host.set("_fire_timer", 0.0)
+
+
 func on_host_hit(_impact_from: Vector3) -> void:
 	if not _combat_enabled:
 		return

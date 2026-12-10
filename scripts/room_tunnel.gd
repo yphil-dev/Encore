@@ -23,6 +23,7 @@ const HATCH_MARKED_CELLS := 32
 const HATCH_AUDIO := preload("res://audio/watoowatoo.wav")
 const HATCH_AUDIO_FADE := 1.1
 const CAMERA_WALL_MARGIN := 0.45
+const CAMERA_SHELL_LAYER := 1 << 30
 
 class EscapeSwimmer:
 	var octopus: OctopusSwimmer
@@ -76,6 +77,8 @@ var _crossfade_prepared: bool = false
 
 var _last_safe_position := Vector3.ZERO
 var _exit_local_transform := Transform3D.IDENTITY
+var _camera_sphere := SphereShape3D.new()
+var _camera_query := PhysicsShapeQueryParameters3D.new()
 
 
 func setup(
@@ -813,6 +816,7 @@ func _add_shell_surface(faces: PackedVector3Array, surface_name: String, ship_ba
 	add_child(visual)
 
 	var body := StaticBody3D.new()
+	body.collision_layer |= CAMERA_SHELL_LAYER
 	var shell := ConcavePolygonShape3D.new()
 	var collision_faces := faces.duplicate()
 	collision_faces.append_array(ship_barrier)
@@ -857,27 +861,46 @@ func _constrain_camera() -> void:
 	var camera := _player.get_node_or_null("Camera3D") as Camera3D
 	if not is_instance_valid(camera):
 		return
-	var anchor := to_local(_player.global_position)
-	var goal := to_local(camera.global_position)
+	var goal := camera.global_position
+	var view := camera.get_viewport().get_visible_rect()
+	var near_corner := camera.project_position(view.end, camera.near)
+	var radius := maxf(CAMERA_WALL_MARGIN, goal.distance_to(near_corner) + EDGE_WIDTH * 0.5)
+	_camera_sphere.radius = radius
+	_camera_query.shape = _camera_sphere
+	_camera_query.collision_mask = CAMERA_SHELL_LAYER
+	var space := get_world_3d().direct_space_state
+	var anchor := _clear_camera_anchor(space, _player.global_position, radius)
 	var travel := goal - anchor
 	var distance := travel.length()
 	if distance < 0.001:
 		return
-	var probe := goal + travel * (CAMERA_WALL_MARGIN / distance)
-	var allowed := _shell_hit_distance(anchor, probe, true)
-	# Probe around the camera as well, so a nearby wall cannot slice its near plane.
-	var camera_basis := global_basis.inverse() * camera.global_basis
-	var right := camera_basis.x.normalized() * CAMERA_WALL_MARGIN
-	var up := camera_basis.y.normalized() * CAMERA_WALL_MARGIN
-	for corner in [right + up, right - up, -right + up, -right - up]:
-		var edge_probe := probe + (corner as Vector3)
-		var edge_distance := anchor.distance_to(edge_probe)
-		var hit_distance := _shell_hit_distance(anchor, edge_probe, true)
-		if hit_distance < edge_distance:
-			allowed = minf(allowed, (distance + CAMERA_WALL_MARGIN) * hit_distance / edge_distance)
-	allowed = maxf(allowed - CAMERA_WALL_MARGIN, 0.0)
-	if allowed < distance:
-		camera.global_position = to_global(anchor + travel * (allowed / distance))
+
+	# Cast the whole near-plane clearance sphere, including against the hatch and entrance cap.
+	_camera_query.transform = Transform3D(Basis.IDENTITY, anchor)
+	_camera_query.motion = travel
+	var sweep := space.cast_motion(_camera_query)
+	var allowed := distance * sweep[0] if not sweep.is_empty() else distance
+
+	# A shape cast ignores initial overlaps. Keep a centerline check as a backstop.
+	var probe := goal + travel * (radius / distance)
+	var hit := _shell_hit_distance(to_local(anchor), to_local(probe), true)
+	allowed = minf(allowed, maxf(hit - radius, 0.0))
+	if allowed < distance - 0.0001:
+		camera.global_position = anchor + travel * (allowed / distance)
+
+
+func _clear_camera_anchor(space: PhysicsDirectSpaceState3D, anchor: Vector3, radius: float) -> Vector3:
+	# The ship can fit closer to a wall than the camera. Start the sweep just inside it.
+	_camera_query.motion = Vector3.ZERO
+	for attempt in range(3):
+		_camera_query.transform = Transform3D(Basis.IDENTITY, anchor)
+		var contact := space.get_rest_info(_camera_query)
+		if contact.is_empty():
+			break
+		var normal: Vector3 = contact["normal"]
+		var point: Vector3 = contact["point"]
+		anchor += normal * maxf(radius - (anchor - point).dot(normal), 0.0) + normal * 0.02
+	return anchor
 
 
 func _append_edge(edges: Array[Transform3D], a: Vector3, b: Vector3) -> void:

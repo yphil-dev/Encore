@@ -28,12 +28,12 @@ var _hum_player: AudioStreamPlayer = null
 var _base_pitch: float = 1.0
 var _bank_boost: float = 0.0
 
-enum CombatState { ORBIT, STRAFE_PASS, DODGE_ROLL }
+enum CombatState { STALK, LOCK_FIRE, SWEEP_EVADE }
 
 var _combat_host: Node3D = null
 var _combat_player: Node3D = null
 var _combat_enabled: bool = false
-var _combat_state: CombatState = CombatState.ORBIT
+var _combat_state: CombatState = CombatState.STALK
 var _patrol_radius: float = 120.0
 var _altitude_offset: float = 0.0
 var _attack_cooldown: float = 3.0
@@ -169,9 +169,9 @@ func setup_combat(host: Node3D, player: Node3D) -> void:
 	var profile: Dictionary = GameData.get_enemy_profile("wing")
 	_patrol_radius = float(profile.get("patrol_radius", 68.0))
 	var volley_interval: float = float(_combat_host.get("_volley_interval"))
-	_altitude_offset = randf_range(-10.0, 16.0)
-	_attack_cooldown = randf_range(volley_interval * 0.6, volley_interval * 1.1)
-	_combat_state = CombatState.ORBIT
+	_altitude_offset = randf_range(8.0, 26.0)
+	_attack_cooldown = 0.35 if GameData.octo_attack_signaled else randf_range(volley_interval * 0.7, volley_interval * 1.2)
+	_combat_state = CombatState.STALK
 	_combat_enabled = true
 
 
@@ -197,80 +197,79 @@ func update_combat(delta: float) -> void:
 	var avoid_steer: Vector3 = _combat_host.call("_get_universal_avoidance")
 
 	var player_aim := -_combat_player.global_transform.basis.z.normalized()
-	if _combat_state != CombatState.DODGE_ROLL and _dodge_cooldown <= 0.0 and dist < 130.0 and player_aim.dot(-dir_to_player) > 0.94:
+	var spotted_by_player := dist < 155.0 and player_aim.dot(-dir_to_player) > 0.94
+	if _combat_state != CombatState.SWEEP_EVADE and _dodge_cooldown <= 0.0 and spotted_by_player:
 		_aim_threat_timer += delta
-		if _aim_threat_timer >= 0.22:
+		if _aim_threat_timer >= 0.30:
 			_aim_threat_timer = 0.0
 			_trigger_rolling_strafe(dir_to_player, strafe_sign, vel)
 	else:
 		_aim_threat_timer = maxf(0.0, _aim_threat_timer - delta * 2.0)
 
 	match _combat_state:
-		CombatState.ORBIT:
+		CombatState.STALK:
 			_attack_cooldown -= delta
-			# Smooth avionic banking orbit around the player
-			var flat_to_player := Vector3(to_player.x, 0.0, to_player.z)
-			var flat_dist := flat_to_player.length()
-			var inward := flat_to_player.normalized() if flat_dist > 0.1 else -_combat_host.global_transform.basis.z
-			var tangent := Vector3(-inward.z, 0.0, inward.x) * strafe_sign
-			var radial_pull := clampf((flat_dist - _patrol_radius) / 36.0, -0.65, 0.65)
-			var target_y := clampf(_combat_player.global_position.y + _altitude_offset + sin(Time.get_ticks_msec() * 0.0018) * 5.0, 12.0, 136.0)
-			var climb := clampf((target_y - _combat_host.global_position.y) / 30.0, -0.35, 0.35)
-			var orbit_dir := (tangent + inward * radial_pull + Vector3.UP * climb).normalized()
-			var desired_vel: Vector3 = _combat_host.call("_apply_player_avoidance", orbit_dir * host_speed + avoid_steer, dir_to_player, dist)
-			vel = vel.lerp(desired_vel, clampf(delta * steering * 1.35, 0.0, 1.0))
+			var flank_pos := _get_pack_flank_position()
+			var to_flank := flank_pos - _combat_host.global_position
+			var flank_dist := to_flank.length()
+			var stalk_dir := to_flank.normalized() if flank_dist > 1.0 else dir_to_player.cross(Vector3.UP).normalized() * strafe_sign
+			var stalk_speed := host_speed * clampf(flank_dist / 36.0, 0.55, 0.95)
+			var desired_vel: Vector3 = _combat_host.call("_apply_player_avoidance", stalk_dir * stalk_speed + avoid_steer, dir_to_player, dist)
+			vel = vel.lerp(desired_vel, clampf(delta * steering, 0.0, 1.0))
 			_combat_host.set("_vel", vel)
 			_combat_host.call("_move_enemy", delta)
 			_apply_wing_orientation(delta, vel, prev_vel, false)
 
-			if _attack_cooldown <= 0.0:
-				_combat_state = CombatState.STRAFE_PASS
-				_state_timer = 1.85
+			if _attack_cooldown <= 0.0 and dist >= 68.0 and dist <= 165.0 and player_aim.dot(-dir_to_player) < 0.85:
+				_combat_state = CombatState.LOCK_FIRE
+				_state_timer = 1.15
 				_shots_fired_in_pass = 0
 
-		CombatState.STRAFE_PASS:
+		CombatState.LOCK_FIRE:
 			_state_timer -= delta
 			var side := dir_to_player.cross(Vector3.UP).normalized()
 			if side.length_squared() < 0.01:
 				side = Vector3.RIGHT
-			var breaking_away := _state_timer < 0.75
-			var closing := -0.35 if breaking_away else clampf((dist - 42.0) / 34.0, -0.15, 0.78)
-			var climb := 0.22 if breaking_away else 0.08
-			var strafe_vec := (dir_to_player * closing + side * (strafe_sign * 0.85) + Vector3.UP * climb).normalized()
-			var desired_vel: Vector3 = _combat_host.call("_apply_player_avoidance", strafe_vec * (host_speed * 1.04) + avoid_steer, dir_to_player, dist)
-			vel = vel.lerp(desired_vel, clampf(delta * steering * 1.45, 0.0, 1.0))
+			var hold_radial := clampf((dist - _patrol_radius) / 40.0, -0.5, 0.35)
+			var drift_dir := (side * (strafe_sign * 0.85) + dir_to_player * hold_radial).normalized()
+			var desired_vel: Vector3 = _combat_host.call("_apply_player_avoidance", drift_dir * (host_speed * 0.32) + avoid_steer, dir_to_player, dist)
+			vel = vel.lerp(desired_vel, clampf(delta * 2.4, 0.0, 1.0))
 			_combat_host.set("_vel", vel)
 			_combat_host.call("_move_enemy", delta)
 
-			var nose_target := vel if breaking_away else vel.lerp(to_player, 0.55)
-			_apply_wing_orientation(delta, nose_target, prev_vel, false)
+			_combat_host.call("_update_attack_burst", delta)
 
-			if _shots_fired_in_pass == 0 and not breaking_away and dist < 145.0:
-				_combat_host.call("_execute_attack_volley", dist)
-				_shots_fired_in_pass = 1
+			var aim_vec := _get_lead_aim_vector(dist)
+			_apply_wing_orientation(delta, aim_vec, prev_vel, true)
 
-			if _state_timer <= 0.0 or dist < 28.0:
-				_combat_host.set("_strafe_sign", -strafe_sign)
-				_combat_state = CombatState.ORBIT
-				_attack_cooldown = float(_combat_host.get("_volley_interval"))
+			if _shots_fired_in_pass == 0 and dist >= 60.0 and dist <= 165.0:
+				var nose_fwd := -_combat_host.global_transform.basis.z.normalized()
+				if nose_fwd.dot(dir_to_player) >= 0.88:
+					_combat_host.call("_execute_attack_volley", dist)
+					_shots_fired_in_pass = 1
 
-		CombatState.DODGE_ROLL:
+			var burst_left := int(_combat_host.get("_burst_shots_remaining"))
+			if (_shots_fired_in_pass > 0 and burst_left <= 0) or _state_timer <= 0.0 or dist < 58.0:
+				_trigger_rolling_strafe(dir_to_player, strafe_sign, vel)
+
+		CombatState.SWEEP_EVADE:
 			_state_timer -= delta
-			var arc_t := 1.0 - clampf(_state_timer / 1.05, 0.0, 1.0)
+			var arc_t := 1.0 - clampf(_state_timer / 1.45, 0.0, 1.0)
 			var tangent := dir_to_player.cross(Vector3.UP).normalized() * _dodge_sign
 			if tangent.length_squared() < 0.01:
 				tangent = Vector3.RIGHT * _dodge_sign
-			var curve_dir := _dodge_dir.lerp((tangent + dir_to_player * 0.15).normalized(), arc_t * 0.65).normalized()
-			var desired_vel: Vector3 = _combat_host.call("_apply_player_avoidance", curve_dir * (host_speed * 1.12) + avoid_steer, dir_to_player, dist)
-			vel = vel.lerp(desired_vel, clampf(delta * 4.2, 0.0, 1.0))
+			var push_out := clampf((_patrol_radius - dist) / 45.0, -0.25, 0.65)
+			var sweep_dir := _dodge_dir.lerp((tangent + (-dir_to_player) * push_out).normalized(), arc_t * 0.55).normalized()
+			var desired_vel: Vector3 = _combat_host.call("_apply_player_avoidance", sweep_dir * (host_speed * 1.08) + avoid_steer, dir_to_player, dist)
+			vel = vel.lerp(desired_vel, clampf(delta * 2.1, 0.0, 1.0))
 			_combat_host.set("_vel", vel)
 			_combat_host.call("_move_enemy", delta)
-			_apply_wing_orientation(delta, vel.lerp(to_player, 0.2), prev_vel, false)
+			_apply_wing_orientation(delta, vel, prev_vel, false)
 
 			if _state_timer <= 0.0:
 				_combat_host.set("_strafe_sign", _dodge_sign)
-				_combat_state = CombatState.ORBIT
-				_state_timer = 1.0
+				_combat_state = CombatState.STALK
+				_attack_cooldown = float(_combat_host.get("_volley_interval"))
 
 	_combat_host.call("_enforce_player_clearance")
 	var rotor := _combat_host.get("_rotor_audio") as AudioStreamPlayer3D
@@ -280,17 +279,56 @@ func update_combat(delta: float) -> void:
 	_combat_host.call("_clamp_to_arena")
 
 
+func _get_pack_flank_position() -> Vector3:
+	var pack_index := 0
+	var pack_count := 0
+	var my_id := _combat_host.get_instance_id()
+	for node in get_tree().get_nodes_in_group("enemies"):
+		if not is_instance_valid(node) or str(node.get("enemy_name")) != "WING":
+			continue
+		if node.get_instance_id() < my_id:
+			pack_index += 1
+		pack_count += 1
+	pack_count = maxi(1, pack_count)
+
+	var player_fwd := -_combat_player.global_transform.basis.z
+	player_fwd.y = 0.0
+	if player_fwd.length_squared() < 0.01:
+		player_fwd = Vector3.FORWARD
+	player_fwd = player_fwd.normalized()
+
+	# Fan the pack across the player's flanks and rear quarter (105 deg .. 255 deg)
+	var spread_t := (float(pack_index) + 0.5) / float(pack_count)
+	var base_angle := lerpf(deg_to_rad(105.0), deg_to_rad(255.0), spread_t)
+	var drift := sin(Time.get_ticks_msec() * 0.00055 + float(pack_index) * 1.9) * deg_to_rad(22.0)
+	var offset_dir := player_fwd.rotated(Vector3.UP, base_angle + drift)
+	var target := _combat_player.global_position + offset_dir * _patrol_radius
+	target.y = clampf(_combat_player.global_position.y + _altitude_offset, 16.0, 134.0)
+	target.x = clampf(target.x, -124.0, 124.0)
+	target.z = clampf(target.z, -124.0, 124.0)
+	return target
+
+
+func _get_lead_aim_vector(dist: float) -> Vector3:
+	var target_pos := _combat_player.global_position
+	var player_vel_variant = _combat_player.get("velocity")
+	if player_vel_variant is Vector3:
+		var bolt_speed := maxf(float(_combat_host.get("_projectile_speed")), 1.0)
+		var lead_time := clampf(dist / bolt_speed, 0.0, 0.85)
+		target_pos += (player_vel_variant as Vector3) * (lead_time * 0.65)
+	return target_pos - _combat_host.global_position
+
+
 func _trigger_rolling_strafe(dir_to_player: Vector3, preferred_sign: float, current_vel: Vector3 = Vector3.ZERO) -> void:
 	var side := dir_to_player.cross(Vector3.UP).normalized()
 	if side.length_squared() < 0.01:
 		side = Vector3.RIGHT
-	_dodge_sign = -preferred_sign if randf() < 0.65 else preferred_sign
-	var vert_jink := randf_range(-0.14, 0.24)
-	var carry := current_vel.normalized() * 0.45 if current_vel.length_squared() > 1.0 else dir_to_player * 0.35
-	_dodge_dir = (carry + side * (_dodge_sign * 0.85) + Vector3.UP * vert_jink).normalized()
-	_combat_state = CombatState.DODGE_ROLL
-	_state_timer = 1.05
-	_dodge_cooldown = 2.4
+	_dodge_sign = -preferred_sign if randf() < 0.6 else preferred_sign
+	var carry := current_vel.normalized() * 0.35 if current_vel.length_squared() > 1.0 else Vector3.ZERO
+	_dodge_dir = (carry + side * (_dodge_sign * 0.9) - dir_to_player * 0.25 + Vector3.UP * 0.12).normalized()
+	_combat_state = CombatState.SWEEP_EVADE
+	_state_timer = 1.45
+	_dodge_cooldown = 2.6
 	wing_bank(_dodge_sign, false)
 
 
@@ -316,13 +354,23 @@ func _apply_wing_orientation(delta: float, look_vector: Vector3, prev_vel: Vecto
 func on_host_hit(_impact_from: Vector3) -> void:
 	if not _combat_enabled or not is_instance_valid(_combat_host) or not is_instance_valid(_combat_player):
 		return
-	if _combat_state == CombatState.DODGE_ROLL or _dodge_cooldown > 0.0:
+	if _combat_state == CombatState.SWEEP_EVADE or _dodge_cooldown > 0.0:
 		return
 	var to_player := _combat_player.global_position - _combat_host.global_position
 	var dir_to_player := to_player.normalized() if to_player.length_squared() > 0.01 else -_combat_host.global_transform.basis.z
 	var strafe_sign: float = float(_combat_host.get("_strafe_sign"))
 	var vel: Vector3 = _combat_host.get("_vel") as Vector3
 	_trigger_rolling_strafe(dir_to_player, strafe_sign, vel)
+
+
+func on_octo_liberated(_octo_pos: Vector3 = Vector3.ZERO) -> void:
+	if not _combat_enabled or not is_instance_valid(_combat_host):
+		return
+	_attack_cooldown = 0.0
+	if _combat_state == CombatState.STALK:
+		_combat_state = CombatState.LOCK_FIRE
+		_state_timer = 1.15
+		_shots_fired_in_pass = 0
 
 
 func on_combat_exit() -> void:

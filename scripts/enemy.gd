@@ -65,8 +65,8 @@ var _fire_timer: float = 1.2
 var _preferred_range: float = 65.0
 
 const HIT_COOLDOWN: float = 0.05
-const DEPLOYMENT_RAMP_TIME: float = 3.0
 
+var _deployment_ramp_time: float = GameData.DEFAULT_ENEMY_DEPLOYMENT_TIME
 var _deployment_timer: float = 0.0
 var _deployment_direction: Vector3 = Vector3.ZERO
 var _deployment_start_speed: float = 0.0
@@ -83,6 +83,8 @@ var _muzzle_points: Array[Marker3D] = []
 
 func _ready() -> void:
 	add_to_group("enemies")
+	if GameData.octo_attack_signaled:
+		call_deferred("on_octo_liberated", global_position)
 	add_to_group("target")
 	add_to_group("enemy_drone")
 	_player = get_tree().current_scene.get_node_or_null("PlayerShip")
@@ -121,7 +123,7 @@ func _physics_process(delta: float) -> void:
 
 	if _deployment_timer > 0.0:
 		_deployment_timer = maxf(0.0, _deployment_timer - delta)
-		var deployment_progress := 1.0 - (_deployment_timer / DEPLOYMENT_RAMP_TIME)
+		var deployment_progress := 1.0 - (_deployment_timer / _deployment_ramp_time)
 		var eased_progress := smoothstep(0.0, 1.0, deployment_progress)
 		var exit_speed := maxf(_deployment_start_speed, speed * 0.65)
 		var deployment_speed := lerpf(_deployment_start_speed, exit_speed, eased_progress)
@@ -485,11 +487,20 @@ func _clamp_to_arena() -> void:
 	_enforce_player_clearance()
 
 
+func on_octo_liberated(octo_pos: Vector3 = Vector3.ZERO) -> void:
+	_deployment_timer = 0.0
+	_retreat_timer = 0.0
+	_fire_timer = 0.0
+	if is_instance_valid(_model_root) and _model_root.has_method("on_octo_liberated"):
+		_model_root.call("on_octo_liberated", octo_pos)
+
+
 func set_spit_velocity(vel: Vector3) -> void:
 	_vel = vel
 	_deployment_start_speed = vel.length()
 	_deployment_direction = vel.normalized() if _deployment_start_speed > 0.01 else -global_transform.basis.z
-	_deployment_timer = DEPLOYMENT_RAMP_TIME
+	_deployment_timer = _deployment_ramp_time
+
 
 func _build_enemy_visual() -> void:
 	var active_catalog: Array[Dictionary] = []
@@ -514,6 +525,7 @@ func _build_enemy_visual() -> void:
 	enemy_name = str(entry.get("name", "DRONE")).to_upper()
 	hp = int(profile.get("hit_points", 1))
 	speed = float(profile.get("movement_speed", 16.0))
+	_deployment_ramp_time = maxf(0.05, float(profile["deployment_ramp_time"]))
 	ship_distance = maxf(0.0, float(profile.get("ship_distance", GameData.ENEMY_PLAYER_MIN_DISTANCE)))
 	horiz_level_time = maxf(0.01, float(profile.get("horiz_level_time", 0.65)))
 	steering_response = float(profile.get("steering_response", 3.4))

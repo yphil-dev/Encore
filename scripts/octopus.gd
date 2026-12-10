@@ -236,6 +236,8 @@ func liberate() -> void:
 	global_basis = _celebrate_basis
 	scale = _base_scale
 	_claim_flock_slot()
+	GameData.octo_attack_signaled = true
+	get_tree().call_group("enemies", "on_octo_liberated", release_pose.origin)
 
 
 func _physics_process(delta: float) -> void:
