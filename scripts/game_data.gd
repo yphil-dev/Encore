@@ -157,13 +157,13 @@ const ENEMY_PROFILES := {
 		"eye_altitude_range": 12.0,
 	},
 	"wing": {
-		"hit_points": 3, "movement_speed": 46.0, "ship_distance": 18.0, "horiz_level_time": 0.65,
-		"steering_response": 2.4, "aim_evasion_strength": 1.0, "score_value": 100,
-		"projectile_speed": 108.0, "volleys_per_second": 0.36, "burst_shot_count": 2,
-		"burst_shots_per_second": 5.0, "burst_spread": 0.0, "burst_speed_multiplier": 1.0,
+		"hit_points": 3, "movement_speed": 26.0, "ship_distance": 82.0, "horiz_level_time": 0.65,
+		"steering_response": 1.8, "aim_evasion_strength": 1.0, "score_value": 100,
+		"projectile_speed": 145.0, "volleys_per_second": 0.55, "burst_shot_count": 3,
+		"burst_shots_per_second": 6.5, "burst_spread": 0.03, "burst_speed_multiplier": 1.0,
 		"fire_alignment_retry": 0.08, "friendly_fire_vulnerable": true,
 		"radar_blip_radius": 3.2, "aim_evasion_enabled": false, "hit_retreat_duration": 1.05,
-		"patrol_radius": 118.0, "approach_distance": 95.0, "post_attack_evasion_duration": 1.45,
+		"patrol_radius": 122.0, "approach_distance": 105.0, "post_attack_evasion_duration": 1.65,
 	},
 	"tank": {
 		"hit_points": 12, "movement_speed": 11.0, "ship_distance": 45.0, "horiz_level_time": 0.45,
