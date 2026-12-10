@@ -120,17 +120,11 @@ func _process(delta: float) -> void:
 		else:
 			_timer = 0.0
 
-		# 2. Steady per-level rhythm: pick 1 existing pillar to sprout 1 orthogonal branch
+		# 2. Steady per-level rhythm: grow one branch or seed a fresh root.
 		_branch_rhythm_timer += effective_delta
 		if _branch_rhythm_timer >= pillar_spawn_interval:
 			_branch_rhythm_timer = 0.0
-			var active_pillars := get_tree().get_nodes_in_group("pillar")
-			if not active_pillars.is_empty():
-				var parent_p := active_pillars.pick_random() as GridPillar
-				if is_instance_valid(parent_p):
-					_spawn_orthogonal_branch(parent_p)
-			else:
-				_try_spawn_vertical_pillar()
+			_grow_pillar_lattice()
 
 	var room_cap := _get_room_capacity()
 	var active_count := _occupied.size()
@@ -192,17 +186,28 @@ func _try_spawn_sphere_pillar() -> void:
 		return
 
 
-func _spawn_orthogonal_branch(parent_pillar: GridPillar) -> void:
+func _grow_pillar_lattice() -> void:
+	var active_pillars := get_tree().get_nodes_in_group("pillar")
+	active_pillars.shuffle()
+	for node in active_pillars:
+		var pillar := node as GridPillar
+		if is_instance_valid(pillar) and pillar.get_parent() == self and not pillar.is_queued_for_deletion():
+			if _spawn_orthogonal_branch(pillar):
+				return
+	_try_spawn_vertical_pillar()
+
+
+func _spawn_orthogonal_branch(parent_pillar: GridPillar) -> bool:
 	if _room_shape == "sphere":
 		# Sprout a crazy perpendicular/diagonal sub-pillar mid-air off the parent beam
 		var along := randf_range(0.25, 0.75) * parent_pillar.pillar_length
 		var joint_pos := parent_pillar.target_pos + parent_pillar.axis * along
 		var perp := parent_pillar.axis.cross(Vector3(randfn(0.0, 1.0), randfn(0.0, 1.0), randfn(0.0, 1.0))).normalized()
 		if perp.length_squared() < 0.01:
-			return
+			return false
 		var key := "SPHB_%d" % randi()
 		_spawn_lattice_beam(key, joint_pos - perp * 95.0, perp, 190.0)
-		return
+		return true
 
 	var half := grid_size * 0.5
 	var max_xz := int(half / cell_size) - 1
@@ -217,13 +222,13 @@ func _spawn_orthogonal_branch(parent_pillar: GridPillar) -> void:
 				var key := "HX_%d_%d" % [cy, cz]
 				if not _occupied.has(key):
 					_spawn_lattice_beam(key, Vector3(-half, beam_y, (cz + 0.5) * cell_size), Vector3.RIGHT, grid_size)
-					return
+					return true
 			else:
 				var cx := floori(parent_pillar.target_pos.x / cell_size)
 				var key := "HZ_%d_%d" % [cy, cx]
 				if not _occupied.has(key):
 					_spawn_lattice_beam(key, Vector3((cx + 0.5) * cell_size, beam_y, -half), Vector3.BACK, grid_size)
-					return
+					return true
 		else:
 			if parent_pillar.axis.is_equal_approx(Vector3.RIGHT):
 				var cx := randi_range(-max_xz - 1, max_xz)
@@ -231,14 +236,15 @@ func _spawn_orthogonal_branch(parent_pillar: GridPillar) -> void:
 				var key := "V_%d_%d" % [cx, cz]
 				if not _occupied.has(key):
 					_spawn_lattice_beam(key, Vector3((cx + 0.5) * cell_size, 0.0, (cz + 0.5) * cell_size), Vector3.UP, wall_height)
-					return
+					return true
 			else:
 				var cx := floori(parent_pillar.target_pos.x / cell_size)
 				var cz := randi_range(-max_xz - 1, max_xz)
 				var key := "V_%d_%d" % [cx, cz]
 				if not _occupied.has(key):
 					_spawn_lattice_beam(key, Vector3((cx + 0.5) * cell_size, 0.0, (cz + 0.5) * cell_size), Vector3.UP, wall_height)
-					return
+					return true
+	return false
 
 
 func _spawn_lattice_beam(key: String, start_pos: Vector3, beam_axis: Vector3, beam_len: float) -> void:
@@ -587,8 +593,8 @@ func allows_breach_passage(world_position: Vector3) -> bool:
 func on_exo_destroyed(destroyed_count: int, total_count: int) -> void:
 	if destroyed_count < total_count or is_instance_valid(_room_breach) or _victory_started:
 		return
-	_pillar_spawning_enabled = false
 	if GameData.current_level >= GameData.LEVELS.size():
+		_pillar_spawning_enabled = false
 		_start_victory_sequence()
 	else:
 		_activate_room_breach()
@@ -1336,6 +1342,7 @@ func replace_with_next_level() -> Array[Node]:
 	if not is_instance_valid(scene):
 		return []
 
+	_pillar_spawning_enabled = false
 	var old_spawner := scene.get_node_or_null("CourseSpawner")
 	name = "GridFloorOutgoing"
 	if is_instance_valid(old_spawner):

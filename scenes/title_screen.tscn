@@ -6,21 +6,11 @@
 [ext_resource type="FontFile" uid="uid://b35m5o65lgh5m" path="res://fonts/koskobold-bold.ttf" id="4_font_studio"]
 [ext_resource type="FontFile" uid="uid://ssvdqjca5xca" path="res://fonts/Industrial-Regular.ttf" id="5_font_title"]
 [ext_resource type="Texture2D" uid="uid://cwnjg0hkfwpvc" path="res://sprites/keyboard.svg" id="5_tex_kbd"]
+[ext_resource type="StyleBox" uid="uid://b4ri3cdkwldb" path="res://materials/UI/options_button.tres" id="5_tklts"]
 [ext_resource type="Texture2D" uid="uid://dtgqeocgksd0u" path="res://sprites/mouse.svg" id="6_3yumr"]
 [ext_resource type="Texture2D" uid="uid://dn0jwimpbplvr" path="res://sprites/ps4.svg" id="6_tex_ps4"]
 [ext_resource type="PackedScene" uid="uid://dgekkysqq5gv" path="res://scenes/two.tscn" id="7_two_intro"]
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_normal"]
-content_margin_left = 18.0
-content_margin_top = 10.0
-content_margin_right = 18.0
-content_margin_bottom = 10.0
-bg_color = Color(0.03, 0.09, 0.16, 0.85)
-border_width_left = 2
-border_width_top = 1
-border_width_right = 2
-border_width_bottom = 1
-border_color = Color(0.2, 0.95, 1, 0.4)
+[ext_resource type="StyleBox" uid="uid://056cltcqheaj" path="res://materials/UI/rank_button.tres" id="8_u26n3"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_focus"]
 content_margin_left = 18.0
@@ -256,7 +246,7 @@ theme_override_colors/font_focus_color = Color(0.25, 1, 0.78, 1)
 theme_override_colors/font_hover_color = Color(0.25, 1, 0.78, 1)
 theme_override_fonts/font = ExtResource("2_font_big")
 theme_override_font_sizes/font_size = 24
-theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/normal = ExtResource("5_tklts")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/focus = SubResource("StyleBoxFlat_btn_focus")
@@ -272,7 +262,7 @@ theme_override_colors/font_focus_color = Color(0.25, 1, 0.78, 1)
 theme_override_colors/font_hover_color = Color(0.25, 1, 0.78, 1)
 theme_override_fonts/font = ExtResource("2_font_big")
 theme_override_font_sizes/font_size = 24
-theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/normal = ExtResource("5_tklts")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/focus = SubResource("StyleBoxFlat_btn_focus")
@@ -333,7 +323,6 @@ theme_override_font_sizes/font_size = 18
 text = " Studio"
 
 [node name="OptionsView" type="CenterContainer" parent="." unique_id=459198579]
-visible = false
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -380,11 +369,11 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_fonts/font = ExtResource("3_font_small")
 theme_override_font_sizes/font_size = 17
-theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/normal = ExtResource("8_u26n3")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/focus = SubResource("StyleBoxFlat_btn_focus")
-text = "CADET"
+text = "EASY"
 
 [node name="PilotBtn" type="Button" parent="OptionsView/Panel/Margin/VBox/HeaderRow/DifficultyBox" unique_id=1902837467]
 custom_minimum_size = Vector2(0, 42)
@@ -392,11 +381,11 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_fonts/font = ExtResource("3_font_small")
 theme_override_font_sizes/font_size = 17
-theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/normal = ExtResource("8_u26n3")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/focus = SubResource("StyleBoxFlat_btn_focus")
-text = "PILOT"
+text = "NORMAL"
 
 [node name="AceBtn" type="Button" parent="OptionsView/Panel/Margin/VBox/HeaderRow/DifficultyBox" unique_id=1902837468]
 custom_minimum_size = Vector2(0, 42)
@@ -404,11 +393,11 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_fonts/font = ExtResource("3_font_small")
 theme_override_font_sizes/font_size = 17
-theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/normal = ExtResource("8_u26n3")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/focus = SubResource("StyleBoxFlat_btn_focus")
-text = "ACE"
+text = "HARD"
 
 [node name="ResetBtn" type="Button" parent="OptionsView/Panel/Margin/VBox/HeaderRow" unique_id=661018636]
 custom_minimum_size = Vector2(160, 42)
@@ -418,11 +407,11 @@ theme_override_colors/font_focus_color = Color(0.25, 1, 0.78, 1)
 theme_override_colors/font_hover_color = Color(0.25, 1, 0.78, 1)
 theme_override_fonts/font = ExtResource("3_font_small")
 theme_override_font_sizes/font_size = 18
-theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/normal = ExtResource("5_tklts")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/focus = SubResource("StyleBoxFlat_btn_focus")
-text = "RESET DEFAULTS"
+text = "DEFAULTS"
 
 [node name="BackBtn" type="Button" parent="OptionsView/Panel/Margin/VBox/HeaderRow" unique_id=1253637912]
 custom_minimum_size = Vector2(160, 42)
@@ -432,11 +421,11 @@ theme_override_colors/font_focus_color = Color(0.25, 1, 0.78, 1)
 theme_override_colors/font_hover_color = Color(0.25, 1, 0.78, 1)
 theme_override_fonts/font = ExtResource("3_font_small")
 theme_override_font_sizes/font_size = 18
-theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/normal = ExtResource("5_tklts")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/focus = SubResource("StyleBoxFlat_btn_focus")
-text = "< BACK"
+text = "BACK"
 
 [node name="AudioGrid" type="GridContainer" parent="OptionsView/Panel/Margin/VBox" unique_id=1375212273]
 layout_mode = 2
@@ -507,7 +496,7 @@ theme_override_colors/font_focus_color = Color(0.25, 1, 0.78, 1)
 theme_override_colors/font_hover_color = Color(0.25, 1, 0.78, 1)
 theme_override_fonts/font = ExtResource("3_font_small")
 theme_override_font_sizes/font_size = 18
-theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/normal = ExtResource("8_u26n3")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/focus = SubResource("StyleBoxFlat_btn_focus")
@@ -523,7 +512,7 @@ theme_override_colors/font_focus_color = Color(0.25, 1, 0.78, 1)
 theme_override_colors/font_hover_color = Color(0.25, 1, 0.78, 1)
 theme_override_fonts/font = ExtResource("3_font_small")
 theme_override_font_sizes/font_size = 18
-theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/normal = ExtResource("8_u26n3")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/focus = SubResource("StyleBoxFlat_btn_focus")
@@ -1048,7 +1037,7 @@ theme_override_colors/font_focus_color = Color(0.25, 1, 0.78, 1)
 theme_override_colors/font_hover_color = Color(0.25, 1, 0.78, 1)
 theme_override_fonts/font = ExtResource("3_font_small")
 theme_override_font_sizes/font_size = 18
-theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/normal = ExtResource("5_tklts")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/focus = SubResource("StyleBoxFlat_btn_focus")

@@ -25,7 +25,7 @@ var _victory_music_player: AudioStreamPlayer = null
 
 const RADIO_SOUNDS := [
 	"life", "repair", "missiles", "homing_missiles", "shield", "blast", "turret",
-	"voice_laser", "weapon_prefix", "voice_enemy_locked", "shoot_the_brains", "radio_squelch"
+	"voice_laser", "weapon_prefix", "voice_enemy_locked", "liberate_the_octos", "radio_squelch"
 ]
 
 const ENGINE_HUM_MAX_VOLUME_DB: float = -10.0 # Adjust engine hum loudness here (-40.0 = quiet, -12.0 = loud)
@@ -40,14 +40,13 @@ var _sounds: Dictionary = {}
 
 var _players: Array[AudioStreamPlayer] = []
 var _next_player: int = 0
+
 var _engine_player: AudioStreamPlayer
-var _music_player: AudioStreamPlayer
 var _dry_fire_player: AudioStreamPlayer
 var _final_explosion_player: AudioStreamPlayer = null
 var _isolated_stop_player: AudioStreamPlayer3D = null
 var _isolated_stop_active: bool = false
 var _victory_engine_locked: bool = false
-var _music_filter: AudioEffectLowPassFilter
 
 var voice_muted: bool = false
 
@@ -62,18 +61,13 @@ func _ready() -> void:
 		AudioServer.set_bus_name(sfx_bus_idx, &"SFX")
 		AudioServer.set_bus_send(sfx_bus_idx, &"Master")
 
-	# 2. Create the dedicated "Music" bus with a resonant Low-Pass Filter
+	# 2. Create the dedicated "Music" bus (dry — volume faders only)
 	var bus_idx := AudioServer.get_bus_index(&"Music")
 	if bus_idx == -1:
 		bus_idx = AudioServer.bus_count
 		AudioServer.add_bus(bus_idx)
 		AudioServer.set_bus_name(bus_idx, &"Music")
 		AudioServer.set_bus_send(bus_idx, &"Master")
-
-	_music_filter = AudioEffectLowPassFilter.new()
-	_music_filter.cutoff_hz = 650.0
-	_music_filter.resonance = 0.65 # Extra acid squelch bite when sweeping
-	AudioServer.add_bus_effect(bus_idx, _music_filter)
 
 	# 3. Pool of 12 players so rapid laser fire & explosions never cut each other off
 	for i in range(12):
@@ -191,8 +185,8 @@ func _ready() -> void:
 	if ResourceLoader.exists("res://audio/locked.wav"):
 		_sounds["voice_enemy_locked"] = load("res://audio/locked.wav")
 
-	if ResourceLoader.exists("res://audio/shoot_the_brains.wav"):
-		_sounds["shoot_the_brains"] = load("res://audio/shoot_the_brains.wav")
+	if ResourceLoader.exists("res://audio/liberate_the_octos.wav"):
+		_sounds["liberate_the_octos"] = load("res://audio/liberate_the_octos.wav")
 
 	_dry_fire_player = AudioStreamPlayer.new()
 	_dry_fire_player.bus = &"SFX"
@@ -202,11 +196,6 @@ func _ready() -> void:
 		if empty_stream is AudioStreamOggVorbis:
 			(empty_stream as AudioStreamOggVorbis).loop = false
 		_dry_fire_player.stream = empty_stream
-
-	_music_player = AudioStreamPlayer.new()
-	_music_player.bus = &"Music"
-	_music_player.volume_db = -10.0
-	add_child(_music_player)
 
 	# Continuous bubbly propeller / thruster loop
 	_engine_player = AudioStreamPlayer.new()
@@ -220,9 +209,7 @@ func _ready() -> void:
 
 
 func _enable_loop(stream: AudioStream) -> void:
-	if stream is AudioStreamWAV:
-		(stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
-	elif stream is AudioStreamOggVorbis:
+	if stream is AudioStreamOggVorbis:
 		(stream as AudioStreamOggVorbis).loop = true
 
 
@@ -332,8 +319,8 @@ func play_victory_music_crossfade(duration: float = 6.0) -> void:
 	var stream := load(path) as AudioStreamWAV
 	if stream == null:
 		return
-	stream = stream.duplicate() as AudioStreamWAV
-	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+
+	# Configure Forward loop in victory.wav's Import dock instead.
 
 	_victory_music_player = AudioStreamPlayer.new()
 	_victory_music_player.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -354,12 +341,10 @@ func play_victory_music_crossfade(duration: float = 6.0) -> void:
 
 
 func set_music_enabled(enabled: bool) -> void:
-	if not is_instance_valid(_music_player):
-		return
-	if enabled and not _music_player.playing:
-		_music_player.play()
-	elif not enabled and _music_player.playing:
-		_music_player.stop()
+	var bus_idx := AudioServer.get_bus_index(&"Music")
+	if bus_idx >= 0:
+		AudioServer.set_bus_mute(bus_idx, not enabled)
+
 
 func play(sound_name: String, volume_db: float = -4.0, pitch_variance: float = 0.08) -> void:
 	if _isolated_stop_active:
@@ -634,20 +619,6 @@ func update_engine(speed_ratio: float, is_boosting: bool, is_active: bool = true
 		stop_engine()
 		return
 	var clamped_speed := clampf(speed_ratio, 0.0, 1.0)
-
-	# 1. Speed-reactive acid filter & tempo (always active even when ship idles!)
-	if is_instance_valid(_music_player) and is_instance_valid(_music_filter):
-		# Tempo scales smoothly from 0.94x (cruising/idle) up to 1.12x (full boost)
-		var target_music_pitch := lerpf(0.94, 1.05, clamped_speed)
-		if is_boosting:
-			target_music_pitch = 1.12
-		_music_player.pitch_scale = lerpf(_music_player.pitch_scale, target_music_pitch, 0.06)
-
-		# Low-pass filter opens from deep muffled sub-bass (450 Hz) to screaming open acid (5500 Hz)
-		var target_cutoff := lerpf(450.0, 2600.0, pow(clamped_speed, 1.3))
-		if is_boosting:
-			target_cutoff = 5500.0
-		_music_filter.cutoff_hz = lerpf(_music_filter.cutoff_hz, target_cutoff, 0.08)
 
 	# 2. Bubbly propeller loop (fades out after 1.5s idle)
 	if not is_instance_valid(_engine_player):

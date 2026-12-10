@@ -42,6 +42,8 @@ var _dodge_cooldown: float = 0.0
 var _dodge_dir: Vector3 = Vector3.ZERO
 var _dodge_sign: float = 1.0
 var _shots_fired_in_pass: int = 0
+var _aim_threat_timer: float = 0.0
+
 
 func _ready() -> void:
 	_collect_exhaust_materials(self)
@@ -194,11 +196,14 @@ func update_combat(delta: float) -> void:
 	var strafe_sign: float = float(_combat_host.get("_strafe_sign"))
 	var avoid_steer: Vector3 = _combat_host.call("_get_universal_avoidance")
 
-	# Check if player crosshair is locked near us while orbiting/strafing -> snap-roll lateral dodge!
-	if _combat_state != CombatState.DODGE_ROLL and _dodge_cooldown <= 0.0 and dist < 130.0:
-		var player_aim := -_combat_player.global_transform.basis.z.normalized()
-		if player_aim.dot(-dir_to_player) > 0.94:
-			_trigger_rolling_strafe(dir_to_player, strafe_sign)
+	var player_aim := -_combat_player.global_transform.basis.z.normalized()
+	if _combat_state != CombatState.DODGE_ROLL and _dodge_cooldown <= 0.0 and dist < 130.0 and player_aim.dot(-dir_to_player) > 0.94:
+		_aim_threat_timer += delta
+		if _aim_threat_timer >= 0.22:
+			_aim_threat_timer = 0.0
+			_trigger_rolling_strafe(dir_to_player, strafe_sign, vel)
+	else:
+		_aim_threat_timer = maxf(0.0, _aim_threat_timer - delta * 2.0)
 
 	match _combat_state:
 		CombatState.ORBIT:
@@ -225,40 +230,47 @@ func update_combat(delta: float) -> void:
 
 		CombatState.STRAFE_PASS:
 			_state_timer -= delta
-			# Brave nose-on attack pass: keep nose locked onto player while sweeping laterally across their view
 			var side := dir_to_player.cross(Vector3.UP).normalized()
 			if side.length_squared() < 0.01:
 				side = Vector3.RIGHT
-			var closing := clampf((dist - 36.0) / 32.0, -0.35, 0.85)
-			var strafe_vec := (dir_to_player * closing + side * (strafe_sign * 0.92) + Vector3.UP * 0.12).normalized()
-			var desired_vel: Vector3 = _combat_host.call("_apply_player_avoidance", strafe_vec * (host_speed * 1.1) + avoid_steer, dir_to_player, dist)
-			vel = vel.lerp(desired_vel, clampf(delta * steering * 1.8, 0.0, 1.0))
+			var breaking_away := _state_timer < 0.75
+			var closing := -0.35 if breaking_away else clampf((dist - 42.0) / 34.0, -0.15, 0.78)
+			var climb := 0.22 if breaking_away else 0.08
+			var strafe_vec := (dir_to_player * closing + side * (strafe_sign * 0.85) + Vector3.UP * climb).normalized()
+			var desired_vel: Vector3 = _combat_host.call("_apply_player_avoidance", strafe_vec * (host_speed * 1.04) + avoid_steer, dir_to_player, dist)
+			vel = vel.lerp(desired_vel, clampf(delta * steering * 1.45, 0.0, 1.0))
 			_combat_host.set("_vel", vel)
 			_combat_host.call("_move_enemy", delta)
-			_apply_wing_orientation(delta, to_player, prev_vel, true)
 
-			if _shots_fired_in_pass == 0 and dist < 145.0:
+			var nose_target := vel if breaking_away else vel.lerp(to_player, 0.55)
+			_apply_wing_orientation(delta, nose_target, prev_vel, false)
+
+			if _shots_fired_in_pass == 0 and not breaking_away and dist < 145.0:
 				_combat_host.call("_execute_attack_volley", dist)
 				_shots_fired_in_pass = 1
 
-			if _state_timer <= 0.0 or dist < 24.0:
+			if _state_timer <= 0.0 or dist < 28.0:
 				_combat_host.set("_strafe_sign", -strafe_sign)
 				_combat_state = CombatState.ORBIT
 				_attack_cooldown = float(_combat_host.get("_volley_interval"))
 
 		CombatState.DODGE_ROLL:
 			_state_timer -= delta
-			# Fast lateral barrel-roll jink while keeping nose pointed bravely toward the player!
-			var desired_vel: Vector3 = _combat_host.call("_apply_player_avoidance", _dodge_dir * (host_speed * 1.38) + avoid_steer, dir_to_player, dist)
-			vel = vel.lerp(desired_vel, clampf(delta * 9.5, 0.0, 1.0))
+			var arc_t := 1.0 - clampf(_state_timer / 1.05, 0.0, 1.0)
+			var tangent := dir_to_player.cross(Vector3.UP).normalized() * _dodge_sign
+			if tangent.length_squared() < 0.01:
+				tangent = Vector3.RIGHT * _dodge_sign
+			var curve_dir := _dodge_dir.lerp((tangent + dir_to_player * 0.15).normalized(), arc_t * 0.65).normalized()
+			var desired_vel: Vector3 = _combat_host.call("_apply_player_avoidance", curve_dir * (host_speed * 1.12) + avoid_steer, dir_to_player, dist)
+			vel = vel.lerp(desired_vel, clampf(delta * 4.2, 0.0, 1.0))
 			_combat_host.set("_vel", vel)
 			_combat_host.call("_move_enemy", delta)
-			_apply_wing_orientation(delta, to_player, prev_vel, true)
+			_apply_wing_orientation(delta, vel.lerp(to_player, 0.2), prev_vel, false)
 
 			if _state_timer <= 0.0:
 				_combat_host.set("_strafe_sign", _dodge_sign)
-				_combat_state = CombatState.STRAFE_PASS if _attack_cooldown <= 0.4 else CombatState.ORBIT
-				_state_timer = 1.1
+				_combat_state = CombatState.ORBIT
+				_state_timer = 1.0
 
 	_combat_host.call("_enforce_player_clearance")
 	var rotor := _combat_host.get("_rotor_audio") as AudioStreamPlayer3D
@@ -268,18 +280,18 @@ func update_combat(delta: float) -> void:
 	_combat_host.call("_clamp_to_arena")
 
 
-func _trigger_rolling_strafe(dir_to_player: Vector3, preferred_sign: float) -> void:
+func _trigger_rolling_strafe(dir_to_player: Vector3, preferred_sign: float, current_vel: Vector3 = Vector3.ZERO) -> void:
 	var side := dir_to_player.cross(Vector3.UP).normalized()
 	if side.length_squared() < 0.01:
 		side = Vector3.RIGHT
 	_dodge_sign = -preferred_sign if randf() < 0.65 else preferred_sign
-	var vert_jink := randf_range(-0.22, 0.32)
-	# Lateral burst with slight forward press—never turning tail!
-	_dodge_dir = (side * _dodge_sign + dir_to_player * 0.25 + Vector3.UP * vert_jink).normalized()
+	var vert_jink := randf_range(-0.14, 0.24)
+	var carry := current_vel.normalized() * 0.45 if current_vel.length_squared() > 1.0 else dir_to_player * 0.35
+	_dodge_dir = (carry + side * (_dodge_sign * 0.85) + Vector3.UP * vert_jink).normalized()
 	_combat_state = CombatState.DODGE_ROLL
-	_state_timer = 0.52
-	_dodge_cooldown = 1.6
-	wing_bank(_dodge_sign, true)
+	_state_timer = 1.05
+	_dodge_cooldown = 2.4
+	wing_bank(_dodge_sign, false)
 
 
 func _apply_wing_orientation(delta: float, look_vector: Vector3, prev_vel: Vector3, aiming: bool, forced_roll: float = 0.0) -> void:
@@ -304,10 +316,13 @@ func _apply_wing_orientation(delta: float, look_vector: Vector3, prev_vel: Vecto
 func on_host_hit(_impact_from: Vector3) -> void:
 	if not _combat_enabled or not is_instance_valid(_combat_host) or not is_instance_valid(_combat_player):
 		return
+	if _combat_state == CombatState.DODGE_ROLL or _dodge_cooldown > 0.0:
+		return
 	var to_player := _combat_player.global_position - _combat_host.global_position
 	var dir_to_player := to_player.normalized() if to_player.length_squared() > 0.01 else -_combat_host.global_transform.basis.z
 	var strafe_sign: float = float(_combat_host.get("_strafe_sign"))
-	_trigger_rolling_strafe(dir_to_player, strafe_sign)
+	var vel: Vector3 = _combat_host.get("_vel") as Vector3
+	_trigger_rolling_strafe(dir_to_player, strafe_sign, vel)
 
 
 func on_combat_exit() -> void:

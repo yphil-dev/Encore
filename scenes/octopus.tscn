@@ -43,5 +43,9 @@ surface_material_override/1 = ExtResource("4_ionst")
 surface_material_override/0 = SubResource("StandardMaterial3D_yra1r")
 surface_material_override/1 = ExtResource("4_ionst")
 
+[node name="Eyes" parent="HeadSkel/Skeleton3D/Bone" parent_id_path=PackedInt32Array(1014051370) index="0" unique_id=993669484]
+blend_shapes/Blink = -0.07752
+surface_material_override/1 = ExtResource("4_ionst")
+
 [node name="Head" parent="HeadSkel/Skeleton3D" parent_id_path=PackedInt32Array(1467032515) index="1" unique_id=1892325238]
 surface_material_override/0 = ExtResource("4_ionst")

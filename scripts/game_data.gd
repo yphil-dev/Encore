@@ -53,7 +53,7 @@ const LEVELS := [
 		"enemy_waves": [
 			{ "type": "quad", "count": 2, "weight": 3 },
 			{ "type": "eye",  "count": 2, "weight": 3 },
-			{ "type": "wing", "count": 1, "weight": 2 },
+			{ "type": "wing", "count": 2, "weight": 2 },
 			],
 		},
 	{
