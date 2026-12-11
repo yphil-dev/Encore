@@ -2,22 +2,18 @@
 
 [ext_resource type="PackedScene" uid="uid://ca128gnwfsj2n" path="res://models/EyeOne.glb" id="1_uqbe7"]
 [ext_resource type="PackedScene" uid="uid://budtamudi5bnf" path="res://scenes/eye_gun.tscn" id="2_ipb26"]
+[ext_resource type="Material" uid="uid://bliowulq6nxx" path="res://materials/shared/standard_metal.tres" id="3_8jnwv"]
 [ext_resource type="Script" uid="uid://fhlp7e0uh2b" path="res://scripts/enemies/eye.gd" id="3_eye"]
 [ext_resource type="PackedScene" uid="uid://fa4724duf578" path="res://scenes/exhaust.tscn" id="4_exhaust"]
+[ext_resource type="Material" uid="uid://qxiylusqgiyy" path="res://materials/shared/level_color.tres" id="4_jg801"]
 [ext_resource type="PackedScene" uid="uid://bxb7n7phwtih" path="res://models/EyeCannon.glb" id="5_50m3f"]
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_d1kp4"]
-albedo_color = Color(0.38549232, 0.38549256, 0.3854924, 1)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_j5ic1"]
-albedo_color = Color(0.99999994, 0.25181592, 0.5747243, 1)
 
 [node name="EyeOne" unique_id=1646964672 instance=ExtResource("1_uqbe7")]
 script = ExtResource("3_eye")
 
-[node name="EyeOne" parent="." index="0" unique_id=1874483273]
-surface_material_override/0 = SubResource("StandardMaterial3D_d1kp4")
-surface_material_override/1 = SubResource("StandardMaterial3D_j5ic1")
+[node name="EyeOne" parent="." index="0" unique_id=1014465910]
+surface_material_override/0 = ExtResource("3_8jnwv")
+surface_material_override/1 = ExtResource("4_jg801")
 
 [node name="EyeGun" parent="." index="1" unique_id=1195630668 instance=ExtResource("2_ipb26")]
 

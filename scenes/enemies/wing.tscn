@@ -2,13 +2,15 @@
 
 [ext_resource type="PackedScene" uid="uid://d1h80vp18yxrm" path="res://models/WingOne.glb" id="1_tdtaj"]
 [ext_resource type="Script" uid="uid://c4isotnbrj2ex" path="res://scripts/enemies/wing.gd" id="2_wing_script"]
+[ext_resource type="Material" uid="uid://qxiylusqgiyy" path="res://materials/shared/level_color.tres" id="3_2ng2y"]
 [ext_resource type="PackedScene" uid="uid://fa4724duf578" path="res://scenes/exhaust.tscn" id="3_j5ic1"]
 
 [node name="WingOne" unique_id=823171261 instance=ExtResource("1_tdtaj")]
 script = ExtResource("2_wing_script")
 
-[node name="Cube" parent="." index="0" unique_id=957378194]
+[node name="Cube" parent="." index="0" unique_id=1745640406]
 transform = Transform3D(0.764, 0, 0, 0, 0.55, 0, 0, 0, 3.361, 0, 0, 0)
+surface_material_override/7 = ExtResource("3_2ng2y")
 
 [node name="Muzzle" type="Node3D" parent="." index="1" unique_id=1322781515]
 

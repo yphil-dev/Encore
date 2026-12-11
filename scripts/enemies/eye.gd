@@ -49,6 +49,7 @@ var _cannon_stored_rotation := Vector3.ZERO
 var _exhaust_sample_y := 0.0
 var _exhaust_has_sample := false
 var _gun_zero_rotation_z: float = 0.0
+var _pupil_lens_offset_z: float = 0.0
 var _lens_angle: float = 0.0
 var _is_focused: bool = false
 var _prev_spd: float = 0.0
@@ -86,6 +87,10 @@ var _fire_hold_timer: float = 0.0
 func _ready() -> void:
 	if is_instance_valid(_eye_gun):
 		_gun_zero_rotation_z = _eye_gun.rotation.z
+		var lens := _eye_gun.get_node_or_null("EyeGun") as MeshInstance3D
+		if is_instance_valid(lens):
+			# The animated pupil is a sibling of the imported lens, so it doesn't inherit its depth.
+			_pupil_lens_offset_z = lens.position.z
 	_set_lens_angle(0.0)
 	_init_eye_audio()
 	if is_instance_valid(_eye_cannon):
@@ -524,7 +529,7 @@ func _set_lens_angle(angle_rad: float) -> void:
 	if is_instance_valid(_eye_gun):
 		_eye_gun.rotation.z = _gun_zero_rotation_z + _lens_angle
 	if is_instance_valid(_pupil):
-		_pupil.position.z = lerpf(pupil_max_z, pupil_min_z, ratio)
+		_pupil.position.z = _pupil_lens_offset_z + lerpf(pupil_max_z, pupil_min_z, ratio)
 
 
 func eye_focus(enabled: bool = true, target_distance: float = 65.0, custom_deg: float = -1.0, speed_mult: float = 1.0) -> void:
