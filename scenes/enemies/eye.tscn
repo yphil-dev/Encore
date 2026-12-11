@@ -9,21 +9,30 @@
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_d1kp4"]
 albedo_color = Color(0.38549232, 0.38549256, 0.3854924, 1)
 
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_j5ic1"]
+albedo_color = Color(0.99999994, 0.25181592, 0.5747243, 1)
+
 [node name="EyeOne" unique_id=1646964672 instance=ExtResource("1_uqbe7")]
 script = ExtResource("3_eye")
 
-[node name="EyeOne" parent="." index="0" unique_id=433527385]
+[node name="EyeOne" parent="." index="0" unique_id=1874483273]
 surface_material_override/0 = SubResource("StandardMaterial3D_d1kp4")
+surface_material_override/1 = SubResource("StandardMaterial3D_j5ic1")
 
 [node name="EyeGun" parent="." index="1" unique_id=1195630668 instance=ExtResource("2_ipb26")]
 
-[node name="Exhaust" parent="." index="2" unique_id=1434198047 instance=ExtResource("4_exhaust")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 2.45)
-
-[node name="EyeCannon" parent="." index="3" unique_id=162020080 instance=ExtResource("5_50m3f")]
-transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, -1.278692, 0.334)
+[node name="EyeCannon" parent="." index="2" unique_id=162020080 instance=ExtResource("5_50m3f")]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, -0.7252289, 0.334)
 
 [node name="Muzzle" type="Node3D" parent="EyeCannon" index="1" unique_id=1005837414]
 
 [node name="Center" type="Marker3D" parent="EyeCannon/Muzzle" index="0" unique_id=1191313682]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -2.75)
+
+[node name="Exhaust" type="Node3D" parent="." index="3" unique_id=1667915142]
+
+[node name="Rear" parent="Exhaust" index="0" unique_id=1434198047 instance=ExtResource("4_exhaust")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 2.45)
+
+[node name="Below" parent="Exhaust" index="1" unique_id=69311290 instance=ExtResource("4_exhaust")]
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, 0, -2.4356246, -0.0019164085)

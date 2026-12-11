@@ -9,7 +9,6 @@ extends Node3D
 @export var distance_focus_cooldown: float = 0.18
 
 @export_group("Eye Cannon")
-@export var cannon_stored_position: Vector3 = Vector3(0.0, -0.053, 0.334)
 @export var cannon_deployed_position: Vector3 = Vector3(0.0, -2.908, 0.334)
 @export var cannon_deploy_duration: float = 0.34
 @export var cannon_store_duration: float = 0.28
@@ -20,7 +19,8 @@ extends Node3D
 
 @onready var _eye_gun: Node3D = get_node_or_null("EyeGun")
 @onready var _pupil: Node3D = get_node_or_null("EyeGun/Pupil")
-@onready var _exhaust: ExhaustVisual = get_node_or_null("Exhaust") as ExhaustVisual
+@onready var _exhaust_rear: ExhaustVisual = get_node_or_null("Exhaust/Rear") as ExhaustVisual
+@onready var _exhaust_below: ExhaustVisual = get_node_or_null("Exhaust/Below") as ExhaustVisual
 @onready var _eye_cannon: Node3D = get_node_or_null("EyeCannon") as Node3D
 
 static var _active_combat_eye: WeakRef = null
@@ -44,6 +44,10 @@ var _cannon_motion_tween: Tween = null
 var _cannon_recoil_tween: Tween = null
 var _cannon_deployed: bool = false
 var _cannon_transitioning: bool = false
+var _cannon_stored_position := Vector3.ZERO
+var _cannon_stored_rotation := Vector3.ZERO
+var _exhaust_sample_y := 0.0
+var _exhaust_has_sample := false
 var _gun_zero_rotation_z: float = 0.0
 var _lens_angle: float = 0.0
 var _is_focused: bool = false
@@ -85,16 +89,24 @@ func _ready() -> void:
 	_set_lens_angle(0.0)
 	_init_eye_audio()
 	if is_instance_valid(_eye_cannon):
-		_eye_cannon.position = cannon_stored_position
-		_eye_cannon.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+		_cannon_stored_position = _eye_cannon.position
+		_cannon_stored_rotation = _eye_cannon.rotation
 	if _is_focused:
 		eye_focus(true)
 
 
 func _process(delta: float) -> void:
-	if is_instance_valid(_exhaust) and delta > 0.0:
-		_heat = _exhaust.intensity
-		_update_eye_motor_audio(_exhaust.current_speed, delta)
+	if delta > 0.0:
+		if is_instance_valid(_exhaust_rear):
+			_heat = _exhaust_rear.intensity
+			_update_eye_motor_audio(_exhaust_rear.current_speed, delta)
+		if is_instance_valid(_exhaust_below):
+			var height := global_position.y
+			var visual_scale := maxf(_exhaust_below.global_basis.x.length(), 0.001)
+			var vertical_speed := absf(height - _exhaust_sample_y) / (delta * visual_scale) if _exhaust_has_sample else 0.0
+			_exhaust_below.set_manual_thrust_speed(vertical_speed)
+			_exhaust_sample_y = height
+			_exhaust_has_sample = true
 
 	if not is_instance_valid(_focus_target):
 		var scene := get_tree().current_scene
@@ -460,8 +472,8 @@ func store_eye_cannon() -> void:
 	_cannon_deployed = false
 	_cannon_transitioning = true
 	_cannon_motion_tween = create_tween().set_parallel(true)
-	_cannon_motion_tween.tween_property(_eye_cannon, "position", cannon_stored_position, cannon_store_duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	_cannon_motion_tween.tween_property(_eye_cannon, "rotation", Vector3(deg_to_rad(-90.0), 0.0, 0.0), cannon_store_duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_cannon_motion_tween.tween_property(_eye_cannon, "position", _cannon_stored_position, cannon_store_duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_cannon_motion_tween.tween_property(_eye_cannon, "rotation", _cannon_stored_rotation, cannon_store_duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	_cannon_motion_tween.chain().tween_callback(func() -> void:
 		_cannon_transitioning = false
 	)

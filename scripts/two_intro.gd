@@ -2,8 +2,8 @@ extends Node3D
 
 const DRONE_ROSTER := [
 	{ "name": "eye",  "path": "res://scenes/enemies/eye.tscn",  "scale_mult": 1.00 },
-	{ "name": "quad", "path": "res://scenes/enemies/quad.tscn", "scale_mult": 0.90 },
-	{ "name": "wing", "path": "res://scenes/enemies/wing.tscn", "scale_mult": 0.68 },
+	# { "name": "quad", "path": "res://scenes/enemies/quad.tscn", "scale_mult": 0.90 },
+	# { "name": "wing", "path": "res://scenes/enemies/wing.tscn", "scale_mult": 0.68 },
 	# { "name": "tank", "path": "res://scenes/enemies/tank.tscn", "scale_mult": 0.56 },
 ]
 
@@ -17,6 +17,9 @@ const DRONE_ROSTER := [
 @export var rotation_period: float = 5.4
 @export var rotations_inside: int = 3
 @export var eye_scale: float = 0.016
+@export_range(0.0, 1.0) var eye_intro_deploy_chance: float = 0.45
+
+const EYE_BACKWARD_ENTRY_CHANCE := 0.25
 
 var _drone: Node3D
 var _active_drone_name: String = "eye"
@@ -108,13 +111,13 @@ func _eval_dwell_yaw(u: float) -> float:
 	return ease_u * TAU
 
 
-func start_intro_sequence() -> void:
+func start_intro_sequence(first_pass: bool = true) -> void:
 	if _sequence_running:
 		return
 	_spin_active = true
 	_sequence_id += 1
 	_sequence_running = true
-	_run_choreography(_sequence_id)
+	_run_choreography(_sequence_id, first_pass)
 
 
 func _get_door_ratio(door: Marker3D, fallback_ratio: float) -> float:
@@ -127,7 +130,7 @@ func _get_door_ratio(door: Marker3D, fallback_ratio: float) -> float:
 	return clampf(offset / curve_len, 0.0, 1.0)
 
 
-func _run_choreography(run_id: int) -> void:
+func _run_choreography(run_id: int, first_pass: bool) -> void:
 	_spawn_drone()
 	if not is_instance_valid(_drone):
 		_sequence_running = false
@@ -165,12 +168,27 @@ func _run_choreography(run_id: int) -> void:
 	_drone.global_rotation.x = 0.0
 	_drone.global_rotation.z = 0.0
 
-	# 2. Quick angular bird-like look-around before entering
+	# 2. Only the opening Eye may deploy, and it must finish stowing before entering.
+	var cannon: Node3D = null
+	var stored_pose := Transform3D.IDENTITY
+	if first_pass and _active_drone_name == "eye" and randf() < eye_intro_deploy_chance:
+		cannon = _drone.get_node_or_null("EyeCannon") as Node3D
+		if is_instance_valid(cannon):
+			stored_pose = cannon.transform
+			_drone.call("deploy_eye_cannon")
+			while run_id == _sequence_id and is_instance_valid(_drone) and not bool(_drone.call("is_eye_cannon_ready")):
+				await get_tree().process_frame
+			if run_id != _sequence_id or not is_instance_valid(_drone):
+				return
 	await _eye_look_around(run_id, hover_pos, inward_dir)
-	if run_id != _sequence_id:
+	if run_id != _sequence_id or not is_instance_valid(_drone):
 		return
-	if not is_instance_valid(_drone):
-		return
+	if is_instance_valid(cannon):
+		_drone.call("store_eye_cannon")
+		while run_id == _sequence_id and is_instance_valid(cannon) and not cannon.transform.is_equal_approx(stored_pose):
+			await get_tree().process_frame
+		if run_id != _sequence_id or not is_instance_valid(_drone):
+			return
 
 	# 3. Wait until the "2" faces front so the door aligns cleanly
 	while _spin_phase > 0.12 and _spin_phase < 0.86:
@@ -183,6 +201,11 @@ func _run_choreography(run_id: int) -> void:
 	# 4. Glide into the entry door
 	_path_follow.progress_ratio = entry_ratio
 	var door_world := entry_door.global_position if is_instance_valid(entry_door) else _path_follow.global_position
+	if _active_drone_name == "eye":
+		await _face_eye_entry(door_world, inward_dir)
+		if run_id != _sequence_id or not is_instance_valid(_drone):
+			return
+		door_world = entry_door.global_position if is_instance_valid(entry_door) else _path_follow.global_position
 	var enter_tw := create_tween()
 	enter_tw.tween_property(_drone, "global_position", door_world, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	await enter_tw.finished
@@ -228,7 +251,21 @@ func _run_choreography(run_id: int) -> void:
 		return
 	if not is_visible_in_tree():
 		return
-	start_intro_sequence()
+	start_intro_sequence(false)
+
+
+func _face_eye_entry(door_world: Vector3, fallback: Vector3) -> void:
+	var direction := (door_world - _drone.global_position).slide(Vector3.UP).normalized()
+	if direction.is_zero_approx():
+		direction = fallback
+	if randf() < EYE_BACKWARD_ENTRY_CHANCE:
+		direction = -direction
+	var start_yaw := _drone.global_rotation.y
+	var yaw := atan2(-direction.x, -direction.z) + deg_to_rad(randf_range(-9.0, 9.0))
+	var entry_rotation := Vector3(0.0, start_yaw + angle_difference(start_yaw, yaw), 0.0)
+	var turn := create_tween()
+	turn.tween_property(_drone, "global_rotation", entry_rotation, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	await turn.finished
 
 
 func _patrol_inside_two(run_id: int, start_ratio: float, end_ratio: float, duration: float) -> void:
