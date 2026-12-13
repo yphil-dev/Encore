@@ -2045,6 +2045,16 @@ func _init_turtle_rig() -> void:
 	print("Matched turtle bones: ", _bone_idx.keys())
 
 
+func _mirror_quat_x(q: Quaternion) -> Quaternion:
+	# Exact mathematical mirror across the YZ plane (Left <-> Right)
+	return Quaternion(q.x, -q.y, -q.z, q.w).normalized()
+
+
+func _set_bone_pair_symmetrical(left_name: String, right_name: String, up_down_deg: float, fwd_back_deg: float) -> void:
+	_set_bone_offset(left_name, Vector3(up_down_deg, 0.0, fwd_back_deg))
+	_set_bone_offset(right_name, Vector3(up_down_deg, 0.0, -fwd_back_deg))
+
+
 func _set_bone_offset(b_name: String, euler_deg: Vector3) -> void:
 	if not _bone_idx.has(b_name):
 		return
@@ -2062,69 +2072,98 @@ func _update_turtle_swim_anim(delta: float, forward_speed: float, strafe_dir: fl
 	if not is_instance_valid(_turtle_skel):
 		return
 
-	# Smooth blend weights from throttle speed & strafe input
 	var target_speed := clampf(forward_speed / maxf(max_speed * 0.72, 1.0), 0.0, 1.0)
-	_swim_speed_blend = lerpf(_swim_speed_blend, target_speed, 1.0 - exp(-4.5 * delta))
-	_swim_strafe_blend = lerpf(_swim_strafe_blend, clampf(strafe_dir, -1.0, 1.0), 1.0 - exp(-7.5 * delta))
+	_swim_speed_blend = lerpf(_swim_speed_blend, target_speed, 1.0 - exp(-5.0 * delta))
+	_swim_strafe_blend = lerpf(_swim_strafe_blend, clampf(strafe_dir, -1.0, 1.0), 1.0 - exp(-8.0 * delta))
 
-	# Cycle frequency speeds up during octopus-style propulsion bursts
-	var cycle_hz := lerpf(0.32, 0.95, _swim_speed_blend)
+	var cycle_hz := lerpf(0.35, 1.15, _swim_speed_blend)
 	_swim_phase = fmod(_swim_phase + delta * cycle_hz, 1.0)
 	var t := _swim_phase
 
-	# 1. SWIMMING IDLE: slow up/down wave + front arm sweep ext/int
+	# 1. SWIMMING IDLE (100% Symmetrical):
 	var idle_flap := sin(t * TAU) * 14.0
-	var idle_sweep := cos(t * TAU) * 12.0
-	var idle_back := sin((t - 0.18) * TAU) * 8.0
+	var down_factor := clampf(-sin(t * TAU), 0.0, 1.0)
+	var idle_sweep := lerpf(8.0, -16.0, down_factor)
+	var idle_elbow_flap := sin((t - 0.10) * TAU) * 16.0
+	var idle_elbow_sweep := lerpf(6.0, -14.0, down_factor)
+	var idle_hand_flap := sin((t - 0.20) * TAU) * 20.0
+	var idle_hand_sweep := lerpf(4.0, -18.0, down_factor)
+
+	var idle_back := sin((t - 0.16) * TAU) * 7.0
+	var idle_foot := sin((t - 0.26) * TAU) * 10.0
 	var idle_body_pitch := cos(t * TAU) * 2.5
 	var idle_head_nod := -cos(t * TAU) * 4.5
 
-	# 2. SPEEDING: octopus-style slow wide scoop -> fast inward propulsion burst
-	var burst_open := 0.0
-	if t < 0.45:
-		burst_open = sin((t / 0.45) * PI * 0.5)
-	elif t < 0.68:
-		burst_open = cos(((t - 0.45) / 0.23) * PI * 0.5)
-	var speed_sweep := lerpf(-26.0, 34.0, burst_open)
-	var speed_flap := lerpf(-18.0, 22.0, burst_open)
-	var speed_back := lerpf(-16.0, 18.0, burst_open)
-	var speed_body_pitch := (burst_open - 0.4) * 5.0
-	var speed_head_nod := -(burst_open - 0.4) * 6.0
+	# 2. SPEEDING (100% Symmetrical bird-flight wingbeat):
+	var wing_wave := sin(t * TAU)
+	var speed_flap := lerpf(-38.0, 34.0, (wing_wave + 1.0) * 0.5)
+	var speed_sweep := cos(t * TAU) * 12.0
+	var speed_elbow_flap := sin((t - 0.10) * TAU) * 26.0
+	var speed_elbow_sweep := cos((t - 0.10) * TAU) * 10.0
+	var speed_hand_flap := sin((t - 0.20) * TAU) * 32.0
+	var speed_hand_sweep := cos((t - 0.20) * TAU) * 12.0
 
-	# Blend Idle (0) <-> Speeding (1)
-	var flap_l := lerpf(idle_flap, speed_flap, _swim_speed_blend)
-	var flap_r := flap_l
-	var sweep_l := lerpf(idle_sweep, speed_sweep, _swim_speed_blend)
-	var sweep_r := sweep_l
-	var back_l := lerpf(idle_back, speed_back, _swim_speed_blend)
-	var back_r := back_l
+	var speed_back := sin((t - 0.15) * TAU) * 12.0
+	var speed_foot := sin((t - 0.25) * TAU) * 16.0
+	var speed_body_pitch := -wing_wave * 5.0
+	var speed_head_nod := wing_wave * 6.0
 
-	# 3 & 4. STRAFE LEFT / STRAFE RIGHT
-	var strafe_amt := absf(_swim_strafe_blend)
-	if strafe_amt > 0.01:
-		var paddle_ripple := sin(t * TAU * 1.6) * 8.0
-		if _swim_strafe_blend < 0.0:
-			# Strafe Left: Right arms extend wide, Left arms retract under body
-			sweep_r = lerpf(sweep_r, 32.0 + paddle_ripple, strafe_amt)
-			flap_r  = lerpf(flap_r, 10.0 + paddle_ripple, strafe_amt)
-			back_r  = lerpf(back_r, 24.0 + paddle_ripple * 0.6, strafe_amt)
-
-			sweep_l = lerpf(sweep_l, -36.0, strafe_amt)
-			flap_l  = lerpf(flap_l, -38.0, strafe_amt)
-			back_l  = lerpf(back_l, -28.0, strafe_amt)
-		else:
-			# Strafe Right: Left arms extend wide, Right arms retract under body
-			sweep_l = lerpf(sweep_l, 32.0 + paddle_ripple, strafe_amt)
-			flap_l  = lerpf(flap_l, 10.0 + paddle_ripple, strafe_amt)
-			back_l  = lerpf(back_l, 24.0 + paddle_ripple * 0.6, strafe_amt)
-
-			sweep_r = lerpf(sweep_r, -36.0, strafe_amt)
-			flap_r  = lerpf(flap_r, -38.0, strafe_amt)
-			back_r  = lerpf(back_r, -28.0, strafe_amt)
+	var flap := lerpf(idle_flap, speed_flap, _swim_speed_blend)
+	var sweep := lerpf(idle_sweep, speed_sweep, _swim_speed_blend)
+	var elbow_flap := lerpf(idle_elbow_flap, speed_elbow_flap, _swim_speed_blend)
+	var elbow_sweep := lerpf(idle_elbow_sweep, speed_elbow_sweep, _swim_speed_blend)
+	var hand_flap := lerpf(idle_hand_flap, speed_hand_flap, _swim_speed_blend)
+	var hand_sweep := lerpf(idle_hand_sweep, speed_hand_sweep, _swim_speed_blend)
+	var back := lerpf(idle_back, speed_back, _swim_speed_blend)
+	var foot := lerpf(idle_foot, speed_foot, _swim_speed_blend)
 
 	_set_bone_offset("Body", Vector3(lerpf(idle_body_pitch, speed_body_pitch, _swim_speed_blend), 0.0, 0.0))
-	_set_bone_offset("Neck", Vector3(lerpf(idle_head_nod, speed_head_nod, _swim_speed_blend), _swim_strafe_blend * -10.0, 0.0))
-	_set_bone_offset("Flipper.L", Vector3(0.0, sweep_l, flap_l))
-	_set_bone_offset("Flipper.R", Vector3(0.0, -sweep_r, -flap_r))
-	_set_bone_offset("BackFlipper.L", Vector3(0.0, back_l * 0.7, back_l))
-	_set_bone_offset("BackFlipper.R", Vector3(0.0, -back_r * 0.7, -back_r))
+	_set_bone_offset("Neck", Vector3(lerpf(idle_head_nod, speed_head_nod, _swim_speed_blend), 0.0, _swim_strafe_blend * -10.0))
+
+	# 3 & 4. STRAFE OVERRIDE (only when pressing A or D; otherwise 100% symmetrical)
+	var strafe_amt := absf(_swim_strafe_blend)
+	if strafe_amt <= 0.01:
+		_set_bone_pair_symmetrical("Flipper.L", "Flipper.R", flap, sweep)
+		_set_bone_pair_symmetrical("Elbow.L", "Elbow.R", elbow_flap, elbow_sweep)
+		_set_bone_pair_symmetrical("Hand.L", "Hand.R", hand_flap, hand_sweep)
+		_set_bone_pair_symmetrical("BackFlipper.L", "BackFlipper.R", back, back * 0.75)
+		_set_bone_pair_symmetrical("Foot.L", "Foot.R", foot, foot * 0.75)
+		return
+
+	# Asymmetrical Strafe pose (outer arm extends wide, inner arm tucks under body)
+	var paddle_ripple := sin(t * TAU * 1.8) * 5.0
+	var ext_sweep   := lerpf(sweep, 32.0 + paddle_ripple, strafe_amt)
+	var ext_flap    := lerpf(flap, 12.0 + paddle_ripple, strafe_amt)
+	var ext_elbow_s := lerpf(elbow_sweep, 24.0 + paddle_ripple, strafe_amt)
+	var ext_elbow_f := lerpf(elbow_flap, 8.0, strafe_amt)
+	var ext_hand_s  := lerpf(hand_sweep, 20.0 + paddle_ripple, strafe_amt)
+	var ext_hand_f  := lerpf(hand_flap, 6.0, strafe_amt)
+	var ext_back    := lerpf(back, 28.0 + paddle_ripple * 0.5, strafe_amt)
+	var ext_foot    := lerpf(foot, 20.0, strafe_amt)
+
+	var tuck_sweep   := lerpf(sweep, -28.0, strafe_amt)
+	var tuck_flap    := lerpf(flap, -30.0, strafe_amt)
+	var tuck_elbow_s := lerpf(elbow_sweep, -24.0, strafe_amt)
+	var tuck_elbow_f := lerpf(elbow_flap, -22.0, strafe_amt)
+	var tuck_hand_s  := lerpf(hand_sweep, -20.0, strafe_amt)
+	var tuck_hand_f  := lerpf(hand_flap, -18.0, strafe_amt)
+	var tuck_back    := lerpf(back, -24.0, strafe_amt)
+	var tuck_foot    := lerpf(foot, -18.0, strafe_amt)
+
+	var left_is_outer := _swim_strafe_blend > 0.0
+	var r_flap        := tuck_flap if left_is_outer else ext_flap
+	var r_elbow_f     := tuck_elbow_f if left_is_outer else ext_elbow_f
+	var r_hand_f      := tuck_hand_f if left_is_outer else ext_hand_f
+	var r_back        := tuck_back if left_is_outer else ext_back
+	var r_foot        := tuck_foot if left_is_outer else ext_foot
+
+	_set_bone_offset("Flipper.L", Vector3(ext_flap if left_is_outer else tuck_flap, 0.0, ext_sweep if left_is_outer else tuck_sweep))
+	_set_bone_offset("Flipper.R", Vector3(-r_flap, 0.0, -(tuck_sweep if left_is_outer else ext_sweep)))
+	_set_bone_offset("Elbow.L", Vector3(ext_elbow_f if left_is_outer else tuck_elbow_f, 0.0, ext_elbow_s if left_is_outer else tuck_elbow_s))
+	_set_bone_offset("Elbow.R", Vector3(-r_elbow_f, 0.0, -(tuck_elbow_s if left_is_outer else ext_elbow_s)))
+	_set_bone_offset("Hand.L", Vector3(ext_hand_f if left_is_outer else tuck_hand_f, 0.0, ext_hand_s if left_is_outer else tuck_hand_s))
+	_set_bone_offset("Hand.R", Vector3(-r_hand_f, 0.0, -(tuck_hand_s if left_is_outer else ext_hand_s)))
+	_set_bone_offset("BackFlipper.L", Vector3(ext_back if left_is_outer else tuck_back, 0.0, (ext_back if left_is_outer else tuck_back) * 0.75))
+	_set_bone_offset("BackFlipper.R", Vector3(-r_back, 0.0, -((tuck_back if left_is_outer else ext_back) * 0.75)))
+	_set_bone_offset("Foot.L", Vector3(ext_foot if left_is_outer else tuck_foot, 0.0, (ext_foot if left_is_outer else tuck_foot) * 0.75))
+	_set_bone_offset("Foot.R", Vector3(-r_foot, 0.0, -((tuck_foot if left_is_outer else ext_foot) * 0.75)))
