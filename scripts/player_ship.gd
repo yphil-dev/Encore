@@ -145,8 +145,15 @@ var _victory_escape_active: bool = false
 var _victory_ship_was_on_screen: bool = false
 var _victory_ship_left_emitted: bool = false
 
-func _ready() -> void:
+var _turtle_skel: Skeleton3D = null
+var _bone_idx: Dictionary = {}
+var _bone_rest: Dictionary = {}
+var _swim_phase: float = 0.0
+var _swim_speed_blend: float = 0.0
+var _swim_strafe_blend: float = 0.0
 
+
+func _ready() -> void:
 	lives = GameData.saved_lives if GameData.saved_lives > 0 else GameData.PLAYER_STARTING_LIVES
 	hull = GameData.saved_hull if GameData.saved_hull > 0 else max_hull
 	GameData.saved_lives = lives
@@ -183,14 +190,17 @@ func _ready() -> void:
 		if _hud.has_method("update_hull"):
 			_hud.update_hull(hull, max_hull)
 
-	var hull_mi := get_node_or_null("player_ship/Hull") as MeshInstance3D
+	var hull_mi := get_node_or_null("player_ship/TurtleRig/Body/Skeleton3D/Turtle") as MeshInstance3D
+	if not is_instance_valid(hull_mi):
+		hull_mi = get_node_or_null("player_ship/Hull") as MeshInstance3D
 	if is_instance_valid(hull_mi):
 		var hull_mesh := hull_mi.mesh as ArrayMesh
 		for surf_idx in range(hull_mi.get_surface_override_material_count()):
 			var active_mat := hull_mi.get_active_material(surf_idx) as StandardMaterial3D
 			if active_mat == null:
 				continue
-			if hull_mesh != null and hull_mesh.surface_get_name(surf_idx) in ["HandLeft", "HandRight"]:
+			var surf_name := hull_mesh.surface_get_name(surf_idx) if hull_mesh != null else ""
+			if surf_name in ["HandLeft", "HandRight"] or active_mat.resource_name in ["HandLeft", "HandRight"]:
 				var hand_mat := active_mat.duplicate() as StandardMaterial3D
 				_laser_hand_materials[hand_mat] = active_mat
 				hull_mi.set_surface_override_material(surf_idx, hand_mat)
@@ -199,6 +209,7 @@ func _ready() -> void:
 				_exhaust_mat.emission_enabled = true
 				hull_mi.set_surface_override_material(surf_idx, _exhaust_mat)
 
+	_init_turtle_rig()
 	_init_hit_burst()
 	_init_shield_visual()
 	_init_hull_damage_smoke()
@@ -470,6 +481,8 @@ func _physics_process(delta: float) -> void:
 	ship_mesh.rotation.x = lerpf(ship_mesh.rotation.x, target_mesh_pitch, 8.0 * delta)
 
 	_update_strafe_exhaust_visuals(forward_throttle, fwd_speed, right_speed)
+
+	_update_turtle_swim_anim(delta, fwd_speed, _strafe_input)
 
 	var sway_offset := Vector3((_visual_turn_vel.y / yaw_speed) * 0.25 + (_visual_strafe * 0.22), -(_visual_turn_vel.x / pitch_speed) * 0.18, 0.0)
 	camera.position = camera.position.lerp(_base_cam_pos + sway_offset, 6.0 * delta)
@@ -2007,3 +2020,111 @@ func trigger_nova_blast() -> void:
 	for proj in projectiles:
 		if is_instance_valid(proj):
 			proj.queue_free()
+
+
+func _init_turtle_rig() -> void:
+	if is_instance_valid(ship_mesh):
+		var skels := ship_mesh.find_children("*", "Skeleton3D", true, false)
+		if not skels.is_empty():
+			_turtle_skel = skels[0] as Skeleton3D
+	if not is_instance_valid(_turtle_skel):
+		var all_skels := find_children("*", "Skeleton3D", true, false)
+		if not all_skels.is_empty():
+			_turtle_skel = all_skels[0] as Skeleton3D
+	if not is_instance_valid(_turtle_skel):
+		push_warning("Turtle Skeleton3D not found!")
+		return
+	print("Found Turtle Skeleton3D at: ", _turtle_skel.get_path(), " | Bones: ", _turtle_skel.get_bone_count())
+	for b_idx in range(_turtle_skel.get_bone_count()):
+		var b_name := _turtle_skel.get_bone_name(b_idx)
+		if b_idx == 0 and b_name != "Body":
+			_bone_idx["Body"] = 0
+			_bone_rest["Body"] = _turtle_skel.get_bone_pose_rotation(0)
+		_bone_idx[b_name] = b_idx
+		_bone_rest[b_name] = _turtle_skel.get_bone_pose_rotation(b_idx)
+	print("Matched turtle bones: ", _bone_idx.keys())
+
+
+func _set_bone_offset(b_name: String, euler_deg: Vector3) -> void:
+	if not _bone_idx.has(b_name):
+		return
+	var idx: int = _bone_idx[b_name]
+	var rest: Quaternion = _bone_rest[b_name]
+	var rot := Quaternion.from_euler(Vector3(
+		deg_to_rad(euler_deg.x),
+		deg_to_rad(euler_deg.y),
+		deg_to_rad(euler_deg.z)
+	))
+	_turtle_skel.set_bone_pose_rotation(idx, rest * rot)
+
+
+func _update_turtle_swim_anim(delta: float, forward_speed: float, strafe_dir: float) -> void:
+	if not is_instance_valid(_turtle_skel):
+		return
+
+	# Smooth blend weights from throttle speed & strafe input
+	var target_speed := clampf(forward_speed / maxf(max_speed * 0.72, 1.0), 0.0, 1.0)
+	_swim_speed_blend = lerpf(_swim_speed_blend, target_speed, 1.0 - exp(-4.5 * delta))
+	_swim_strafe_blend = lerpf(_swim_strafe_blend, clampf(strafe_dir, -1.0, 1.0), 1.0 - exp(-7.5 * delta))
+
+	# Cycle frequency speeds up during octopus-style propulsion bursts
+	var cycle_hz := lerpf(0.32, 0.95, _swim_speed_blend)
+	_swim_phase = fmod(_swim_phase + delta * cycle_hz, 1.0)
+	var t := _swim_phase
+
+	# 1. SWIMMING IDLE: slow up/down wave + front arm sweep ext/int
+	var idle_flap := sin(t * TAU) * 14.0
+	var idle_sweep := cos(t * TAU) * 12.0
+	var idle_back := sin((t - 0.18) * TAU) * 8.0
+	var idle_body_pitch := cos(t * TAU) * 2.5
+	var idle_head_nod := -cos(t * TAU) * 4.5
+
+	# 2. SPEEDING: octopus-style slow wide scoop -> fast inward propulsion burst
+	var burst_open := 0.0
+	if t < 0.45:
+		burst_open = sin((t / 0.45) * PI * 0.5)
+	elif t < 0.68:
+		burst_open = cos(((t - 0.45) / 0.23) * PI * 0.5)
+	var speed_sweep := lerpf(-26.0, 34.0, burst_open)
+	var speed_flap := lerpf(-18.0, 22.0, burst_open)
+	var speed_back := lerpf(-16.0, 18.0, burst_open)
+	var speed_body_pitch := (burst_open - 0.4) * 5.0
+	var speed_head_nod := -(burst_open - 0.4) * 6.0
+
+	# Blend Idle (0) <-> Speeding (1)
+	var flap_l := lerpf(idle_flap, speed_flap, _swim_speed_blend)
+	var flap_r := flap_l
+	var sweep_l := lerpf(idle_sweep, speed_sweep, _swim_speed_blend)
+	var sweep_r := sweep_l
+	var back_l := lerpf(idle_back, speed_back, _swim_speed_blend)
+	var back_r := back_l
+
+	# 3 & 4. STRAFE LEFT / STRAFE RIGHT
+	var strafe_amt := absf(_swim_strafe_blend)
+	if strafe_amt > 0.01:
+		var paddle_ripple := sin(t * TAU * 1.6) * 8.0
+		if _swim_strafe_blend < 0.0:
+			# Strafe Left: Right arms extend wide, Left arms retract under body
+			sweep_r = lerpf(sweep_r, 32.0 + paddle_ripple, strafe_amt)
+			flap_r  = lerpf(flap_r, 10.0 + paddle_ripple, strafe_amt)
+			back_r  = lerpf(back_r, 24.0 + paddle_ripple * 0.6, strafe_amt)
+
+			sweep_l = lerpf(sweep_l, -36.0, strafe_amt)
+			flap_l  = lerpf(flap_l, -38.0, strafe_amt)
+			back_l  = lerpf(back_l, -28.0, strafe_amt)
+		else:
+			# Strafe Right: Left arms extend wide, Right arms retract under body
+			sweep_l = lerpf(sweep_l, 32.0 + paddle_ripple, strafe_amt)
+			flap_l  = lerpf(flap_l, 10.0 + paddle_ripple, strafe_amt)
+			back_l  = lerpf(back_l, 24.0 + paddle_ripple * 0.6, strafe_amt)
+
+			sweep_r = lerpf(sweep_r, -36.0, strafe_amt)
+			flap_r  = lerpf(flap_r, -38.0, strafe_amt)
+			back_r  = lerpf(back_r, -28.0, strafe_amt)
+
+	_set_bone_offset("Body", Vector3(lerpf(idle_body_pitch, speed_body_pitch, _swim_speed_blend), 0.0, 0.0))
+	_set_bone_offset("Neck", Vector3(lerpf(idle_head_nod, speed_head_nod, _swim_speed_blend), _swim_strafe_blend * -10.0, 0.0))
+	_set_bone_offset("Flipper.L", Vector3(0.0, sweep_l, flap_l))
+	_set_bone_offset("Flipper.R", Vector3(0.0, -sweep_r, -flap_r))
+	_set_bone_offset("BackFlipper.L", Vector3(0.0, back_l * 0.7, back_l))
+	_set_bone_offset("BackFlipper.R", Vector3(0.0, -back_r * 0.7, -back_r))

@@ -1,13 +1,19 @@
 [gd_scene format=3 uid="uid://cbj8my02m85fs"]
 
 [ext_resource type="PackedScene" uid="uid://bhify3brp70lq" path="res://models/player_ship.glb" id="1_wbtlb"]
-[ext_resource type="ArrayMesh" uid="uid://cdid4vif0gc22" path="res://meshes/turtle.res" id="2_evoqb"]
+[ext_resource type="ArrayMesh" uid="uid://bpvb8md2uv3al" path="res://meshes/turtle.res" id="2_evoqb"]
+[ext_resource type="Material" uid="uid://55dvo8vy5hwe" path="res://materials/player_ship/turtle_shell.tres" id="2_shell"]
 [ext_resource type="PackedScene" uid="uid://b57jfrnfv3op4" path="res://scenes/turret.tscn" id="3_7t0u0"]
 [ext_resource type="PackedScene" uid="uid://m71xn62mbgia" path="res://scenes/missile.tscn" id="5_7ni5w"]
+[ext_resource type="PackedScene" uid="uid://chhtt62xdifps" path="res://models/turtle.glb" id="5_yf02v"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ug6pe"]
+albedo_color = Color(1, 1, 0, 1)
 
 [node name="player_ship" unique_id=1614520046 instance=ExtResource("1_wbtlb")]
 
 [node name="Hull" parent="." index="0" unique_id=676747710]
+visible = false
 mesh = ExtResource("2_evoqb")
 
 [node name="OmniLight3D" type="OmniLight3D" parent="." index="1" unique_id=1359871196]
@@ -32,27 +38,45 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.4028242, -0.47368082, -1.9
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5057075, -0.47368082, -1.9550188)
 
 [node name="Missiles" type="Node3D" parent="." index="7" unique_id=1819226663]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.8107186, 0.96198404)
 
-[node name="L1" parent="Missiles" index="0" unique_id=1462623790 instance=ExtResource("5_7ni5w")]
+[node name="Left" type="Node3D" parent="Missiles" index="0" unique_id=2017402404]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0)
+
+[node name="L1" parent="Missiles/Left" index="0" unique_id=1462623790 instance=ExtResource("5_7ni5w")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 0.18709528, -0.779)
 
-[node name="L2" parent="Missiles" index="1" unique_id=1312646159 instance=ExtResource("5_7ni5w")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.2, 0.033283286, -0.779)
+[node name="L2" parent="Missiles/Left" index="1" unique_id=1312646159 instance=ExtResource("5_7ni5w")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.2, 0.033283293, -0.779)
 
-[node name="L3" parent="Missiles" index="2" unique_id=3292432 instance=ExtResource("5_7ni5w")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.9, -0.17604926, -0.779)
+[node name="L3" parent="Missiles/Left" index="2" unique_id=3292432 instance=ExtResource("5_7ni5w")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.9, -0.17604929, -0.779)
 
-[node name="L4" parent="Missiles" index="3" unique_id=1693875725 instance=ExtResource("5_7ni5w")]
+[node name="L4" parent="Missiles/Left" index="3" unique_id=1693875725 instance=ExtResource("5_7ni5w")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.5942785, -0.363221, -0.779)
 
-[node name="R1" parent="Missiles" index="4" unique_id=610212153 instance=ExtResource("5_7ni5w")]
+[node name="Right" type="Node3D" parent="Missiles" index="1" unique_id=283728943]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0, 0)
+
+[node name="R1" parent="Missiles/Right" index="0" unique_id=610212153 instance=ExtResource("5_7ni5w")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 0.18709528, -0.779)
 
-[node name="R2" parent="Missiles" index="5" unique_id=1352932933 instance=ExtResource("5_7ni5w")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, 0.033, -0.779)
+[node name="R2" parent="Missiles/Right" index="1" unique_id=1352932933 instance=ExtResource("5_7ni5w")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, 0.032999992, -0.779)
 
-[node name="R3" parent="Missiles" index="6" unique_id=1571489615 instance=ExtResource("5_7ni5w")]
+[node name="R3" parent="Missiles/Right" index="2" unique_id=1571489615 instance=ExtResource("5_7ni5w")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.9, -0.176, -0.779)
 
-[node name="R4" parent="Missiles" index="7" unique_id=240843392 instance=ExtResource("5_7ni5w")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.594, -0.363, -0.779)
+[node name="R4" parent="Missiles/Right" index="3" unique_id=240843392 instance=ExtResource("5_7ni5w")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.594, -0.36299998, -0.779)
+
+[node name="TurtleRig" parent="." index="8" unique_id=1650606549 instance=ExtResource("5_yf02v")]
+
+[node name="Turtle" parent="TurtleRig/Body/Skeleton3D" parent_id_path=PackedInt32Array(1650606549, 2099509987) index="0" unique_id=1448562839]
+surface_material_override/0 = ExtResource("2_shell")
+surface_material_override/1 = SubResource("StandardMaterial3D_ug6pe")
+surface_material_override/2 = ExtResource("2_shell")
+surface_material_override/3 = ExtResource("2_shell")
+surface_material_override/4 = ExtResource("2_shell")
+
+[editable path="TurtleRig"]

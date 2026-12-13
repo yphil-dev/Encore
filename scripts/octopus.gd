@@ -25,7 +25,7 @@ const FLOCK_SCREEN_SLOTS: int = 3
 @export var flock_side_spread: float = 7.0
 
 const FLOCK_MAX_DIVE := 0.24
-const FLOCK_MAX_CLIMB := 0.40
+const FLOCK_MAX_CLIMB := 0.20
 const FLOCK_HOVER_ARRIVAL := 1.2
 const FLOCK_HOVER_ROLL_TIME := 2.8
 const FLOCK_THRUST_DELAY := 0.5

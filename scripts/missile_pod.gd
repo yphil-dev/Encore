@@ -12,7 +12,10 @@ var _next_pylon_idx: int = 0
 var _fire_was_pressed: bool = false
 
 const MISSILE_SCENE: PackedScene = preload("res://scenes/missile.tscn")
-const PYLON_NAMES: Array[String] = ["L1", "R1", "L2", "R2", "L3", "R3", "L4", "R4"]
+const PYLON_PATHS: Array[NodePath] = [
+	^"Left/L1", ^"Right/R1", ^"Left/L2", ^"Right/R2",
+	^"Left/L3", ^"Right/R3", ^"Left/L4", ^"Right/R4",
+]
 
 @onready var _ship: CharacterBody3D = get_parent()
 @onready var _missiles_root: Node3D = get_node_or_null("../player_ship/Missiles")
@@ -44,8 +47,8 @@ func _collect_wing_pylons() -> void:
 	_rearm_tokens.clear()
 	if not is_instance_valid(_missiles_root):
 		return
-	for pylon_name in PYLON_NAMES:
-		var node := _missiles_root.get_node_or_null(pylon_name) as Node3D
+	for pylon_path in PYLON_PATHS:
+		var node := _missiles_root.get_node_or_null(pylon_path) as Node3D
 		if is_instance_valid(node):
 			_pylons.append(node)
 			_rearm_tokens.append(0)
@@ -67,6 +70,8 @@ func _pylon_has_round(pylon_idx: int) -> bool:
 
 
 func _sync_wing_pylons(animate_reveal: bool = false) -> void:
+	if is_instance_valid(_missiles_root):
+		_missiles_root.visible = _total_missiles() > 0
 	for i in range(_pylons.size()):
 		var pylon := _pylons[i]
 		if not is_instance_valid(pylon):
