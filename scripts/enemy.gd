@@ -664,6 +664,13 @@ func _apply_custom_tres_materials(mi: MeshInstance3D, folder: String) -> void:
 		return
 	var slot_keys := ["Body", "Belly", "Mouth", "Face", "Arm", "Motor", "Ring", "Sphere", "Eye.002", "Eye", "Iris", "Pupil", "Brows", "TopBack", "Hull", "Wings", "Rim", "Exhaust", "Barrel", "Muzzle"]
 	for s in range(mi.mesh.get_surface_count()):
+		if folder == "quad" and mi.name == &"BODY":
+			var accent := mi.get_surface_override_material(s) as StandardMaterial3D
+			if accent != null and accent.resource_path == "res://materials/shared/level_color.tres":
+				var tinted := accent.duplicate() as StandardMaterial3D
+				tinted.albedo_color = GameData.get_level_data().get("pillar_color", _color)
+				mi.set_surface_override_material(s, tinted)
+				continue
 		var orig_mat := mi.mesh.surface_get_material(s)
 		var raw_name := orig_mat.resource_name.to_lower() if orig_mat != null else ""
 		var matched_tres := ""
@@ -762,9 +769,9 @@ func register_hit(impact_from: Vector3, amount: int = 1) -> void:
 
 	hp -= amount
 	_hit_cooldown = HIT_COOLDOWN
-	flash_hit()
-
 	if hp <= 0:
+		SFX.play("hull_hit", -3.0, 0.15)
+		_cancel_hit_flash()
 		var spawner := get_tree().current_scene.get_node_or_null("CourseSpawner")
 		if spawner and spawner.has_method("destroy_target"):
 			spawner.destroy_target(self)
@@ -775,6 +782,7 @@ func register_hit(impact_from: Vector3, amount: int = 1) -> void:
 			hud.add_score(score_value)
 		return
 
+	flash_hit()
 	if is_instance_valid(_model_root) and _model_root.has_method("on_host_hit"):
 		_model_root.call("on_host_hit", impact_from)
 
@@ -823,6 +831,15 @@ func flash_hit() -> void:
 	_hit_flash_tween.tween_callback(_finish_hit_flash)
 
 
+func _cancel_hit_flash() -> void:
+	if not _hit_flash_active:
+		return
+	if is_instance_valid(_hit_flash_tween):
+		_hit_flash_tween.kill()
+	scale = _hit_flash_base_scale
+	_finish_hit_flash()
+
+
 func _finish_hit_flash() -> void:
 	for i in range(_hit_flash_meshes.size()):
 		if is_instance_valid(_hit_flash_meshes[i]):
@@ -840,6 +857,7 @@ func _collect_meshes(node: Node, out: Array[MeshInstance3D]) -> void:
 		_collect_meshes(child, out)
 
 func _die(silent: bool = false) -> void:
+	_cancel_hit_flash()
 	if not silent:
 		SFX.play("explosion", 1.5, 0.1)
 	var root := get_tree().current_scene

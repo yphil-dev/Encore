@@ -14,7 +14,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.49018598, -1.1098081)
 [node name="Center" type="Marker3D" parent="Muzzle" index="0" unique_id=204327392]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.49442416, -1.109644)
 
-[node name="BODY" parent="." index="1" unique_id=758274251]
+[node name="BODY" parent="." index="1" unique_id=1417643359]
+surface_material_override/0 = ExtResource("3_72tvb")
 surface_material_override/1 = ExtResource("3_72tvb")
-surface_material_override/2 = ExtResource("3_72tvb")
-surface_material_override/3 = ExtResource("3_mylxu")
+surface_material_override/2 = ExtResource("3_mylxu")

@@ -8,9 +8,9 @@
 [node name="WingOne" unique_id=823171261 instance=ExtResource("1_tdtaj")]
 script = ExtResource("2_wing_script")
 
-[node name="Cube" parent="." index="0" unique_id=1745640406]
+[node name="Cube" parent="." index="0" unique_id=1426476173]
 transform = Transform3D(0.764, 0, 0, 0, 0.55, 0, 0, 0, 3.361, 0, 0, 0)
-surface_material_override/7 = ExtResource("3_2ng2y")
+surface_material_override/5 = ExtResource("3_2ng2y")
 
 [node name="Muzzle" type="Node3D" parent="." index="1" unique_id=1322781515]
 

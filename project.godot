@@ -13,7 +13,7 @@ config_version=5
 config/name="Encore"
 run/main_scene="uid://dmy3xw5whht2k"
 config/features=PackedStringArray("4.8", "GL Compatibility")
-config/icon="res://icon.svg"
+config/icon="uid://bf5w6rjjh3oyi"
 
 [autoload]
 
