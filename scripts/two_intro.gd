@@ -1,9 +1,9 @@
 extends Node3D
 
 const DRONE_ROSTER := [
-	{ "name": "eye",  "path": "res://scenes/enemies/eye.tscn",  "scale_mult": 1.00 },
+	# { "name": "eye",  "path": "res://scenes/enemies/eye.tscn",  "scale_mult": 1.00 },
 	{ "name": "quad", "path": "res://scenes/enemies/quad.tscn", "scale_mult": 0.90 },
-	{ "name": "wing", "path": "res://scenes/enemies/wing.tscn", "scale_mult": 0.68 },
+	# { "name": "wing", "path": "res://scenes/enemies/wing.tscn", "scale_mult": 0.68 },
 	# { "name": "tank", "path": "res://scenes/enemies/tank.tscn", "scale_mult": 0.56 },
 ]
 
@@ -53,8 +53,6 @@ func _spawn_drone() -> void:
 	_active_drone_name = str(entry.get("name", "eye"))
 	if "auto_focus" in _drone:
 		_drone.set("auto_focus", false)
-	if "lock_yaw_in_intro" in _drone:
-		_drone.set("lock_yaw_in_intro", true)
 	if "align_to_velocity" in _drone:
 		_drone.set("align_to_velocity", _active_drone_name != "wing")
 	if _active_drone_name == "wing":
@@ -152,7 +150,7 @@ func _run_choreography(run_id: int, first_pass: bool) -> void:
 		_drone.reparent(_eye_stage, false)
 	_drone.scale = Vector3.ONE * _active_drone_scale
 	_drone.global_position = Vector3(start_x, entry_y, 0.0)
-	_drone.global_rotation = Vector3.ZERO if "lock_yaw_in_intro" in _drone else Vector3(0.0, PI * 0.5 if from_right else -PI * 0.5, 0.0)
+	_drone.global_rotation = Vector3(0.0, PI * 0.5 if from_right else -PI * 0.5, 0.0)
 
 	# 1. Smooth horizontal entry on Z = 0.0 (each drone class handles its own attitude)
 	var hover_pos := Vector3(hover_x, entry_y, 0.0)
@@ -402,15 +400,17 @@ func _inside_random_looks(run_id: int, total_time: float) -> void:
 		var is_quad := _active_drone_name == "quad"
 		var is_steady := is_tank or is_quad
 
-		# 45% Camera, 35% Where it's going, 20% Where it came from
+		# The Quad favors the camera; other drones keep their original look distribution.
 		var cam_pos := _get_camera_look_point()
 		var roll := randf()
-		var look_at_cam := roll < 0.45
+		var look_at_cam := roll < (0.75 if is_quad else 0.45)
 		var target_pt := cam_pos if look_at_cam else (
 			cur_pos + travel_dir * 0.85 if roll < 0.80 else
 			cur_pos - travel_dir * 0.85
 		)
-		if is_steady:
+		if is_quad:
+			target_pt.y = cur_pos.y
+		elif is_steady:
 			target_pt.y = lerpf(cur_pos.y, target_pt.y, 0.25)
 
 		if _drone.has_method("eye_focus"):
@@ -435,9 +435,8 @@ func _inside_random_looks(run_id: int, total_time: float) -> void:
 		look_tw.tween_method(func(t: float) -> void:
 			if is_instance_valid(_drone):
 				_drone.global_position = _path_follow.global_position
-				if not is_quad:
-					_drone.global_transform.basis = start_rot.slerp(end_basis, t)
-					_drone.scale = target_scale
+				_drone.global_transform.basis = start_rot.slerp(end_basis, t)
+				_drone.scale = target_scale
 		, 0.0, 1.0, snap_dur).set_trans(Tween.TRANS_SINE if is_steady else Tween.TRANS_QUART).set_ease(Tween.EASE_IN_OUT if is_steady else Tween.EASE_OUT)
 		await look_tw.finished
 		if run_id != _sequence_id:
@@ -480,11 +479,17 @@ func _eye_look_around(run_id: int, base_pos: Vector3, inward_dir: Vector3) -> vo
 			_drone.call("wing_bank", 1.0 if inward_dir.x < 0.0 else -1.0, false)
 		return
 
-	# Quad hovers level and does a quick quadcopter roll-tilt scan—zero hull yaw rotation
+	# Quad keeps its roll scan while turning toward the viewer.
 	if is_quad:
 		if _drone.has_method("quad_scan"):
 			_drone.call("quad_scan", 1.0)
-		await get_tree().create_timer(0.45).timeout
+		var to_camera := _get_camera_look_point() - base_pos
+		var start_yaw := _drone.global_rotation.y
+		var camera_yaw := atan2(-to_camera.x, -to_camera.z)
+		var turn := create_tween()
+		turn.tween_property(_drone, "global_rotation:y", start_yaw + angle_difference(start_yaw, camera_yaw), 0.3).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		turn.tween_interval(0.15)
+		await turn.finished
 		return
 
 	if is_tank and _drone.has_method("charge_cannon"):

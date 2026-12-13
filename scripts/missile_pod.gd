@@ -17,8 +17,8 @@ const PYLON_NAMES: Array[String] = ["L1", "R1", "L2", "R2", "L3", "R3", "L4", "R
 @onready var _ship: CharacterBody3D = get_parent()
 @onready var _missiles_root: Node3D = get_node_or_null("../player_ship/Missiles")
 
-@onready var _left_gun_marker: Marker3D = get_node("../player_ship/LaserGuns/LeftMarker")
-@onready var _right_gun_marker: Marker3D = get_node("../player_ship/LaserGuns/RightMarker")
+@onready var _left_gun_marker: Marker3D = get_node("../player_ship/LeftMarker")
+@onready var _right_gun_marker: Marker3D = get_node("../player_ship/RightMarker")
 
 @onready var _hud := get_tree().current_scene.get_node_or_null("GameHUD")
 

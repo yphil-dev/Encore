@@ -15,7 +15,7 @@ as_normal_map = true
 bump_strength = 1.6
 
 [resource]
-albedo_color = Color(0.11, 0.125, 0.145, 1)
+albedo_color = Color(0.38549232, 0.38549256, 0.3854924, 1)
 metallic = 0.59
 metallic_specular = 0.55
 normal_scale = 0.35

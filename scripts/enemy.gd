@@ -663,9 +663,10 @@ func _apply_custom_tres_materials(mi: MeshInstance3D, folder: String) -> void:
 	if mi.mesh == null:
 		return
 	var slot_keys := ["Body", "Belly", "Mouth", "Face", "Arm", "Motor", "Ring", "Sphere", "Eye.002", "Eye", "Iris", "Pupil", "Brows", "TopBack", "Hull", "Wings", "Rim", "Exhaust", "Barrel", "Muzzle"]
+	var use_sector_color := folder in ["quad", "eye", "wing"]
 	for s in range(mi.mesh.get_surface_count()):
-		if folder == "quad" and mi.name == &"BODY":
-			var accent := mi.get_surface_override_material(s) as StandardMaterial3D
+		if use_sector_color:
+			var accent := mi.get_active_material(s) as StandardMaterial3D
 			if accent != null and accent.resource_path == "res://materials/shared/level_color.tres":
 				var tinted := accent.duplicate() as StandardMaterial3D
 				tinted.albedo_color = GameData.get_level_data().get("pillar_color", _color)

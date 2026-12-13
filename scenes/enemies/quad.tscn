@@ -4,6 +4,7 @@
 [ext_resource type="Script" uid="uid://b831ufmkhw335" path="res://scripts/enemies/quad.gd" id="2_quad_script"]
 [ext_resource type="Material" uid="uid://bliowulq6nxx" path="res://materials/shared/standard_metal.tres" id="3_72tvb"]
 [ext_resource type="Material" uid="uid://qxiylusqgiyy" path="res://materials/shared/level_color.tres" id="3_mylxu"]
+[ext_resource type="Material" uid="uid://clbbtg5506ss8" path="res://materials/shared/propulsion.tres" id="5_6u3lh"]
 
 [node name="QuadOne" unique_id=155865470 instance=ExtResource("1_udnc6")]
 script = ExtResource("2_quad_script")
@@ -14,7 +15,13 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.49018598, -1.1098081)
 [node name="Center" type="Marker3D" parent="Muzzle" index="0" unique_id=204327392]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.49442416, -1.109644)
 
-[node name="BODY" parent="." index="1" unique_id=1417643359]
+[node name="BODY" parent="." index="1" unique_id=1853917318]
 surface_material_override/0 = ExtResource("3_72tvb")
 surface_material_override/1 = ExtResource("3_72tvb")
 surface_material_override/2 = ExtResource("3_mylxu")
+
+[node name="Rotor" parent="." index="2" unique_id=845509586]
+surface_material_override/0 = ExtResource("3_mylxu")
+surface_material_override/1 = ExtResource("3_72tvb")
+surface_material_override/2 = ExtResource("3_72tvb")
+surface_material_override/3 = ExtResource("5_6u3lh")
