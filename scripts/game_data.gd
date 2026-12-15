@@ -32,9 +32,9 @@ const DIFFICULTY_IDS := ["cadet", "pilot", "ace"]
 var difficulty: String = "pilot"
 
 const DIFFICULTY_PRESETS := {
-	"cadet": { "label": "CADET", "enemy_hp_mult": 0.75, "enemy_speed_mult": 0.85, "max_enemies_mult": 0.75, "deploy_interval_mult": 1.30 },
-	"pilot": { "label": "PILOT", "enemy_hp_mult": 1.00, "enemy_speed_mult": 1.00, "max_enemies_mult": 1.00, "deploy_interval_mult": 1.00 },
-	"ace":   { "label": "ACE",   "enemy_hp_mult": 1.35, "enemy_speed_mult": 1.15, "max_enemies_mult": 1.35, "deploy_interval_mult": 0.80 },
+	"cadet": { "label": "CADET", "pillar_interval_mult": 1.25, "max_enemies_mult": 0.80 },
+	"pilot": { "label": "PILOT", "pillar_interval_mult": 1.00, "max_enemies_mult": 1.00 },
+	"ace":   { "label": "ACE",   "pillar_interval_mult": 0.85, "max_enemies_mult": 1.15 },
 }
 
 
@@ -430,7 +430,7 @@ func get_level_data() -> Dictionary:
 	var lvl := (LEVELS[idx] as Dictionary).duplicate(true)
 	var diff := get_difficulty_preset()
 	lvl["max_active_enemies"] = maxi(1, int(round(float(lvl.get("max_active_enemies", 6)) * float(diff.get("max_enemies_mult", 1.0)))))
-	lvl["enemy_deploy_interval"] = float(lvl.get("enemy_deploy_interval", 6.0)) * float(diff.get("deploy_interval_mult", 1.0))
+	lvl["pillar_spawn_interval"] = float(lvl.get("pillar_spawn_interval", 7.5)) * float(diff.get("pillar_interval_mult", 1.0))
 	return lvl
 
 
@@ -442,10 +442,8 @@ func get_enemy_profile(enemy_name: String, level: int = current_level) -> Dictio
 	var profile := defaults.duplicate(true)
 	var idx := clampi(level - 1, 0, LEVELS.size() - 1)
 	var lvl: Dictionary = LEVELS[idx]
-	var diff := get_difficulty_preset()
-
-	var hp_mult := float(lvl.get("enemy_hp_mult", 1.0)) * float(diff.get("enemy_hp_mult", 1.0))
-	var spd_mult := float(lvl.get("enemy_speed_mult", 1.0)) * float(diff.get("enemy_speed_mult", 1.0))
+	var hp_mult := float(lvl.get("enemy_hp_mult", 1.0))
+	var spd_mult := float(lvl.get("enemy_speed_mult", 1.0))
 	profile["hit_points"] = maxi(1, int(round(float(profile["hit_points"]) * hp_mult)))
 	profile["movement_speed"] = float(profile["movement_speed"]) * spd_mult
 	profile["deployment_ramp_time"] = float(lvl.get("enemy_deployment_time", DEFAULT_ENEMY_DEPLOYMENT_TIME))
