@@ -279,15 +279,16 @@ func update_combat(delta: float) -> void:
 	if facing_direction.length_squared() > 0.01:
 		_combat_host.call("_apply_orientation", delta, facing_direction, vel)
 
-	if _engaged:
+	if _engaged or _combat_host.call("get_octopus_target") != null:
 		_combat_host.call("_update_attack_burst", delta)
 		var fire_timer: float = float(_combat_host.get("_fire_timer")) - delta
 		_combat_host.set("_fire_timer", fire_timer)
 		if fire_timer <= 0.0:
 			_combat_host.call("_execute_attack_volley", player_distance)
-		_update_missile_cannon(delta, player_distance)
 	else:
 		_combat_host.set("_burst_shots_remaining", 0)
+	if _engaged:
+		_update_missile_cannon(delta, player_distance)
 
 	var rotor := _combat_host.get("_rotor_audio") as AudioStreamPlayer3D
 	if is_instance_valid(rotor):

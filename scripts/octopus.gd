@@ -13,6 +13,8 @@ const CELEBRATION_DURATION := 1.6
 const RELEASE_DRIFT_DURATION := 0.45
 const FLOCK_GROUP := &"freed_octopus"
 const SHIP_CLEARANCE := 5.5
+const BLOOD_MIST := preload("res://scripts/blood_mist.gd")
+const DEATH_FADE_DURATION := 0.16
 
 const FLOCK_LANE_CLEARANCE: float = 3.2
 const FLOCK_SCREEN_SLOTS: int = 3
@@ -55,6 +57,8 @@ static var _flock_course := Basis.IDENTITY
 static var _flock_thrust_time := 0.0
 static var _flock_advancing := false
 var _escaping_tunnel := false
+var _hit_points := 3
+var _death_material_overrides: Dictionary[MeshInstance3D, Material] = {}
 
 var _cage_exo: Node3D = null
 var _trapped_state: TrappedState = TrappedState.IDLE
@@ -238,6 +242,57 @@ func liberate() -> void:
 	_claim_flock_slot()
 	GameData.octo_attack_signaled = true
 	get_tree().call_group("enemies", "on_octo_liberated", release_pose.origin)
+
+
+func can_take_enemy_fire() -> bool:
+	return not is_trapped and not _escaping_tunnel and _hit_points > 0 and not is_queued_for_deletion()
+
+
+func get_enemy_hit_radius() -> float:
+	return maxf(cage_radius, 0.6)
+
+
+func take_enemy_bolt_hit() -> void:
+	if not can_take_enemy_fire():
+		return
+	_hit_points -= 1
+	if _hit_points > 0:
+		return
+
+	remove_from_group(FLOCK_GROUP)
+	set_physics_process(false)
+	SFX.play("octo_death", 1.0, 0.0)
+	BLOOD_MIST.spawn(get_tree().current_scene, global_position, 0.75)
+
+	# Use a transparent material so the fade also works in Compatibility.
+	var fade := StandardMaterial3D.new()
+	fade.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fade.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fade.albedo_color = Color(0.15, 0.55, 0.65, 0.8)
+	for child in find_children("*", "MeshInstance3D", true, false):
+		var mesh := child as MeshInstance3D
+		_death_material_overrides[mesh] = mesh.material_override
+		mesh.material_override = fade
+	var tween := create_tween()
+	tween.tween_property(fade, "albedo_color:a", 0.0, DEATH_FADE_DURATION)
+	tween.tween_callback(_finish_death)
+
+
+func _finish_death() -> void:
+	hide()
+	_restore_death_materials()
+	queue_free()
+
+
+func _exit_tree() -> void:
+	_restore_death_materials()
+
+
+func _restore_death_materials() -> void:
+	for mesh in _death_material_overrides:
+		if is_instance_valid(mesh):
+			mesh.material_override = _death_material_overrides[mesh]
+	_death_material_overrides.clear()
 
 
 func _physics_process(delta: float) -> void:
@@ -642,7 +697,7 @@ func _animate_swimming(intensity: float) -> float:
 
 
 func begin_tunnel_escape(tunnel: Node3D) -> bool:
-	if is_trapped or _escaping_tunnel:
+	if not can_take_enemy_fire():
 		return false
 	_escaping_tunnel = true
 	remove_from_group(FLOCK_GROUP)

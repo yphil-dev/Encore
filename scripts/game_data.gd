@@ -41,12 +41,12 @@ const DIFFICULTY_PRESETS := {
 # Self-contained sector definitions ("normal" difficulty baseline).
 # - Arena layout & Exos (room_shape, pillar_spawn_interval, exo_density, breach_hp)
 # - Combat pacing (max_active_enemies, enemy_deploy_interval, enemy_hp_mult, enemy_speed_mult)
-# - Exact wave composition (enemy_waves: each wave spawns 'count' enemies of 'type', rotating types so clones never flood!)
+# - Exact wave composition (enemy_waves: each wave spawns 'count' enemies of 'type', rotating types so clones never flood)
 const LEVELS := [
 	{
 		"num": 1, "name": "SECTOR 01 // EMERALD GRID",
 		"pillar_color": Color(0.15, 1.0, 0.42), "pillar_recover_time": 3.0, "pillar_spawn_interval": 4.5,
-		"max_pillars": 8, "exo_density": 14, "breach_hp": 10,
+		"max_pillars": 8, "exo_density": 14, "octo_quota": 7, "breach_hp": 10,
 		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 0,
 		"bonus_interval": 10.0, "bonus_duration": 10.0,
 		"max_active_enemies": 7, "enemy_deploy_interval": 5.0, "enemy_deployment_time": 1.0,
@@ -54,27 +54,26 @@ const LEVELS := [
 		"enemy_waves": [
 			{ "type": "quad", "count": 2, "weight": 3 },
 			{ "type": "eye",  "count": 2, "weight": 3 },
-			{ "type": "wing", "count": 2, "weight": 2 },
 			],
 		},
 	{
 		"num": 2, "name": "SECTOR 02 // COBALT ATRIX",
 		"pillar_color": Color(0.15, 0.82, 1.0), "pillar_recover_time": 3.0, "pillar_spawn_interval": 6.5,
-		"max_pillars": 8, "exo_density": 16, "breach_hp": 12,
+		"max_pillars": 8, "exo_density": 16, "octo_quota": 8, "breach_hp": 12,
 		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 1,
 		"bonus_interval": 11.0, "bonus_duration": 9.5,
 		"max_active_enemies": 6, "enemy_deploy_interval": 7.0,
 		"enemy_hp_mult": 1.0, "enemy_speed_mult": 1.05,
 		"enemy_waves": [
-			{ "type": "quad", "count": 2, "weight": 3 },
-			{ "type": "eye",  "count": 2, "weight": 3 },
+			{ "type": "quad", "count": 3, "weight": 3 },
+			{ "type": "eye",  "count": 3, "weight": 3 },
 			{ "type": "wing", "count": 1, "weight": 2 },
 			],
 		},
 	{
 		"num": 3, "name": "SECTOR 03 // SOLAAR MOOON",
 		"pillar_color": Color(1.0, 0.88, 0.15), "pillar_recover_time": 3.0, "pillar_spawn_interval": 6.0,
-		"max_pillars": 10, "exo_density": 18, "breach_hp": 16,
+		"max_pillars": 10, "exo_density": 18, "octo_quota": 9, "breach_hp": 16,
 		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 2,
 		"bonus_interval": 12.0, "bonus_duration": 9.0,
 		"max_active_enemies": 8, "enemy_deploy_interval": 6.0,
@@ -88,7 +87,7 @@ const LEVELS := [
 	{
 		"num": 4, "name": "SECTOR 04 // AMBERAL CORE",
 		"pillar_color": Color(1.0, 0.48, 0.10), "pillar_recover_time": 3.0, "pillar_spawn_interval": 5.5,
-		"max_pillars": 12, "exo_density": 22, "breach_hp": 20,
+		"max_pillars": 12, "exo_density": 22, "octo_quota": 11, "breach_hp": 20,
 		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 2,
 		"bonus_interval": 13.0, "bonus_duration": 8.5,
 		"max_active_enemies": 9, "enemy_deploy_interval": 5.5,
@@ -97,13 +96,14 @@ const LEVELS := [
 			{ "type": "quad", "count": 3, "weight": 2 },
 			{ "type": "eye",  "count": 2, "weight": 3 },
 			{ "type": "wing", "count": 2, "weight": 3 },
+			{ "type": "tank", "count": 1, "weight": 1 },
 			],
 		},
 	{
 		"num": 5, "name": "SECTOR 05 // FARAWAY ICO",
 		"room_shape": "sphere",
 		"pillar_color": Color(1.0, 0.18, 0.65), "pillar_recover_time": 3.0, "pillar_spawn_interval": 7.0,
-		"max_pillars": 14, "exo_density": 26, "breach_hp": 24,
+		"max_pillars": 14, "exo_density": 26, "octo_quota": 13, "breach_hp": 24,
 		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 2,
 		"bonus_interval": 14.0, "bonus_duration": 8.0,
 		"max_active_enemies": 11, "enemy_deploy_interval": 5.0,
@@ -119,7 +119,7 @@ const LEVELS := [
 		"num": 6, "name": "SECTOR 06 // TO SINGULAR",
 		"room_shape": "wobbly_cube",
 		"pillar_color": Color(0.68, 0.25, 1.0), "pillar_recover_time": 3.0, "pillar_spawn_interval": 5.5, "pillar_spawn_warning_visual": false,
-		"max_pillars": 16, "exo_density": 30, "breach_hp": 30,
+		"max_pillars": 16, "exo_density": 30, "octo_quota": 15, "breach_hp": 30,
 		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 2,
 		"bonus_interval": 15.0, "bonus_duration": 7.5,
 		"max_active_enemies": 13, "enemy_deploy_interval": 4.5,
@@ -138,6 +138,7 @@ const LEVELS := [
 const ENEMY_PROFILES := {
 	"quad": {
 		"hit_points": 1, "movement_speed": 40.0, "ship_distance": 5.0, "horiz_level_time": 0.65,
+		"octo_target_distance": 36.0,
 		"steering_response": 3.4, "aim_evasion_strength": 2.0, "score_value": 100,
 		"projectile_speed": 62.0, "volleys_per_second": 0.85, "burst_shot_count": 1,
 		"burst_shots_per_second": 5.0, "burst_spread": 0.0, "burst_speed_multiplier": 1.0,
@@ -146,6 +147,7 @@ const ENEMY_PROFILES := {
 	},
 	"eye": {
 		"hit_points": 2, "movement_speed": 34.0, "shooting_distance": 54.0, "horiz_level_time": 0.35,
+		"octo_target_distance": 54.0,
 		"steering_response": 8.0, "aim_evasion_strength": 0.0, "score_value": 150,
 		"projectile_speed": 120.0, "volleys_per_second": 0.65, "burst_shot_count": 2,
 		"burst_shots_per_second": 8.0, "burst_spread": 0.0, "burst_speed_multiplier": 1.0,
@@ -158,6 +160,7 @@ const ENEMY_PROFILES := {
 	},
 	"wing": {
 		"hit_points": 3, "movement_speed": 26.0, "ship_distance": 82.0, "horiz_level_time": 0.65,
+		"octo_target_distance": 68.0,
 		"steering_response": 1.8, "aim_evasion_strength": 1.0, "score_value": 100,
 		"projectile_speed": 145.0, "volleys_per_second": 0.55, "burst_shot_count": 3,
 		"burst_shots_per_second": 6.5, "burst_spread": 0.03, "burst_speed_multiplier": 1.0,
@@ -167,6 +170,7 @@ const ENEMY_PROFILES := {
 	},
 	"tank": {
 		"hit_points": 12, "movement_speed": 11.0, "ship_distance": 45.0, "horiz_level_time": 0.45,
+		"octo_target_distance": 30.0,
 		"steering_response": 1.4, "aim_evasion_strength": 0.0, "score_value": 400,
 		"projectile_speed": 88.0, "volleys_per_second": 0.42, "burst_shot_count": 4,
 		"burst_shots_per_second": 12.0, "burst_spread": 0.095, "burst_speed_multiplier": 1.0,

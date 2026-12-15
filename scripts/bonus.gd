@@ -1,6 +1,8 @@
 class_name Bonus
 extends Node3D
 
+const TUNNEL_REWARD_GROUP := &"tunnel_reward_bonus"
+
 const BONUS_CATALOG := {
 	"laser": {
 		"name": "PULSE LASER",
@@ -17,7 +19,7 @@ const BONUS_CATALOG := {
 		"use_embedded_mats": true,
 		"is_weapon": true,
 		"audio": "blast",
-		"levels": [3, 4, 5, 6],
+		"levels": [4, 5, 6],
 		"frequency": 0.45,
 		},
 	"life": {
@@ -106,6 +108,7 @@ var heal_amount: int = 4
 var collect_radius: float = 12.0
 var hit_radius: float = 14.0
 var lifetime: float = 10.0
+var is_tunnel_reward := false
 
 var _model_holder: Node3D
 var _bubble_mesh: MeshInstance3D
@@ -117,7 +120,9 @@ var _collected: bool = false
 
 func _ready() -> void:
 	add_to_group("bonus")
-	_base_y = global_position.y
+	if is_tunnel_reward:
+		add_to_group(TUNNEL_REWARD_GROUP)
+	_base_y = position.y if is_tunnel_reward else global_position.y
 	_player = get_tree().current_scene.get_node_or_null("PlayerShip")
 
 	var entry: Dictionary = BONUS_CATALOG.get(bonus_type, BONUS_CATALOG["life"])
@@ -189,6 +194,16 @@ func _ready() -> void:
 	add_child(_ring_mesh)
 
 
+static func get_bonus_types_for_level(level: int) -> Array[String]:
+	var types: Array[String] = []
+	for key in BONUS_CATALOG:
+		var entry: Dictionary = BONUS_CATALOG[key]
+		var levels: Array = entry.get("levels", [])
+		if float(entry.get("frequency", 1.0)) > 0.0 and (levels.is_empty() or level in levels):
+			types.append(key)
+	return types
+
+
 static func pick_bonus_for_level(level: int, player: Node = null) -> String:
 	var candidates: Array[String] = []
 	var weights: Array[float] = []
@@ -204,7 +219,7 @@ static func pick_bonus_for_level(level: int, player: Node = null) -> String:
 		is_full_hull = hull_full and not laser_hot
 		is_max_lives = player.lives >= player.max_lives
 
-	for key in BONUS_CATALOG.keys():
+	for key in get_bonus_types_for_level(level):
 		if key == "regenerate" and is_full_hull:
 			continue
 		if key == "life" and is_max_lives:
@@ -212,13 +227,10 @@ static func pick_bonus_for_level(level: int, player: Node = null) -> String:
 		if key == "blast" and GameData.blast_charges >= blast_capacity:
 			continue
 
-		var entry: Dictionary = BONUS_CATALOG[key]
-		var allowed_levels: Array = entry.get("levels", [])
-		var freq := float(entry.get("frequency", 1.0))
-		if freq > 0.0 and (allowed_levels.is_empty() or level in allowed_levels):
-			candidates.append(key)
-			weights.append(freq)
-			total_weight += freq
+		var freq := float(BONUS_CATALOG[key].get("frequency", 1.0))
+		candidates.append(key)
+		weights.append(freq)
+		total_weight += freq
 
 	if candidates.is_empty():
 		return ""
@@ -285,12 +297,14 @@ func _process(delta: float) -> void:
 		return
 
 	_t += delta
-	lifetime -= delta
-	if lifetime <= 0.0:
-		queue_free()
-		return
-
-	global_position.y = _base_y + sin(_t * 2.4) * 1.4
+	if is_tunnel_reward:
+		position.y = _base_y + sin(_t * 2.4) * 0.35
+	else:
+		lifetime -= delta
+		if lifetime <= 0.0:
+			queue_free()
+			return
+		global_position.y = _base_y + sin(_t * 2.4) * 1.4
 	if is_instance_valid(_model_holder):
 		_model_holder.rotate_x(1.35 * delta)
 		_model_holder.rotate_y(2.15 * delta)
@@ -299,7 +313,7 @@ func _process(delta: float) -> void:
 		_ring_mesh.rotate_x(1.1 * delta)
 		_ring_mesh.rotate_z(0.8 * delta)
 
-	if lifetime < 3.0:
+	if not is_tunnel_reward and lifetime < 3.0:
 		visible = int(_t * 10.0) % 2 == 0
 
 	if not is_instance_valid(_player):

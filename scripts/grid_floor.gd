@@ -100,8 +100,6 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(_player):
 		_player = get_parent().get_node_or_null("PlayerShip")
 
-	var lvl: Dictionary = GameData.get_level_data()
-
 	if _room_shape == "sphere":
 		_enforce_sphere_bounds()
 
@@ -129,11 +127,8 @@ func _process(delta: float) -> void:
 	var room_cap := _get_room_capacity()
 	var active_count := _occupied.size()
 	var hud := get_tree().current_scene.get_node_or_null("GameHUD")
-	var spawner := get_tree().current_scene.get_node_or_null("CourseSpawner")
 	if is_instance_valid(hud) and hud.has_method("update_lattice_density"):
-		var exos_done: int = int(spawner.get("_exos_destroyed")) if is_instance_valid(spawner) else 0
-		var exos_goal: int = int(spawner.get("_exos_total")) if is_instance_valid(spawner) else int(lvl.get("exo_density", 20))
-		hud.update_lattice_density(active_count, room_cap, exos_done, exos_goal)
+		hud.update_lattice_density(active_count, room_cap)
 
 	if active_count >= room_cap and not _lattice_collapsed and not _level_completing:
 		_trigger_structural_collapse()
@@ -1349,7 +1344,7 @@ func replace_with_next_level() -> Array[Node]:
 		old_spawner.name = "CourseSpawnerOutgoing"
 
 	for bonus in get_tree().get_nodes_in_group("bonus"):
-		if is_instance_valid(bonus):
+		if is_instance_valid(bonus) and not bonus.is_in_group(Bonus.TUNNEL_REWARD_GROUP):
 			bonus.queue_free()
 	for warning in get_tree().get_nodes_in_group("pillar_spawn_warning"):
 		if is_instance_valid(warning):

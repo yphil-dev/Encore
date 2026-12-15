@@ -166,6 +166,7 @@ func update_combat(delta: float) -> void:
 		_escort_tank = null
 		_escort_slot = 0
 
+	var octopus_in_range: bool = _combat_host.call("get_octopus_target") != null
 	# Stationary hover / aim window
 	if _hover_timer > 0.0:
 		_hover_timer -= delta
@@ -177,7 +178,7 @@ func update_combat(delta: float) -> void:
 		_combat_host.call("_apply_orientation", delta, to_player, prev_vel)
 		var fire_timer: float = float(_combat_host.get("_fire_timer")) - delta
 		_combat_host.set("_fire_timer", fire_timer)
-		if fire_timer <= 0.0 and dist < 240.0:
+		if fire_timer <= 0.0 and (dist < 240.0 or octopus_in_range):
 			_combat_host.call("_execute_attack_volley", dist)
 		_combat_host.call("_clamp_to_arena")
 		return
@@ -199,7 +200,7 @@ func update_combat(delta: float) -> void:
 
 	var fire_timer: float = float(_combat_host.get("_fire_timer")) - delta
 	_combat_host.set("_fire_timer", fire_timer)
-	if fire_timer <= 0.0 and dist < 210.0:
+	if fire_timer <= 0.0 and (dist < 210.0 or octopus_in_range):
 		_combat_host.call("_execute_attack_volley", dist)
 
 	desired += _combat_host.call("_get_squad_steering")
@@ -249,7 +250,7 @@ func _update_escort(delta: float, to_player: Vector3, dir: Vector3, dist: float,
 
 	var fire_timer: float = float(_combat_host.get("_fire_timer")) - delta
 	_combat_host.set("_fire_timer", fire_timer)
-	if fire_timer <= 0.0 and dist < 210.0:
+	if fire_timer <= 0.0 and (dist < 210.0 or _combat_host.call("get_octopus_target") != null):
 		_combat_host.call("_execute_attack_volley", dist)
 	_combat_host.call("_clamp_to_arena")
 

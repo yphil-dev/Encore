@@ -82,6 +82,7 @@ var _scan_timer: float = 0.0
 var _scan_steps_remaining: int = 0
 var _fire_started: bool = false
 var _fire_hold_timer: float = 0.0
+var _octopus_only_fire := false
 
 
 func _ready() -> void:
@@ -325,6 +326,11 @@ func _update_scan(delta: float) -> void:
 	if _scan_timer > 0.0:
 		return
 
+	var octopus_target := _combat_host.call("get_octopus_target") as Node3D
+	if octopus_target != null:
+		_start_deploy_fire(_combat_host.global_position.distance_to(octopus_target.global_position), true)
+		return
+
 	_scan_steps_remaining -= 1
 	if _scan_steps_remaining > 0:
 		_pick_scan_direction()
@@ -343,11 +349,7 @@ func _update_scan(delta: float) -> void:
 			if absf(player_distance - _shooting_distance) > 1.5:
 				_start_attack_line()
 			else:
-				_combat_state = CombatState.DEPLOY_FIRE
-				_fire_started = false
-				_fire_hold_timer = _attack_focus_hold
-				eye_focus(true, player_distance, 340.0, 1.8)
-				deploy_eye_cannon()
+				_start_deploy_fire(player_distance)
 		CombatState.RETURN_SCAN:
 			if _get_active_combat_eye() == self:
 				_active_combat_eye = null
@@ -376,9 +378,23 @@ func _pick_scan_direction() -> void:
 		eye_focus(true, 65.0, randf_range(25.0, 150.0), randf_range(0.9, 1.25))
 
 
+func _start_deploy_fire(distance: float, octopus_only: bool = false) -> void:
+	_combat_state = CombatState.DEPLOY_FIRE
+	_fire_started = false
+	_fire_hold_timer = _attack_focus_hold
+	_octopus_only_fire = octopus_only
+	eye_focus(true, distance, 340.0, 1.8)
+	deploy_eye_cannon()
+
+
 func _update_deploy_fire(delta: float) -> void:
-	if is_instance_valid(_combat_player):
-		_orient_host(_combat_player.global_position - _combat_host.global_position, delta, 16.0)
+	var octopus_target := _combat_host.call("get_octopus_target") as Node3D
+	if _octopus_only_fire and octopus_target == null:
+		_combat_host.set("_burst_shots_remaining", 0)
+		_finish_deploy_fire()
+		return
+	_focus_target = octopus_target if octopus_target != null else _combat_player
+	_orient_host(_focus_target.global_position - _combat_host.global_position, delta, 16.0)
 	deploy_eye_cannon()
 	if not is_eye_cannon_ready():
 		return
@@ -386,14 +402,20 @@ func _update_deploy_fire(delta: float) -> void:
 		_fire_hold_timer -= delta
 		return
 	if not _fire_started:
-		var distance: float = _combat_host.global_position.distance_to(_combat_player.global_position)
+		var distance: float = _combat_host.global_position.distance_to(_focus_target.global_position)
 		_combat_host.call("_execute_attack_volley", distance)
 		_fire_started = true
 		return
+	_combat_host.call("_update_attack_burst", delta)
 	var remaining: int = int(_combat_host.get("_burst_shots_remaining"))
 	if remaining <= 0:
-		store_eye_cannon()
-		_start_return_line()
+		_finish_deploy_fire()
+
+
+func _finish_deploy_fire() -> void:
+	_focus_target = _combat_player
+	store_eye_cannon()
+	_start_return_line()
 
 
 func _pick_nearest_exo() -> void:

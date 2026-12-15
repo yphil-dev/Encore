@@ -19,7 +19,10 @@ class TrianglePip:
 
 
 var _life_pips: Array[TrianglePip] = []
-var _hull_pips: Array[ColorRect] = []
+var _life_bar_bg: ColorRect
+var _life_bar_fill: ColorRect
+var _life_bar_sheen: TextureRect
+var _life_bar_sheen_tween: Tween
 
 var _heat_bar: ColorRect
 var _heat_bg: ColorRect
@@ -168,7 +171,7 @@ func _build_hud() -> void:
 	_flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_flash_rect)
 
-	# TOP-LEFT: Lives and hull use the same individual slot style as weapons.
+	# TOP-LEFT: lives and the ship's health.
 	var top_left := VBoxContainer.new()
 	top_left.add_theme_constant_override("separation", 6)
 	top_left.position = Vector2(24, 20)
@@ -180,9 +183,8 @@ func _build_hud() -> void:
 	var lives_row := _build_lives_row(lives_col, font_small, _life_pips)
 	top_left.add_child(_wrap_weapon_card(lives_row, lives_col))
 
-	var hull_col := Color(0.2, 0.95, 1.0)
-	var hull_row := _build_aligned_mag_row("HULL", hull_col, font_small, _hull_pips, 8)
-	top_left.add_child(_wrap_weapon_card(hull_row, hull_col))
+	var life_col := Color(0.2, 0.95, 1.0)
+	top_left.add_child(_wrap_weapon_card(_build_life_bar_row(life_col, font_small), life_col))
 
 	# TOP-RIGHT: newly unlocked magazines expand above the laser.
 	_weapons_stack = VBoxContainer.new()
@@ -279,7 +281,7 @@ func _build_hud() -> void:
 	add_child(top_center)
 
 	_lattice_label = Label.new()
-	_lattice_label.text = "LATTICE: 0 / 18 (0%)"
+	_lattice_label.text = "SECTOR %02d  |  OCTOS: 0 / %d  |  ROOM: 0%%" % [GameData.current_level, GameData.get_level_data()["octo_quota"]]
 	_lattice_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_lattice_label.add_theme_font_override("font", font_big)
 	_lattice_label.add_theme_color_override("font_color", Color(0.2, 0.95, 1.0))
@@ -573,18 +575,30 @@ func update_lives(lives: int) -> void:
 
 func update_hull(current_hull: int, max_hull_val: int) -> void:
 	_ensure_built()
-	var ratio := float(current_hull) / float(maxi(max_hull_val, 1))
+	var ratio := clampf(float(current_hull) / float(maxi(max_hull_val, 1)), 0.0, 1.0)
 	var active_col := Color(0.2, 0.95, 1.0)
 	if ratio <= 0.25:
 		active_col = Color(1.0, 0.2, 0.3)
 	elif ratio <= 0.5:
 		active_col = Color(1.0, 0.72, 0.12)
-	var empty_col := Color(active_col.r * 0.22, active_col.g * 0.22, active_col.b * 0.22, 0.45)
-	for i in range(_hull_pips.size()):
-		_hull_pips[i].color = active_col if i < current_hull else empty_col
+	_life_bar_bg.color = Color(active_col.r * 0.22, active_col.g * 0.22, active_col.b * 0.22, 0.45)
+	_life_bar_fill.color = active_col
+	_life_bar_fill.anchor_right = ratio
+	_life_bar_fill.offset_right = 0.0
 
 
-func update_lattice_density(active_count: int, max_count: int, destroyed_count: int, goal_count: int) -> void:
+func flash_life_bar() -> void:
+	_ensure_built()
+	if is_instance_valid(_life_bar_sheen_tween):
+		_life_bar_sheen_tween.kill()
+	_life_bar_sheen.position.x = -_life_bar_sheen.size.x
+	_life_bar_sheen.show()
+	_life_bar_sheen_tween = create_tween()
+	_life_bar_sheen_tween.tween_property(_life_bar_sheen, "position:x", HUD_GAUGE_WIDTH * _life_bar_fill.anchor_right, 0.36)
+	_life_bar_sheen_tween.tween_callback(_life_bar_sheen.hide)
+
+
+func update_lattice_density(active_count: int, max_count: int) -> void:
 	_ensure_built()
 	var ratio := clampf(float(active_count) / float(maxi(max_count, 1)), 0.0, 1.0)
 	var pct := clampi(int(roundf(ratio * 100.0)), 0, 100)
@@ -592,9 +606,14 @@ func update_lattice_density(active_count: int, max_count: int, destroyed_count: 
 	if not is_instance_valid(_lattice_label):
 		return
 
-	_lattice_label.text = "SECTOR 0%d  |  EXOS: %d / %d  |  ROOM: %d%%" % [
-		GameData.current_level, destroyed_count, goal_count, pct
-	]
+	var sector := GameData.current_level
+	var octos_alive := get_tree().get_node_count_in_group(OctopusSwimmer.FLOCK_GROUP)
+	var tunnel := get_tree().current_scene.get_node_or_null("RoomTunnel") as RoomTunnel
+	if is_instance_valid(tunnel) and tunnel.is_octo_rescue_active():
+		sector = tunnel.get_rescue_sector()
+		octos_alive = tunnel.get_living_rescue_count()
+	var quota: int = GameData.LEVELS[sector - 1]["octo_quota"]
+	_lattice_label.text = "SECTOR %02d  |  OCTOS: %d / %d  |  ROOM: %d%%" % [sector, octos_alive, quota, pct]
 
 	if ratio >= critical_ratio:
 		if not _room_warned:
@@ -901,6 +920,49 @@ func _build_lives_row(col: Color, font_res: Font, out_pips: Array[TrianglePip]) 
 	lbl.add_theme_color_override("font_color", col)
 	row.add_child(lbl)
 
+	return row
+
+
+func _build_life_bar_row(col: Color, font_res: Font) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+
+	_life_bar_bg = ColorRect.new()
+	_life_bar_bg.custom_minimum_size = Vector2(HUD_GAUGE_WIDTH, HUD_PIP_HEIGHT)
+	_life_bar_bg.color = Color(0.04, 0.16, 0.18, 0.75)
+	_life_bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(_life_bar_bg)
+
+	_life_bar_fill = ColorRect.new()
+	_life_bar_fill.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_life_bar_fill.color = col
+	_life_bar_fill.clip_contents = true
+	_life_bar_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_life_bar_bg.add_child(_life_bar_fill)
+
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
+	gradient.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0.95), Color(1, 1, 1, 0)])
+	var texture := GradientTexture2D.new()
+	texture.width = 48
+	texture.height = 1
+	texture.gradient = gradient
+	_life_bar_sheen = TextureRect.new()
+	_life_bar_sheen.texture = texture
+	_life_bar_sheen.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_life_bar_sheen.size = Vector2(48, HUD_PIP_HEIGHT)
+	_life_bar_sheen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_life_bar_sheen.hide()
+	_life_bar_fill.add_child(_life_bar_sheen)
+
+	var label := Label.new()
+	label.text = "LIFE"
+	label.custom_minimum_size = Vector2(82, 0)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_override("font", font_res)
+	label.add_theme_color_override("font_color", col)
+	row.add_child(label)
 	return row
 
 

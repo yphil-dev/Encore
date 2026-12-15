@@ -65,6 +65,10 @@ var _fire_timer: float = 1.2
 var _preferred_range: float = 65.0
 
 const HIT_COOLDOWN: float = 0.05
+const OCTO_TARGET_SCAN_INTERVAL := 0.12
+var _octo_target_distance := 0.0
+var _octo_target_scan_timer := 0.0
+var _octo_target: OctopusSwimmer
 
 var _deployment_ramp_time: float = GameData.DEFAULT_ENEMY_DEPLOYMENT_TIME
 var _deployment_timer: float = 0.0
@@ -122,6 +126,8 @@ func _physics_process(delta: float) -> void:
 	var prev_vel := _vel
 
 	if _deployment_timer > 0.0:
+		_octo_target = null
+		_octo_target_scan_timer = 0.0
 		_deployment_timer = maxf(0.0, _deployment_timer - delta)
 		var deployment_progress := 1.0 - (_deployment_timer / _deployment_ramp_time)
 		var eased_progress := smoothstep(0.0, 1.0, deployment_progress)
@@ -134,6 +140,8 @@ func _physics_process(delta: float) -> void:
 		_apply_orientation(delta, to_player, prev_vel)
 		_clamp_to_arena()
 		return
+
+	_update_octopus_target(delta)
 
 	# Any enemy whose ModelRoot owns combat handles its own AI, firing, and hit reactions
 	if is_instance_valid(_model_root) and _model_root.has_method("update_combat"):
@@ -164,7 +172,7 @@ func _physics_process(delta: float) -> void:
 	var radial := clampf(sniper_range_err / 30.0, -0.8, 1.0)
 	desired = (dir * radial + side * (_strafe_sign * 0.45)).normalized() * speed
 	_fire_timer -= delta
-	if _fire_timer <= 0.0 and dist < 260.0:
+	if _fire_timer <= 0.0 and (dist < 260.0 or get_octopus_target() != null):
 		_execute_attack_volley(dist)
 	desired += _get_squad_steering()
 	desired = _apply_player_avoidance(desired, dir, dist)
@@ -351,8 +359,10 @@ func _get_horizon_up_for(forward: Vector3) -> Vector3:
 
 
 func _apply_orientation(delta: float, to_player: Vector3, prev_vel: Vector3) -> void:
+	var octo := get_octopus_target()
+	var aim := octo.global_position - global_position if octo != null else to_player
 	if _is_tank:
-		var flat_aim := Vector3(to_player.x, 0.0, to_player.z)
+		var flat_aim := Vector3(aim.x, 0.0, aim.z)
 		if flat_aim.length_squared() > 0.01:
 			var forward := flat_aim.normalized()
 			var target_basis := Transform3D().looking_at(forward, _get_horizon_up_for(forward)).basis
@@ -365,10 +375,10 @@ func _apply_orientation(delta: float, to_player: Vector3, prev_vel: Vector3) -> 
 			global_transform.basis = global_transform.basis.orthonormalized().slerp(target_basis, clampf(2.4 * delta, 0.0, 1.0))
 			scale = saved_scale
 	elif _is_ship:
-		# Aim -Z nose at the player when hovering or within 0.45s of firing; otherwise bank along velocity.
+		# Aim -Z nose at the shot target when hovering or close to firing; otherwise bank along velocity.
 		var is_hovering := is_instance_valid(_model_root) and ("_hover_timer" in _model_root) and float(_model_root.get("_hover_timer")) > 0.0
 		var aiming_shot := is_hovering or (_fire_timer <= 0.45)
-		var look_vec := to_player.normalized() if aiming_shot else _vel.normalized()
+		var look_vec := aim.normalized() if aiming_shot else _vel.normalized()
 		if look_vec.length() > 0.2:
 			var target_basis := Transform3D().looking_at(look_vec, _get_horizon_up_for(look_vec)).basis
 			var bank_amount := _vel.cross(prev_vel).dot(_horizon_up)
@@ -390,14 +400,52 @@ static func get_squad_count(entry: Dictionary) -> int:
 	return maxi(1, int(profile.get("squad_size", 1)))
 
 
-func _is_tank_engaged() -> bool:
-	if not _is_tank:
+func get_octopus_target() -> OctopusSwimmer:
+	if is_instance_valid(_octo_target) and _octo_target.can_take_enemy_fire() and global_position.distance_squared_to(_octo_target.global_position) <= _octo_target_distance * _octo_target_distance:
+		return _octo_target
+	return null
+
+
+func _update_octopus_target(delta: float) -> void:
+	_octo_target_scan_timer -= delta
+	if _octo_target_scan_timer > 0.0:
+		return
+	_octo_target_scan_timer = OCTO_TARGET_SCAN_INTERVAL
+	_octo_target = null
+	if _octo_target_distance <= 0.0:
+		return
+
+	var closest_sq := _octo_target_distance * _octo_target_distance
+	for member in get_tree().get_nodes_in_group(OctopusSwimmer.FLOCK_GROUP):
+		var octo := member as OctopusSwimmer
+		if octo == null or not octo.can_take_enemy_fire():
+			continue
+		var distance_sq := global_position.distance_squared_to(octo.global_position)
+		if distance_sq <= closest_sq and _is_octopus_in_sight(octo):
+			closest_sq = distance_sq
+			_octo_target = octo
+
+
+func _is_octopus_in_sight(octo: OctopusSwimmer) -> bool:
+	var from := global_position
+	var to := octo.global_position
+	var ray := PhysicsRayQueryParameters3D.create(from, to, 0xFFFFFFFF, [get_rid()])
+	if not get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+		return false
+	for pillar in get_tree().get_nodes_in_group("pillar"):
+		if is_instance_valid(pillar) and pillar.has_method("check_segment_hit") and pillar.call("check_segment_hit", from, to) != null:
+			return false
+	return true
+
+
+func _can_fire_attack_burst() -> bool:
+	if not _is_tank or get_octopus_target() != null:
 		return true
 	return is_instance_valid(_model_root) and _model_root.has_method("is_engaged") and bool(_model_root.call("is_engaged"))
 
 
 func _execute_attack_volley(_dist: float) -> void:
-	if not _is_tank_engaged():
+	if not _can_fire_attack_burst():
 		return
 	if _burst_shots_remaining > 0:
 		return
@@ -408,7 +456,7 @@ func _execute_attack_volley(_dist: float) -> void:
 
 
 func _update_attack_burst(delta: float) -> void:
-	if not _is_tank_engaged():
+	if not _can_fire_attack_burst():
 		_burst_shots_remaining = 0
 		return
 	if _burst_shots_remaining <= 0:
@@ -419,7 +467,7 @@ func _update_attack_burst(delta: float) -> void:
 
 
 func _fire_next_burst_shot() -> void:
-	if not _is_tank_engaged():
+	if not _can_fire_attack_burst():
 		_burst_shots_remaining = 0
 		return
 	var shot_index := _burst_shot_count - _burst_shots_remaining
@@ -438,12 +486,18 @@ func _fire_enemy_bolt(bolt_speed: float, yaw_spread_rad: float = 0.0) -> bool:
 	if not is_instance_valid(_player):
 		return false
 
-	# Drone must orient its -Z forward axis toward the player before firing.
+	var octo := get_octopus_target()
+	if octo != null and not _is_octopus_in_sight(octo):
+		_octo_target = null
+		_octo_target_scan_timer = 0.0
+		_fire_timer = _fire_alignment_retry
+		return false
+	var target_pos := octo.global_position if octo != null else _player.global_position
 	var nose_fwd := -global_transform.basis.z.normalized()
-	var to_player_dir := (_player.global_position - global_position).normalized()
-	var alignment_direction := to_player_dir
+	var target_direction := (target_pos - global_position).normalized()
+	var alignment_direction := target_direction
 	if _is_tank:
-		alignment_direction = Vector3(to_player_dir.x, 0.0, to_player_dir.z).normalized()
+		alignment_direction = Vector3(target_direction.x, 0.0, target_direction.z).normalized()
 	if nose_fwd.dot(alignment_direction) < 0.88:
 		_fire_timer = _fire_alignment_retry
 		return false
@@ -457,7 +511,7 @@ func _fire_enemy_bolt(bolt_speed: float, yaw_spread_rad: float = 0.0) -> bool:
 
 	if valid_muzzles.size() > 0:
 		for mp in valid_muzzles:
-			var muzzle_dir := (_player.global_position - mp.global_position).normalized() if _is_tank else -mp.global_transform.basis.z.normalized()
+			var muzzle_dir := (target_pos - mp.global_position).normalized() if _is_tank or octo != null else -mp.global_transform.basis.z.normalized()
 			if absf(yaw_spread_rad) > 0.001:
 				muzzle_dir = muzzle_dir.rotated(Vector3.UP, yaw_spread_rad).normalized()
 			var bolt := EnemyBolt.new()
@@ -465,13 +519,14 @@ func _fire_enemy_bolt(bolt_speed: float, yaw_spread_rad: float = 0.0) -> bool:
 			get_tree().current_scene.add_child(bolt)
 			bolt.setup(mp.global_position, muzzle_dir * bolt_speed, _color, self, _player)
 	else:
-		var shoot_dir := to_player_dir if _is_tank else nose_fwd
+		var shoot_dir := target_direction if _is_tank or octo != null else nose_fwd
 		if absf(yaw_spread_rad) > 0.001:
 			shoot_dir = shoot_dir.rotated(Vector3.UP, yaw_spread_rad).normalized()
+		var spawn_offset := minf(8.0, global_position.distance_to(target_pos) * 0.5) if octo != null else 8.0
 		var bolt := EnemyBolt.new()
 		bolt.add_to_group("enemy_projectile")
 		get_tree().current_scene.add_child(bolt)
-		bolt.setup(global_position + shoot_dir * 8.0, shoot_dir * bolt_speed, _color, self, _player)
+		bolt.setup(global_position + shoot_dir * spawn_offset, shoot_dir * bolt_speed, _color, self, _player)
 
 	_flash_muzzle()
 	if attack_mode == "eye" and is_instance_valid(_model_root) and _model_root.has_method("eye_cannon_recoil"):
@@ -545,6 +600,7 @@ func _build_enemy_visual() -> void:
 	_burst_spread = maxf(0.0, float(profile["burst_spread"]))
 	_burst_speed_multiplier = maxf(0.01, float(profile["burst_speed_multiplier"]))
 	_fire_alignment_retry = maxf(0.01, float(profile["fire_alignment_retry"]))
+	_octo_target_distance = maxf(0.0, float(profile.get("octo_target_distance", 0.0)))
 
 	_model_root = get_node_or_null("ModelRoot") as Node3D
 	if _model_root == null:

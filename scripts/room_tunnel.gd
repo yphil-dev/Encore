@@ -11,6 +11,10 @@ const EDGE_MIN_VISIBILITY := 0.12
 const CURVE_SEGMENTS := 10
 const GATE_APPROACH := 40.0
 const EXIT_CLEARANCE := 4.0
+const REWARD_FIRST_DISTANCE := 6.0
+const REWARD_SPACING := 30.0
+const REWARD_SCALE := 0.4
+const REWARD_PICKUP_RADIUS := 2.5
 const CELL_CORNERS: Array[Vector2] = [
 	Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(0.5, 0.5), Vector2(-0.5, 0.5),
 ]
@@ -55,6 +59,10 @@ var _hatch_pulse := 0.0
 var _hatch_audio: AudioStreamPlayer3D
 var _hatch_audio_fading := false
 var _flock_dispatched := false
+var _rescue_sector := 1
+var _octos_saved := 0
+var _final_leg_start := Vector3.ZERO
+var _reward_root: Node3D
 var _retiring := false
 var _entrance_cap: MeshInstance3D
 var _entrance_faces := PackedVector3Array()
@@ -95,6 +103,7 @@ func setup(
 	_cell_offsets = cell_offsets.duplicate()
 	_cell_size = cell_size
 	_player = player
+	_rescue_sector = GameData.current_level
 	# Contain after the ship moves, before the frame is drawn.
 	process_physics_priority = 1
 
@@ -156,6 +165,9 @@ func _physics_process(delta: float) -> void:
 
 
 func retire_after_flock() -> void:
+	if is_instance_valid(_reward_root):
+		_reward_root.queue_free()
+		_reward_root = null
 	if _escape_flock.is_empty():
 		_fade_hatch_audio()
 		if not _hatch_audio_is_playing():
@@ -254,6 +266,8 @@ func _build_path(leg_lengths: Vector3, curved_turn_count: int, source_sphere_rad
 	var direction := Basis.IDENTITY
 	for leg in range(lengths.size()):
 		var last_leg := leg == lengths.size() - 1
+		if last_leg:
+			_final_leg_start = start.origin
 		var next_direction := direction if last_leg else _turned_basis(direction, randi_range(0, 3))
 		var curved_turn := not last_leg and leg < curved_turn_count
 		var steps := lengths[leg]
@@ -392,7 +406,7 @@ func _update_escape_flock(delta: float) -> void:
 		if _entrance_cap != null and not entry.joined and _find_span(entry.octopus.position) < 0:
 			all_inside = false
 		if entry.joined and entry.progress >= _escape_length - 0.001:
-			SFX.play("octopus_escape", -6.0, 0.025)
+			_on_octopus_saved()
 			entry.octopus.queue_free()
 			_escape_flock.remove_at(index)
 
@@ -402,6 +416,56 @@ func _update_escape_flock(delta: float) -> void:
 		_fade_hatch_audio()
 		if _retiring and not _hatch_audio_is_playing():
 			queue_free()
+
+
+func is_octo_rescue_active() -> bool:
+	return _inside and not _exited
+
+
+func get_rescue_sector() -> int:
+	return _rescue_sector
+
+
+func get_living_rescue_count() -> int:
+	var alive := _octos_saved
+	for entry in _escape_flock:
+		if is_instance_valid(entry.octopus) and not entry.octopus.is_queued_for_deletion():
+			alive += 1
+	return alive
+
+
+func _on_octopus_saved() -> void:
+	_octos_saved += 1
+	SFX.play("octo_saved", -6.0, 0.025)
+	if is_instance_valid(_player) and _player.has_method("restore_life_from_octopus"):
+		_player.call("restore_life_from_octopus")
+	var quota: int = GameData.LEVELS[_rescue_sector - 1]["octo_quota"]
+	if _octos_saved == quota and not _exited:
+		_spawn_rescue_rewards()
+
+
+func _spawn_rescue_rewards() -> void:
+	var final_leg_length := _final_leg_start.distance_to(_exit_local_transform.origin)
+	var types := Bonus.get_bonus_types_for_level(_rescue_sector)
+	if types.is_empty() or final_leg_length <= REWARD_FIRST_DISTANCE:
+		return
+
+	_reward_root = Node3D.new()
+	_reward_root.name = "RescueRewards"
+	_reward_root.transform = Transform3D(_exit_local_transform.basis, _final_leg_start)
+	add_child(_reward_root)
+	for i in range(types.size()):
+		var distance := REWARD_FIRST_DISTANCE + REWARD_SPACING * float(i)
+		if distance >= final_leg_length:
+			break
+		var reward := Bonus.new()
+		reward.bonus_type = types[i]
+		reward.is_tunnel_reward = true
+		reward.collect_radius = REWARD_PICKUP_RADIUS
+		reward.hit_radius = REWARD_PICKUP_RADIUS
+		reward.scale = Vector3.ONE * REWARD_SCALE
+		reward.position = Vector3.BACK * distance
+		_reward_root.add_child(reward)
 
 
 func _advance_escape_swimmer(entry: EscapeSwimmer, delta: float, roll: float) -> void:

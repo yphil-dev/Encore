@@ -82,9 +82,7 @@ func _ready() -> void:
 	_sounds["laser"] = _gen_laser()
 	_sounds["missile"] = _gen_missile()
 	_sounds["explosion"] = _gen_explosion()
-	_sounds["victory_power_down"] = load("res://audio/power_down.wav")
 	_sounds["ring"] = _gen_ring_pass()
-	_sounds["octopus_escape"] = _gen_octopus_escape_chime()
 	_sounds["pillar_warn"] = _gen_pillar_warn()
 	_sounds["pillar_slam"] = _gen_pillar_slam()
 	_sounds["lock_on"] = _gen_lock_on()
@@ -112,6 +110,15 @@ func _ready() -> void:
 	_sounds["eye_click"] = _gen_eye_click()
 	_sounds["eye_lens_whir"] = _gen_eye_lens_whir()
 	_sounds["eye_cannon_deploy"] = _gen_eye_cannon_deploy()
+
+	if ResourceLoader.exists("res://audio/power_down.wav"):
+		_sounds["victory_power_down"] = load("res://audio/power_down.wav")
+
+	if ResourceLoader.exists("res://audio/octo_death.wav"):
+		_sounds["octo_death"] = load("res://audio/octo_death.wav")
+
+	if ResourceLoader.exists("res://audio/octo_saved.wav"):
+		_sounds["octo_saved"] = load("res://audio/octo_saved.wav")
 
 	if ResourceLoader.exists("res://audio/cage_off.wav"):
 		_sounds["cage_off"] = load("res://audio/cage_off.wav")
@@ -528,10 +535,7 @@ func _play_spatial_pa(stream: AudioStream, world_pos: Vector3, vol_db: float = 3
 	root.add_child(p3d)
 	p3d.global_position = world_pos
 	p3d.play()
-	get_tree().create_timer(maxf(stream.get_length() + 0.25, 0.6), false).timeout.connect(func() -> void:
-		if is_instance_valid(p3d):
-			p3d.queue_free()
-	)
+	get_tree().create_timer(maxf(stream.get_length() + 0.25, 0.6), false).timeout.connect(p3d.queue_free)
 	return p3d
 
 
@@ -769,25 +773,6 @@ func _gen_ring_pass(volume_db: float = 0.0) -> AudioStreamWAV:
 		var env := (1.0 - t) * 0.65
 		data[i] = int(clampf(wave * env, -1.0, 1.0) * 127.0)
 	return _make_wav(data, volume_db)
-
-func _gen_octopus_escape_chime() -> AudioStreamWAV:
-	var duration := 0.56
-	var data := PackedByteArray()
-	data.resize(int(SAMPLE_RATE * duration))
-	var notes := PackedFloat32Array([659.25, 830.61, 987.77])
-	for i in range(data.size()):
-		var t := float(i) / SAMPLE_RATE
-		var tone := 0.0
-		for note in range(notes.size()):
-			var age := t - float(note) * 0.075
-			if age < 0.0:
-				continue
-			var phase := age * notes[note] * TAU
-			var envelope := smoothstep(0.0, 0.01, age) * exp(-age * 12.0)
-			tone += (sin(phase) + 0.18 * sin(phase * 2.0)) * envelope * 0.4
-		var tail := 1.0 - smoothstep(duration - 0.08, duration, t)
-		data[i] = int(clampf(tone * tail, -1.0, 1.0) * 127.0)
-	return _make_wav(data)
 
 
 func _gen_pillar_warn(volume_db: float = 0.0) -> AudioStreamWAV:
@@ -1988,3 +1973,7 @@ func _gen_tank_thruster_burst(volume_db: float = 0.0) -> AudioStreamWAV:
 	wav.data = data
 	wav.set_meta(&"volume_db", volume_db)
 	return wav
+
+
+# zzfx(...[1.1,,1480,.13,.22,.26,3,2.7,-7.5,-13.6,400,.1,,,6,,.05,.8,.04]); // Quick Octo Squeal
+# zzfx(...[,0,987.77,.01,.22,.33,1,1.4,,,330,.06,.04,,,,,1.1,.02]); // Bright Arcade Chime

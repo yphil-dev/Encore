@@ -216,6 +216,7 @@ func update_combat(delta: float) -> void:
 
 	var target_alt := clampf(_combat_player.global_position.y + _altitude_offset, 10.0, 138.0)
 	var alt_vel_y := clampf((target_alt - _combat_host.global_position.y) * 2.4, -22.0, 22.0)
+	var octopus_target := _combat_host.call("get_octopus_target") as Node3D
 
 	match _combat_state:
 		CombatState.STALK:
@@ -233,7 +234,7 @@ func update_combat(delta: float) -> void:
 			_combat_host.call("_move_enemy", delta)
 			_apply_wing_orientation(delta, to_player.lerp(vel, 0.25), prev_vel, false)
 
-			if _attack_cooldown <= 0.0 and dist >= 75.0 and dist <= 220.0:
+			if _attack_cooldown <= 0.0 and (octopus_target != null or (dist >= 75.0 and dist <= 220.0)):
 				_combat_state = CombatState.LOCK_FIRE
 				_state_timer = 2.1
 				_shots_fired_in_pass = 0
@@ -254,12 +255,13 @@ func update_combat(delta: float) -> void:
 
 			_combat_host.call("_update_attack_burst", delta)
 
-			var aim_vec := _get_lead_aim_vector(dist)
+			var aim_vec := octopus_target.global_position - _combat_host.global_position if octopus_target != null else _get_lead_aim_vector(dist)
 			_apply_wing_orientation(delta, aim_vec, prev_vel, true)
 
-			if _shots_fired_in_pass == 0 and dist >= 70.0 and dist <= 220.0:
+			if _shots_fired_in_pass == 0 and (octopus_target != null or (dist >= 70.0 and dist <= 220.0)):
+				var aim_direction := aim_vec.normalized() if octopus_target != null else dir_to_player
 				var nose_fwd := -_combat_host.global_transform.basis.z.normalized()
-				if nose_fwd.dot(dir_to_player) >= 0.89:
+				if nose_fwd.dot(aim_direction) >= 0.89:
 					_combat_host.call("_execute_attack_volley", dist)
 					_shots_fired_in_pass = 1
 
