@@ -26,6 +26,7 @@ func _run_sequence(grid_floor: Node) -> void:
 
 	# AUDIO CUE: final Exo is gone; room decompression and wobble settling begin.
 	SFX.play("room_depression", 1.0, 0.0)
+	SFX.play("uh_oh", 1.0, 0.0)
 
 	if is_instance_valid(spawner):
 		spawner.process_mode = Node.PROCESS_MODE_DISABLED
@@ -34,6 +35,7 @@ func _run_sequence(grid_floor: Node) -> void:
 			bonus.queue_free()
 
 	if is_instance_valid(player) and player.has_method("enter_victory_free_flight"):
+		SFX.play("get_out", 1.0, 0.0)
 		player.call("enter_victory_free_flight")
 
 	if is_instance_valid(grid_floor) and grid_floor.has_method("stop_victory_wobble"):
@@ -101,6 +103,8 @@ func _destroy_all_enemies_and_projectiles() -> void:
 				enemies[enemy.get_instance_id()] = enemy
 	for enemy in enemies.values():
 		if is_instance_valid(enemy):
+			if enemy.has_method("_cancel_hit_flash"):
+				enemy.call("_cancel_hit_flash")
 			enemy.queue_free()
 
 	for group_name in [&"enemy_projectile", &"enemy_projectile_trail"]:

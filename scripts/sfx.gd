@@ -146,8 +146,14 @@ func _ready() -> void:
 	if ResourceLoader.exists("res://audio/blast.wav"):
 		_sounds["blast"] = load("res://audio/blast.wav")
 
-	if ResourceLoader.exists("res://audio/turret.wav"):
-		_sounds["turret"] = load("res://audio/turret.wav")
+	if ResourceLoader.exists("res://audio/voice/radio/turret.wav"):
+		_sounds["turret"] = load("res://audio/voice/radio/turret.wav")
+
+	if ResourceLoader.exists("res://audio/voice/radio/get_out.wav"):
+		_sounds["get_out"] = load("res://audio/voice/radio/get_out.wav")
+
+	if ResourceLoader.exists("res://audio/voice/radio/uh_oh.wav"):
+		_sounds["uh_oh"] = load("res://audio/voice/radio/uh_oh.wav")
 
 	if ResourceLoader.exists("res://audio/voice/radio/laser.wav"):
 		_sounds["voice_laser"] = load("res://audio/voice/radio/laser.wav")

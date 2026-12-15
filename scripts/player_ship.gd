@@ -139,6 +139,7 @@ var _idle_timer: float = 2.0
 
 var _lock_was_pressed: bool = false
 var _hit_sound_timer: float = 0.0
+var _ship_heat_override_active := false
 
 var _exhaust_cut_timer: float = 0.0
 
@@ -257,6 +258,11 @@ func _ready() -> void:
 	if not get_tree().paused:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		play_level_intro()
+
+
+func _exit_tree() -> void:
+	if _ship_heat_override_active:
+		_set_ship_heat_override(null)
 
 
 func _get_pad_stick_axes() -> Vector2:
@@ -1154,79 +1160,93 @@ func take_damage(amount: int = 1, hit_pos: Vector3 = Vector3.INF) -> void:
 
 
 func _init_hull_damage_smoke() -> void:
-	_wound_left_smoke = _create_damage_smoke(wound_left)
-	_wound_right_smoke = _create_damage_smoke(wound_right)
-	_laser_smoke = _create_damage_smoke(laser_muzzle)
+	_wound_left_smoke = _create_damage_particles(wound_left)
+	_wound_right_smoke = _create_damage_particles(wound_right)
+	_laser_smoke = _create_damage_particles(laser_muzzle)
 
 
-func _create_damage_smoke(marker: Marker3D) -> GPUParticles3D:
-	var smoke := GPUParticles3D.new()
-	smoke.emitting = false
-	smoke.amount = 12
-	smoke.lifetime = 1.15
-	smoke.local_coords = false
-	smoke.visibility_aabb = AABB(Vector3(-12.0, -12.0, -12.0), Vector3(24.0, 24.0, 24.0))
+func _create_damage_particles(marker: Marker3D) -> GPUParticles3D:
+	var mist := GPUParticles3D.new()
+	mist.emitting = false
+	mist.amount = 20
+	mist.lifetime = 0.45
+	mist.local_coords = false
+	mist.visibility_aabb = AABB(Vector3(-12.0, -12.0, -12.0), Vector3(24.0, 24.0, 24.0))
 
 	var process_mat := ParticleProcessMaterial.new()
-	process_mat.direction = Vector3(0.0, 1.0, 0.25)
-	process_mat.spread = 38.0
-	process_mat.initial_velocity_min = 0.8
-	process_mat.initial_velocity_max = 1.8
-	process_mat.gravity = Vector3(0.0, 1.1, 0.0)
-	process_mat.scale_min = 0.18
-	process_mat.scale_max = 0.42
+	process_mat.direction = Vector3(0.0, 0.0, 1.0)
+	process_mat.spread = 180.0
+	process_mat.initial_velocity_min = 0.45
+	process_mat.initial_velocity_max = 1.4
+	process_mat.gravity = Vector3.ZERO
+	process_mat.damping_min = 2.2
+	process_mat.damping_max = 3.5
+	process_mat.scale_min = 0.35
+	process_mat.scale_max = 0.85
 	process_mat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	process_mat.emission_sphere_radius = 0.12
-	var smoke_gradient := Gradient.new()
-	smoke_gradient.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
-	smoke_gradient.colors = PackedColorArray([
-		Color(0.92, 0.95, 1.0, 0.42),
-		Color(0.72, 0.78, 0.84, 0.24),
-		Color(0.62, 0.68, 0.74, 0.0),
+	process_mat.emission_sphere_radius = 0.14
+
+	# Expand rapidly as the mist diffuses and vanishes in 0G
+	var scale_curve := Curve.new()
+	scale_curve.add_point(Vector2(0.0, 0.35))
+	scale_curve.add_point(Vector2(0.45, 1.0))
+	scale_curve.add_point(Vector2(1.0, 1.45))
+	var scale_tex := CurveTexture.new()
+	scale_tex.curve = scale_curve
+	process_mat.scale_curve = scale_tex
+
+	# Rich crimson core that dissolves quickly
+	var mist_gradient := Gradient.new()
+	mist_gradient.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+	mist_gradient.colors = PackedColorArray([
+		Color(0.88, 0.04, 0.07, 0.52),
+		Color(0.65, 0.02, 0.04, 0.24),
+		Color(0.42, 0.0, 0.02, 0.0),
 	])
-	var smoke_ramp := GradientTexture1D.new()
-	smoke_ramp.gradient = smoke_gradient
-	process_mat.color_ramp = smoke_ramp
-	smoke.process_material = process_mat
+	var mist_ramp := GradientTexture1D.new()
+	mist_ramp.gradient = mist_gradient
+	process_mat.color_ramp = mist_ramp
+	mist.process_material = process_mat
 
-	var puff_mesh := SphereMesh.new()
-	puff_mesh.radius = 0.22
-	puff_mesh.height = 0.44
-	puff_mesh.radial_segments = 6
-	puff_mesh.rings = 3
-	var puff_mat := StandardMaterial3D.new()
-	puff_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	puff_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	puff_mat.vertex_color_use_as_albedo = true
-	puff_mat.albedo_color = Color.WHITE
-	puff_mesh.material = puff_mat
-	smoke.draw_pass_1 = puff_mesh
-	marker.add_child(smoke)
-	return smoke
+	# Soft camera-facing mist quad
+	var mist_mesh := QuadMesh.new()
+	mist_mesh.size = Vector2(0.55, 0.55)
+	var mist_mat := StandardMaterial3D.new()
+	mist_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mist_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mist_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mist_mat.billboard_keep_scale = true
+	mist_mat.vertex_color_use_as_albedo = true
+	mist_mat.albedo_texture = _create_soft_mist_texture()
+	mist_mesh.material = mist_mat
+	mist.draw_pass_1 = mist_mesh
+
+	marker.add_child(mist)
+	return mist
 
 
-func _set_damage_smoke_strength(smoke: GPUParticles3D, strength: int) -> void:
-	if not is_instance_valid(smoke):
+func _set_damage_particles_strength(blood: GPUParticles3D, strength: int) -> void:
+	if not is_instance_valid(blood):
 		return
 	if strength <= 0:
-		smoke.emitting = false
+		blood.emitting = false
 		return
-	var process_mat := smoke.process_material as ParticleProcessMaterial
+	var process_mat := blood.process_material as ParticleProcessMaterial
 	if strength == 1:
-		smoke.amount = 12
-		smoke.lifetime = 1.15
-		process_mat.initial_velocity_min = 0.8
-		process_mat.initial_velocity_max = 1.8
-		process_mat.scale_min = 0.18
-		process_mat.scale_max = 0.42
+		blood.amount = 20
+		blood.lifetime = 0.45
+		process_mat.initial_velocity_min = 0.45
+		process_mat.initial_velocity_max = 1.4
+		process_mat.scale_min = 0.35
+		process_mat.scale_max = 0.85
 	else:
-		smoke.amount = 34
-		smoke.lifetime = 1.75
-		process_mat.initial_velocity_min = 1.0
-		process_mat.initial_velocity_max = 2.8
-		process_mat.scale_min = 0.32
-		process_mat.scale_max = 0.78
-	smoke.emitting = true
+		blood.amount = 44
+		blood.lifetime = 0.62
+		process_mat.initial_velocity_min = 0.7
+		process_mat.initial_velocity_max = 2.1
+		process_mat.scale_min = 0.55
+		process_mat.scale_max = 1.25
+	blood.emitting = true
 
 
 func _update_hull_damage_state() -> void:
@@ -1239,9 +1259,9 @@ func _update_hull_damage_state() -> void:
 			_wounded_side = -1 if randi() % 2 == 0 else 1
 
 	_hull_damage_stage = next_stage
-	_set_damage_smoke_strength(_wound_left_smoke, 0)
-	_set_damage_smoke_strength(_wound_right_smoke, 0)
-	_set_damage_smoke_strength(_laser_smoke, 0)
+	_set_damage_particles_strength(_wound_left_smoke, 0)
+	_set_damage_particles_strength(_wound_right_smoke, 0)
+	_set_damage_particles_strength(_laser_smoke, 0)
 
 	if next_stage == 0:
 		_wounded_side = 0
@@ -1250,15 +1270,15 @@ func _update_hull_damage_state() -> void:
 	var primary_wound := _wound_left_smoke if _wounded_side < 0 else _wound_right_smoke
 	var secondary_wound := _wound_right_smoke if _wounded_side < 0 else _wound_left_smoke
 	if next_stage == 1:
-		_set_damage_smoke_strength(primary_wound, 1)
+		_set_damage_particles_strength(primary_wound, 1)
 	elif next_stage == 2:
-		_set_damage_smoke_strength(primary_wound, 2)
-		_set_damage_smoke_strength(secondary_wound, 1)
-		_set_damage_smoke_strength(_laser_smoke, 1)
+		_set_damage_particles_strength(primary_wound, 2)
+		_set_damage_particles_strength(secondary_wound, 1)
+		_set_damage_particles_strength(_laser_smoke, 1)
 	else:
-		_set_damage_smoke_strength(primary_wound, 2)
-		_set_damage_smoke_strength(secondary_wound, 2)
-		_set_damage_smoke_strength(_laser_smoke, 2)
+		_set_damage_particles_strength(primary_wound, 2)
+		_set_damage_particles_strength(secondary_wound, 2)
+		_set_damage_particles_strength(_laser_smoke, 2)
 
 
 func _init_hit_burst() -> void:
@@ -1306,9 +1326,9 @@ func _init_hit_burst() -> void:
 
 func _die() -> void:
 	_is_dead = true
-	_set_damage_smoke_strength(_wound_left_smoke, 0)
-	_set_damage_smoke_strength(_wound_right_smoke, 0)
-	_set_damage_smoke_strength(_laser_smoke, 0)
+	_set_damage_particles_strength(_wound_left_smoke, 0)
+	_set_damage_particles_strength(_wound_right_smoke, 0)
+	_set_damage_particles_strength(_laser_smoke, 0)
 	ship_mesh.visible = false
 	if is_instance_valid(exhaust):
 		exhaust.visible = false
@@ -1346,8 +1366,7 @@ func trigger_collapse_death() -> void:
 	var heat_mat := StandardMaterial3D.new()
 	heat_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	heat_mat.albedo_color = Color(0.9, 0.08, 0.08, 1.0)
-	if is_instance_valid(ship_mesh):
-		_apply_heat_material_recursive(ship_mesh, heat_mat)
+	_set_ship_heat_override(heat_mat)
 
 	var base_mesh_pos := ship_mesh.position if is_instance_valid(ship_mesh) else Vector3.ZERO
 	var base_cam_pos := camera.position if is_instance_valid(camera) else Vector3.ZERO
@@ -1434,6 +1453,13 @@ func _update_strafe_exhaust_visuals(forward_throttle: float, fwd_speed: float, r
 		exhaust_center.full_speed = maxf(max_speed, 1.0)
 		exhaust_center.set_manual_thrust_speed(maxf(fwd_speed, 0.0))
 		exhaust_center.set_thruster_boost(0.2 if forward_throttle > 0.08 else 0.0)
+
+
+func _set_ship_heat_override(mat: Material) -> void:
+	if not is_instance_valid(ship_mesh):
+		return
+	_ship_heat_override_active = mat != null
+	_apply_heat_material_recursive(ship_mesh, mat)
 
 
 func _apply_heat_material_recursive(node: Node, mat: Material) -> void:
@@ -1691,8 +1717,7 @@ func _play_hit_feedback(hit_pos: Vector3 = Vector3.INF) -> void:
 	var hit_mat := StandardMaterial3D.new()
 	hit_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	hit_mat.albedo_color = Color(2.8, 0.45, 0.25, 1.0)
-	if is_instance_valid(ship_mesh):
-		_apply_heat_material_recursive(ship_mesh, hit_mat)
+	_set_ship_heat_override(hit_mat)
 
 	var tw := create_tween().set_parallel(true)
 	tw.tween_property(hit_mat, "albedo_color", Color(1.0, 1.0, 1.0, 1.0), 0.14)
@@ -1725,51 +1750,76 @@ func _play_hit_feedback(hit_pos: Vector3 = Vector3.INF) -> void:
 		tw.tween_property(camera, "position", cam_base, 0.04).set_delay(0.20)
 
 	await tw.finished
-	if is_instance_valid(ship_mesh) and not _is_dead:
-		_apply_heat_material_recursive(ship_mesh, null) # Restores your 6 custom Surface Material Overrides!
+	if not _is_dead:
+		_set_ship_heat_override(null)
 
 
 func _spawn_hull_sparks(impact_pos: Vector3) -> void:
-	var sparks := CPUParticles3D.new()
-	sparks.one_shot = true
-	sparks.explosiveness = 0.95
-	sparks.amount = 28
-	sparks.lifetime = 0.42
-	sparks.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	sparks.emission_sphere_radius = 0.45
-	sparks.spread = 180.0
-	sparks.initial_velocity_min = 14.0
-	sparks.initial_velocity_max = 32.0
-	sparks.gravity = Vector3(0.0, -9.8, 0.0)
-	sparks.scale_amount_min = 0.8
-	sparks.scale_amount_max = 1.6
+	var mist := CPUParticles3D.new()
+	mist.one_shot = true
+	mist.explosiveness = 0.92
+	mist.amount = 28
+	mist.lifetime = 0.4
+	mist.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	mist.emission_sphere_radius = 0.35
+	mist.spread = 180.0
+	mist.initial_velocity_min = 1.5
+	mist.initial_velocity_max = 4.8
+	mist.gravity = Vector3.ZERO
+	mist.damping_min = 4.5
+	mist.damping_max = 7.0
+	mist.scale_amount_min = 0.55
+	mist.scale_amount_max = 1.25
 
-	# Bright hot-gold -> orange-red metallic spark gradient
+	var scale_curve := Curve.new()
+	scale_curve.add_point(Vector2(0.0, 0.35))
+	scale_curve.add_point(Vector2(0.35, 1.0))
+	scale_curve.add_point(Vector2(1.0, 1.5))
+	mist.scale_amount_curve = scale_curve
+
+	# Crimson mist puff that dissipates rapidly in 0G
 	var grad := Gradient.new()
-	grad.set_color(0, Color(1.0, 0.95, 0.7, 1.0))
-	grad.add_point(0.45, Color(1.0, 0.55, 0.12, 1.0))
-	grad.set_color(1, Color(1.0, 0.15, 0.05, 0.0))
-	sparks.color_ramp = grad
+	grad.set_color(0, Color(0.95, 0.05, 0.08, 0.72))
+	grad.add_point(0.38, Color(0.68, 0.02, 0.04, 0.32))
+	grad.set_color(1, Color(0.4, 0.0, 0.02, 0.0))
+	mist.color_ramp = grad
 
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.28, 0.28)
+	quad.size = Vector2(0.65, 0.65)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.billboard_keep_scale = true
 	mat.vertex_color_use_as_albedo = true
+	mat.albedo_texture = _create_soft_mist_texture()
 	quad.material = mat
-	sparks.mesh = quad
+	mist.mesh = quad
 
-	get_tree().current_scene.add_child(sparks)
-	sparks.global_position = impact_pos
-	sparks.emitting = true
+	get_tree().current_scene.add_child(mist)
+	mist.global_position = impact_pos
+	mist.emitting = true
 
-	get_tree().create_timer(0.55).timeout.connect(func() -> void:
-		if is_instance_valid(sparks):
-			sparks.queue_free()
-	)
+	get_tree().create_timer(0.55).timeout.connect(mist.queue_free)
+
+
+func _create_soft_mist_texture() -> GradientTexture2D:
+	var tex := GradientTexture2D.new()
+	tex.width = 64
+	tex.height = 64
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(0.5, 0.0)
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	grad.colors = PackedColorArray([
+		Color(1.0, 1.0, 1.0, 1.0),
+		Color(1.0, 1.0, 1.0, 0.45),
+		Color(1.0, 1.0, 1.0, 0.0),
+	])
+	tex.gradient = grad
+	return tex
+
 
 func _update_laser_halo_heat() -> void:
 	var material := _laser_halo_heat_material
@@ -2077,6 +2127,12 @@ func _update_turtle_swim_anim(delta: float, forward_speed: float, strafe_dir: fl
 	var target_swim := maxf(speed_norm, 0.65 if is_boosting else 0.0)
 	_swim_speed_blend = lerpf(_swim_speed_blend, target_swim, 1.0 - exp(-5.0 * delta))
 	_anim_tree.set(&"parameters/Locomotion/blend_position", _swim_speed_blend)
+
+	# Scale flipper stroke speed from 0.85x (idle drift) up to 2.2x (top speed)
+	var total_speed_ratio := clampf(velocity.length() / maxf(max_speed, 1.0), 0.0, 1.2)
+	var target_anim_scale := lerpf(0.85, 3.0, total_speed_ratio)
+	var current_scale := float(_anim_tree.get(&"parameters/SwimSpeed/scale"))
+	_anim_tree.set(&"parameters/SwimSpeed/scale", lerpf(current_scale, target_anim_scale, 1.0 - exp(-6.0 * delta)))
 
 	# Smoothly blend Strafe_L (-0.9) <-> Strafe_R (+0.9)
 	var target_strafe := clampf(strafe_dir, -1.0, 1.0) * 0.9
