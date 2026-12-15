@@ -1,5 +1,27 @@
 extends CharacterBody3D
 
+
+# Editor exports
+@export_group("Swimming Idle Tuning")
+@export var idle_elbow_lag: float = 0.08
+@export var idle_hand_lag: float = 0.16
+
+@export_subgroup("Z Sweep (Backward)")
+@export var idle_sweep_amp: float = 16.0
+@export var idle_elbow_sweep_amp: float = 18.0
+@export var idle_hand_sweep_amp: float = 24.0
+
+@export_subgroup("Y Flap (Downward)")
+@export var idle_flap_amp: float = -30.0
+@export var idle_elbow_flap_amp: float = -24.0
+@export var idle_hand_flap_amp: float = -18.0
+
+@export_subgroup("Secondary Motion")
+@export var idle_back_amp: float = 6.0
+@export var idle_foot_amp: float = -10.0
+@export var idle_body_pitch_amp: float = 2.5
+@export var idle_head_nod_amp: float = -4.0
+
 signal victory_ship_left_screen
 
 const FLIGHT_MESH_PITCH := deg_to_rad(36.0)
@@ -63,8 +85,8 @@ var _mouse_look_delta := Vector2.ZERO
 @onready var exhaust_left: ExhaustVisual = get_node_or_null("player_ship/Exhaust/Left") as ExhaustVisual
 @onready var exhaust_right: ExhaustVisual = get_node_or_null("player_ship/Exhaust/Right") as ExhaustVisual
 
-@onready var left_gun: Marker3D = $player_ship/LeftMarker
-@onready var right_gun: Marker3D = $player_ship/RightMarker
+@onready var laser_halo: MeshInstance3D = $player_ship/TurtleRig/LaserHalo
+@onready var laser_muzzle: Marker3D = $player_ship/TurtleRig/LaserHalo/Muzzle
 @onready var wound_left: Marker3D = $player_ship/WoundL
 @onready var wound_right: Marker3D = $player_ship/WoundR
 
@@ -74,6 +96,7 @@ var max_lives: int = GameData.PLAYER_MAX_LIVES
 var lives: int = GameData.PLAYER_STARTING_LIVES
 var hull: int = 8
 @onready var _hud := get_tree().current_scene.get_node_or_null("GameHUD")
+@onready var _rescue_spawner := get_tree().current_scene.get_node_or_null("CourseSpawner")
 
 var _exhaust_mat: StandardMaterial3D
 
@@ -83,13 +106,13 @@ var _invuln_timer: float = 0.0
 var _is_dead: bool = false
 var _laser_heat: float = 0.0
 var _laser_overheated: bool = false
-var _laser_hand_materials: Dictionary[StandardMaterial3D, StandardMaterial3D] = {}
+var _laser_halo_cold_material: StandardMaterial3D
+var _laser_halo_heat_material: StandardMaterial3D
 
 var _hit_burst: GPUParticles3D
 var _wound_left_smoke: GPUParticles3D
 var _wound_right_smoke: GPUParticles3D
-var _left_gun_smoke: GPUParticles3D
-var _right_gun_smoke: GPUParticles3D
+var _laser_smoke: GPUParticles3D
 var _hull_damage_stage: int = 0
 var _wounded_side: int = 0 # -1 = left, 1 = right, 0 = healthy
 
@@ -131,6 +154,7 @@ var _intro_timer: float = 1.2
 var _intro_start_rotation := Quaternion.IDENTITY
 var _intro_start_pitch: float = 0.0
 var _intro_turn_start: float = -1.0
+var _octo_reminder_timer: float = 7.0
 
 var _shield_timer: float = 0.0
 var _shield_visual: Node3D
@@ -145,13 +169,10 @@ var _victory_escape_active: bool = false
 var _victory_ship_was_on_screen: bool = false
 var _victory_ship_left_emitted: bool = false
 
-var _turtle_skel: Skeleton3D = null
-var _bone_idx: Dictionary = {}
-var _bone_rest: Dictionary = {}
-var _swim_phase: float = 0.0
+@onready var _anim_tree: AnimationTree = get_node_or_null("player_ship/TurtleRig/AnimationTree") as AnimationTree
+@onready var _anim_player: AnimationPlayer = get_node_or_null("player_ship/TurtleRig/AnimationPlayer") as AnimationPlayer
 var _swim_speed_blend: float = 0.0
 var _swim_strafe_blend: float = 0.0
-
 
 func _ready() -> void:
 	lives = GameData.saved_lives if GameData.saved_lives > 0 else GameData.PLAYER_STARTING_LIVES
@@ -159,6 +180,8 @@ func _ready() -> void:
 	GameData.saved_lives = lives
 	GameData.saved_hull = hull
 	GameData.blast_charges = clampi(GameData.blast_charges, 0, blast_capacity)
+	if is_instance_valid(_rescue_spawner):
+		_rescue_spawner.connect(&"octopus_liberated", _on_octopus_liberated)
 
 	if is_instance_valid(_hud):
 		_hud.update_lives(lives)
@@ -168,6 +191,11 @@ func _ready() -> void:
 	if is_instance_valid(_hud) and _hud.has_method("update_blast_magazine") and "blast" in GameData.unlocked_weapons:
 		_hud.update_blast_magazine(GameData.blast_charges, blast_capacity, false)
 
+	laser_halo.visible = "laser" in GameData.unlocked_weapons
+	_laser_halo_cold_material = laser_halo.get_active_material(0) as StandardMaterial3D
+	if _laser_halo_cold_material != null:
+		_laser_halo_heat_material = _laser_halo_cold_material.duplicate() as StandardMaterial3D
+		laser_halo.set_surface_override_material(0, _laser_halo_heat_material)
 	# Keep "laser" locked on Level 1 until the post-intro grant_weapon_bonus("laser", true) triggers;
 	# on later levels (2+), ensure it is already unlocked silently.
 	if GameData.current_level > 1:
@@ -194,22 +222,20 @@ func _ready() -> void:
 	if not is_instance_valid(hull_mi):
 		hull_mi = get_node_or_null("player_ship/Hull") as MeshInstance3D
 	if is_instance_valid(hull_mi):
-		var hull_mesh := hull_mi.mesh as ArrayMesh
 		for surf_idx in range(hull_mi.get_surface_override_material_count()):
 			var active_mat := hull_mi.get_active_material(surf_idx) as StandardMaterial3D
-			if active_mat == null:
-				continue
-			var surf_name := hull_mesh.surface_get_name(surf_idx) if hull_mesh != null else ""
-			if surf_name in ["HandLeft", "HandRight"] or active_mat.resource_name in ["HandLeft", "HandRight"]:
-				var hand_mat := active_mat.duplicate() as StandardMaterial3D
-				_laser_hand_materials[hand_mat] = active_mat
-				hull_mi.set_surface_override_material(surf_idx, hand_mat)
-			elif active_mat.resource_path.ends_with("Exhaust.tres"):
+			if active_mat != null and active_mat.resource_path.ends_with("Exhaust.tres"):
 				_exhaust_mat = active_mat.duplicate()
 				_exhaust_mat.emission_enabled = true
 				hull_mi.set_surface_override_material(surf_idx, _exhaust_mat)
 
-	_init_turtle_rig()
+	if is_instance_valid(_anim_tree):
+		if GameData.current_level == 1 and is_instance_valid(_anim_player) and _anim_player.has_animation(&"Fly"):
+			_anim_tree.active = false
+			var fly_animation := _anim_player.get_animation(&"Fly")
+			_anim_player.play(&"Fly", -1.0, fly_animation.length / 1.65)
+		else:
+			_anim_tree.active = true
 	_init_hit_burst()
 	_init_shield_visual()
 	_init_hull_damage_smoke()
@@ -293,7 +319,10 @@ func _physics_process(delta: float) -> void:
 		if _intro_timer <= 0.0:
 			_mouse_look_delta = Vector2.ZERO
 			if GameData.current_level == 1:
-				SFX.play_radio_sequence(["liberate_the_octos"])
+				if is_instance_valid(_anim_player):
+					_anim_player.stop(true)
+				if is_instance_valid(_anim_tree):
+					_anim_tree.active = true
 				get_tree().create_timer(1.0).timeout.connect(func() -> void:
 					if is_instance_valid(self) and not _is_dead:
 						grant_weapon_bonus("laser", true)
@@ -301,6 +330,8 @@ func _physics_process(delta: float) -> void:
 			elif not ("laser" in GameData.unlocked_weapons):
 				grant_weapon_bonus("laser", false)
 		return
+
+	_update_octo_reminder(delta)
 
 	if not has_homing_missiles():
 		_locked_target = null
@@ -482,7 +513,7 @@ func _physics_process(delta: float) -> void:
 
 	_update_strafe_exhaust_visuals(forward_throttle, fwd_speed, right_speed)
 
-	_update_turtle_swim_anim(delta, fwd_speed, _strafe_input)
+	_update_turtle_swim_anim(delta, fwd_speed, _strafe_input, forward_throttle > 0.08)
 
 	var sway_offset := Vector3((_visual_turn_vel.y / yaw_speed) * 0.25 + (_visual_strafe * 0.22), -(_visual_turn_vel.x / pitch_speed) * 0.18, 0.0)
 	camera.position = camera.position.lerp(_base_cam_pos + sway_offset, 6.0 * delta)
@@ -506,6 +537,19 @@ func _physics_process(delta: float) -> void:
 			thruster_light.light_color = constant_fire
 			thruster_light.light_energy = 2.6
 
+
+
+func _on_octopus_liberated() -> void:
+	_octo_reminder_timer = 60.0
+
+
+func _update_octo_reminder(delta: float) -> void:
+	if GameData.current_level != 1 or _octo_reminder_timer <= 0.0:
+		return
+	_octo_reminder_timer = maxf(_octo_reminder_timer - delta, 0.0)
+	if _octo_reminder_timer == 0.0 and is_instance_valid(_rescue_spawner) and _rescue_spawner.has_exos_remaining():
+		SFX.play("liberate_the_octos", 2.5, 0.0)
+		_octo_reminder_timer = 60.0
 
 
 func play_level_intro() -> void:
@@ -687,7 +731,7 @@ func _activate_god_mode_loadout() -> void:
 	grant_weapon_bonus("laser", false)
 	_laser_heat = 0.0
 	_laser_overheated = false
-	_update_laser_hand_heat()
+	_update_laser_halo_heat()
 	if is_instance_valid(_hud) and _hud.has_method("update_laser_heat"):
 		_hud.update_laser_heat(_laser_heat, _laser_overheated)
 
@@ -874,14 +918,8 @@ func _handle_weapons(delta: float) -> void:
 
 	if firing and _fire_timer <= 0.0 and not _laser_overheated and has_laser:
 		_fire_timer = laser_fire_cooldown
-		var left_laser_operational := not (_hull_damage_stage >= 3 and _wounded_side < 0)
-		var right_laser_operational := not (_hull_damage_stage >= 3 and _wounded_side > 0)
-		if left_laser_operational:
-			_spawn_laser_bolt(left_gun.global_position)
-			_flash_gun_muzzle(left_gun)
-		if right_laser_operational:
-			_spawn_laser_bolt(right_gun.global_position)
-			_flash_gun_muzzle(right_gun)
+		_spawn_laser_bolt(laser_muzzle.global_position)
+		_flash_gun_muzzle(laser_muzzle)
 		SFX.play("laser", -6.0, 0.1)
 
 		_laser_heat += laser_heat_per_shot
@@ -890,7 +928,7 @@ func _handle_weapons(delta: float) -> void:
 			_laser_overheated = true
 
 	if _laser_heat != previous_heat:
-		_update_laser_hand_heat()
+		_update_laser_halo_heat()
 
 	var spawner := get_tree().current_scene.get_node_or_null("CourseSpawner")
 
@@ -1040,7 +1078,7 @@ func _spawn_laser_bolt(muzzle_pos: Vector3) -> void:
 
 	get_tree().current_scene.add_child(root)
 
-	# Match the camera/reticle sightline direction while starting cleanly at each wing gun marker
+	# Match the camera/reticle sightline while launching from the muzzle.
 	var shoot_dir := -camera.global_transform.basis.z.normalized()
 	root.global_position = muzzle_pos + (shoot_dir * (laser_core_size.z * 0.5))
 	root.look_at(root.global_position + shoot_dir, camera.global_transform.basis.y)
@@ -1118,8 +1156,7 @@ func take_damage(amount: int = 1, hit_pos: Vector3 = Vector3.INF) -> void:
 func _init_hull_damage_smoke() -> void:
 	_wound_left_smoke = _create_damage_smoke(wound_left)
 	_wound_right_smoke = _create_damage_smoke(wound_right)
-	_left_gun_smoke = _create_damage_smoke(left_gun)
-	_right_gun_smoke = _create_damage_smoke(right_gun)
+	_laser_smoke = _create_damage_smoke(laser_muzzle)
 
 
 func _create_damage_smoke(marker: Marker3D) -> GPUParticles3D:
@@ -1204,8 +1241,7 @@ func _update_hull_damage_state() -> void:
 	_hull_damage_stage = next_stage
 	_set_damage_smoke_strength(_wound_left_smoke, 0)
 	_set_damage_smoke_strength(_wound_right_smoke, 0)
-	_set_damage_smoke_strength(_left_gun_smoke, 0)
-	_set_damage_smoke_strength(_right_gun_smoke, 0)
+	_set_damage_smoke_strength(_laser_smoke, 0)
 
 	if next_stage == 0:
 		_wounded_side = 0
@@ -1213,17 +1249,16 @@ func _update_hull_damage_state() -> void:
 
 	var primary_wound := _wound_left_smoke if _wounded_side < 0 else _wound_right_smoke
 	var secondary_wound := _wound_right_smoke if _wounded_side < 0 else _wound_left_smoke
-	var wounded_gun := _left_gun_smoke if _wounded_side < 0 else _right_gun_smoke
 	if next_stage == 1:
 		_set_damage_smoke_strength(primary_wound, 1)
 	elif next_stage == 2:
 		_set_damage_smoke_strength(primary_wound, 2)
 		_set_damage_smoke_strength(secondary_wound, 1)
-		_set_damage_smoke_strength(wounded_gun, 1)
+		_set_damage_smoke_strength(_laser_smoke, 1)
 	else:
 		_set_damage_smoke_strength(primary_wound, 2)
 		_set_damage_smoke_strength(secondary_wound, 2)
-		_set_damage_smoke_strength(wounded_gun, 2)
+		_set_damage_smoke_strength(_laser_smoke, 2)
 
 
 func _init_hit_burst() -> void:
@@ -1273,8 +1308,7 @@ func _die() -> void:
 	_is_dead = true
 	_set_damage_smoke_strength(_wound_left_smoke, 0)
 	_set_damage_smoke_strength(_wound_right_smoke, 0)
-	_set_damage_smoke_strength(_left_gun_smoke, 0)
-	_set_damage_smoke_strength(_right_gun_smoke, 0)
+	_set_damage_smoke_strength(_laser_smoke, 0)
 	ship_mesh.visible = false
 	if is_instance_valid(exhaust):
 		exhaust.visible = false
@@ -1637,9 +1671,9 @@ func _spawn_bonus_showcase() -> void:
 	var right: Vector3 = cam.global_transform.basis.x.normalized()
 	var base_center: Vector3 = cam.global_position + fwd * 110.0
 
-	# var types := ["life", "repair", "missiles", "homing_missiles", "shield", "blast", "turret"]
+	# var types := ["life", "regenerate", "missiles", "homing_missiles", "shield", "blast", "turret"]
 
-	var types := ["missiles", "homing_missiles"]
+	var types := ["turret", "homing_missiles"]
 
 
 	for i in range(types.size()):
@@ -1737,16 +1771,18 @@ func _spawn_hull_sparks(impact_pos: Vector3) -> void:
 			sparks.queue_free()
 	)
 
-func _update_laser_hand_heat() -> void:
+func _update_laser_halo_heat() -> void:
+	var material := _laser_halo_heat_material
+	if material == null:
+		return
+	var cold := _laser_halo_cold_material
 	var hot_color := Color(2.6, 0.12, 0.06) if _laser_overheated else Color(1.6, 0.12, 0.06)
 	var hot_emission := 4.5 if _laser_overheated else 2.8
-	for hand in _laser_hand_materials:
-		var cold: StandardMaterial3D = _laser_hand_materials[hand]
-		hand.albedo_color = cold.albedo_color.lerp(hot_color, _laser_heat)
-		hand.emission_enabled = cold.emission_enabled or _laser_heat > 0.0
-		hand.emission = cold.emission if _laser_heat == 0.0 else Color(1.0, 0.12, 0.04)
-		var idle_emission := cold.emission_energy_multiplier if cold.emission_enabled or _laser_heat == 0.0 else 0.0
-		hand.emission_energy_multiplier = lerpf(idle_emission, hot_emission, pow(_laser_heat, 1.4))
+	material.albedo_color = cold.albedo_color.lerp(hot_color, _laser_heat)
+	material.emission_enabled = cold.emission_enabled or _laser_heat > 0.0
+	material.emission = cold.emission.lerp(Color(1.0, 0.12, 0.04), _laser_heat)
+	var idle_emission := cold.emission_energy_multiplier if cold.emission_enabled or _laser_heat == 0.0 else 0.0
+	material.emission_energy_multiplier = lerpf(idle_emission, hot_emission, pow(_laser_heat, 1.4))
 
 
 func _flash_gun_muzzle(gun_marker: Marker3D) -> void:
@@ -1780,7 +1816,7 @@ func heal_hull(amount: int = 4) -> void:
 	_update_hull_damage_state()
 	_laser_heat = 0.0
 	_laser_overheated = false
-	_update_laser_hand_heat()
+	_update_laser_halo_heat()
 	if is_instance_valid(_hud):
 		if _hud.has_method("update_hull"):
 			_hud.update_hull(hull, max_hull)
@@ -1887,11 +1923,21 @@ func _pop_shield_bubble() -> void:
 
 
 func grant_weapon_bonus(weapon_id: String, announce: bool = true) -> void:
-	if not (weapon_id in GameData.unlocked_weapons):
+	var was_locked := not (weapon_id in GameData.unlocked_weapons)
+	if was_locked:
 		GameData.unlocked_weapons.append(weapon_id)
-	if weapon_id == "laser" and is_instance_valid(_reticle_root):
-		_reticle_root.visible = true
 	var entry: Dictionary = Bonus.BONUS_CATALOG.get(weapon_id, {})
+	if weapon_id == "laser":
+		if announce and was_locked:
+			reveal_weapon_attachment(
+				laser_halo,
+				entry.get("radar_color", Color(0.2, 0.95, 1.0, 1.0)),
+				true
+			)
+		else:
+			laser_halo.show()
+		if is_instance_valid(_reticle_root):
+			_reticle_root.visible = true
 	if announce and not entry.is_empty():
 		var audio_key: String = entry.get("audio", weapon_id)
 		if SFX.has_method("play_new_weapon"):
@@ -2022,148 +2068,21 @@ func trigger_nova_blast() -> void:
 			proj.queue_free()
 
 
-func _init_turtle_rig() -> void:
-	if is_instance_valid(ship_mesh):
-		var skels := ship_mesh.find_children("*", "Skeleton3D", true, false)
-		if not skels.is_empty():
-			_turtle_skel = skels[0] as Skeleton3D
-	if not is_instance_valid(_turtle_skel):
-		var all_skels := find_children("*", "Skeleton3D", true, false)
-		if not all_skels.is_empty():
-			_turtle_skel = all_skels[0] as Skeleton3D
-	if not is_instance_valid(_turtle_skel):
-		push_warning("Turtle Skeleton3D not found!")
-		return
-	print("Found Turtle Skeleton3D at: ", _turtle_skel.get_path(), " | Bones: ", _turtle_skel.get_bone_count())
-	for b_idx in range(_turtle_skel.get_bone_count()):
-		var b_name := _turtle_skel.get_bone_name(b_idx)
-		if b_idx == 0 and b_name != "Body":
-			_bone_idx["Body"] = 0
-			_bone_rest["Body"] = _turtle_skel.get_bone_pose_rotation(0)
-		_bone_idx[b_name] = b_idx
-		_bone_rest[b_name] = _turtle_skel.get_bone_pose_rotation(b_idx)
-	print("Matched turtle bones: ", _bone_idx.keys())
-
-
-func _mirror_quat_x(q: Quaternion) -> Quaternion:
-	# Exact mathematical mirror across the YZ plane (Left <-> Right)
-	return Quaternion(q.x, -q.y, -q.z, q.w).normalized()
-
-
-func _set_bone_pair_symmetrical(left_name: String, right_name: String, up_down_deg: float, fwd_back_deg: float) -> void:
-	_set_bone_offset(left_name, Vector3(up_down_deg, 0.0, fwd_back_deg))
-	_set_bone_offset(right_name, Vector3(up_down_deg, 0.0, -fwd_back_deg))
-
-
-func _set_bone_offset(b_name: String, euler_deg: Vector3) -> void:
-	if not _bone_idx.has(b_name):
-		return
-	var idx: int = _bone_idx[b_name]
-	var rest: Quaternion = _bone_rest[b_name]
-	var rot := Quaternion.from_euler(Vector3(
-		deg_to_rad(euler_deg.x),
-		deg_to_rad(euler_deg.y),
-		deg_to_rad(euler_deg.z)
-	))
-	_turtle_skel.set_bone_pose_rotation(idx, rest * rot)
-
-
-func _update_turtle_swim_anim(delta: float, forward_speed: float, strafe_dir: float) -> void:
-	if not is_instance_valid(_turtle_skel):
+func _update_turtle_swim_anim(delta: float, forward_speed: float, strafe_dir: float, is_boosting: bool = false) -> void:
+	if not is_instance_valid(_anim_tree):
 		return
 
-	var target_speed := clampf(forward_speed / maxf(max_speed * 0.72, 1.0), 0.0, 1.0)
-	_swim_speed_blend = lerpf(_swim_speed_blend, target_speed, 1.0 - exp(-5.0 * delta))
-	_swim_strafe_blend = lerpf(_swim_strafe_blend, clampf(strafe_dir, -1.0, 1.0), 1.0 - exp(-8.0 * delta))
+	# Smoothly blend Idle (0.0) <-> Swim (0.9)
+	var speed_norm := clampf(forward_speed / maxf(max_speed * 0.65, 1.0), 0.0, 0.9)
+	var target_swim := maxf(speed_norm, 0.65 if is_boosting else 0.0)
+	_swim_speed_blend = lerpf(_swim_speed_blend, target_swim, 1.0 - exp(-5.0 * delta))
+	_anim_tree.set(&"parameters/Locomotion/blend_position", _swim_speed_blend)
 
-	var cycle_hz := lerpf(0.35, 1.15, _swim_speed_blend)
-	_swim_phase = fmod(_swim_phase + delta * cycle_hz, 1.0)
-	var t := _swim_phase
+	# Smoothly blend Strafe_L (-0.9) <-> Strafe_R (+0.9)
+	var target_strafe := clampf(strafe_dir, -1.0, 1.0) * 0.9
+	_swim_strafe_blend = lerpf(_swim_strafe_blend, target_strafe, 1.0 - exp(-8.0 * delta))
+	_anim_tree.set(&"parameters/Strafe/blend_position", _swim_strafe_blend)
 
-	# 1. SWIMMING IDLE (100% Symmetrical):
-	var idle_flap := sin(t * TAU) * 14.0
-	var down_factor := clampf(-sin(t * TAU), 0.0, 1.0)
-	var idle_sweep := lerpf(8.0, -16.0, down_factor)
-	var idle_elbow_flap := sin((t - 0.10) * TAU) * 16.0
-	var idle_elbow_sweep := lerpf(6.0, -14.0, down_factor)
-	var idle_hand_flap := sin((t - 0.20) * TAU) * 20.0
-	var idle_hand_sweep := lerpf(4.0, -18.0, down_factor)
-
-	var idle_back := sin((t - 0.16) * TAU) * 7.0
-	var idle_foot := sin((t - 0.26) * TAU) * 10.0
-	var idle_body_pitch := cos(t * TAU) * 2.5
-	var idle_head_nod := -cos(t * TAU) * 4.5
-
-	# 2. SPEEDING (100% Symmetrical bird-flight wingbeat):
-	var wing_wave := sin(t * TAU)
-	var speed_flap := lerpf(-38.0, 34.0, (wing_wave + 1.0) * 0.5)
-	var speed_sweep := cos(t * TAU) * 12.0
-	var speed_elbow_flap := sin((t - 0.10) * TAU) * 26.0
-	var speed_elbow_sweep := cos((t - 0.10) * TAU) * 10.0
-	var speed_hand_flap := sin((t - 0.20) * TAU) * 32.0
-	var speed_hand_sweep := cos((t - 0.20) * TAU) * 12.0
-
-	var speed_back := sin((t - 0.15) * TAU) * 12.0
-	var speed_foot := sin((t - 0.25) * TAU) * 16.0
-	var speed_body_pitch := -wing_wave * 5.0
-	var speed_head_nod := wing_wave * 6.0
-
-	var flap := lerpf(idle_flap, speed_flap, _swim_speed_blend)
-	var sweep := lerpf(idle_sweep, speed_sweep, _swim_speed_blend)
-	var elbow_flap := lerpf(idle_elbow_flap, speed_elbow_flap, _swim_speed_blend)
-	var elbow_sweep := lerpf(idle_elbow_sweep, speed_elbow_sweep, _swim_speed_blend)
-	var hand_flap := lerpf(idle_hand_flap, speed_hand_flap, _swim_speed_blend)
-	var hand_sweep := lerpf(idle_hand_sweep, speed_hand_sweep, _swim_speed_blend)
-	var back := lerpf(idle_back, speed_back, _swim_speed_blend)
-	var foot := lerpf(idle_foot, speed_foot, _swim_speed_blend)
-
-	_set_bone_offset("Body", Vector3(lerpf(idle_body_pitch, speed_body_pitch, _swim_speed_blend), 0.0, 0.0))
-	_set_bone_offset("Neck", Vector3(lerpf(idle_head_nod, speed_head_nod, _swim_speed_blend), 0.0, _swim_strafe_blend * -10.0))
-
-	# 3 & 4. STRAFE OVERRIDE (only when pressing A or D; otherwise 100% symmetrical)
-	var strafe_amt := absf(_swim_strafe_blend)
-	if strafe_amt <= 0.01:
-		_set_bone_pair_symmetrical("Flipper.L", "Flipper.R", flap, sweep)
-		_set_bone_pair_symmetrical("Elbow.L", "Elbow.R", elbow_flap, elbow_sweep)
-		_set_bone_pair_symmetrical("Hand.L", "Hand.R", hand_flap, hand_sweep)
-		_set_bone_pair_symmetrical("BackFlipper.L", "BackFlipper.R", back, back * 0.75)
-		_set_bone_pair_symmetrical("Foot.L", "Foot.R", foot, foot * 0.75)
-		return
-
-	# Asymmetrical Strafe pose (outer arm extends wide, inner arm tucks under body)
-	var paddle_ripple := sin(t * TAU * 1.8) * 5.0
-	var ext_sweep   := lerpf(sweep, 32.0 + paddle_ripple, strafe_amt)
-	var ext_flap    := lerpf(flap, 12.0 + paddle_ripple, strafe_amt)
-	var ext_elbow_s := lerpf(elbow_sweep, 24.0 + paddle_ripple, strafe_amt)
-	var ext_elbow_f := lerpf(elbow_flap, 8.0, strafe_amt)
-	var ext_hand_s  := lerpf(hand_sweep, 20.0 + paddle_ripple, strafe_amt)
-	var ext_hand_f  := lerpf(hand_flap, 6.0, strafe_amt)
-	var ext_back    := lerpf(back, 28.0 + paddle_ripple * 0.5, strafe_amt)
-	var ext_foot    := lerpf(foot, 20.0, strafe_amt)
-
-	var tuck_sweep   := lerpf(sweep, -28.0, strafe_amt)
-	var tuck_flap    := lerpf(flap, -30.0, strafe_amt)
-	var tuck_elbow_s := lerpf(elbow_sweep, -24.0, strafe_amt)
-	var tuck_elbow_f := lerpf(elbow_flap, -22.0, strafe_amt)
-	var tuck_hand_s  := lerpf(hand_sweep, -20.0, strafe_amt)
-	var tuck_hand_f  := lerpf(hand_flap, -18.0, strafe_amt)
-	var tuck_back    := lerpf(back, -24.0, strafe_amt)
-	var tuck_foot    := lerpf(foot, -18.0, strafe_amt)
-
-	var left_is_outer := _swim_strafe_blend > 0.0
-	var r_flap        := tuck_flap if left_is_outer else ext_flap
-	var r_elbow_f     := tuck_elbow_f if left_is_outer else ext_elbow_f
-	var r_hand_f      := tuck_hand_f if left_is_outer else ext_hand_f
-	var r_back        := tuck_back if left_is_outer else ext_back
-	var r_foot        := tuck_foot if left_is_outer else ext_foot
-
-	_set_bone_offset("Flipper.L", Vector3(ext_flap if left_is_outer else tuck_flap, 0.0, ext_sweep if left_is_outer else tuck_sweep))
-	_set_bone_offset("Flipper.R", Vector3(-r_flap, 0.0, -(tuck_sweep if left_is_outer else ext_sweep)))
-	_set_bone_offset("Elbow.L", Vector3(ext_elbow_f if left_is_outer else tuck_elbow_f, 0.0, ext_elbow_s if left_is_outer else tuck_elbow_s))
-	_set_bone_offset("Elbow.R", Vector3(-r_elbow_f, 0.0, -(tuck_elbow_s if left_is_outer else ext_elbow_s)))
-	_set_bone_offset("Hand.L", Vector3(ext_hand_f if left_is_outer else tuck_hand_f, 0.0, ext_hand_s if left_is_outer else tuck_hand_s))
-	_set_bone_offset("Hand.R", Vector3(-r_hand_f, 0.0, -(tuck_hand_s if left_is_outer else ext_hand_s)))
-	_set_bone_offset("BackFlipper.L", Vector3(ext_back if left_is_outer else tuck_back, 0.0, (ext_back if left_is_outer else tuck_back) * 0.75))
-	_set_bone_offset("BackFlipper.R", Vector3(-r_back, 0.0, -((tuck_back if left_is_outer else ext_back) * 0.75)))
-	_set_bone_offset("Foot.L", Vector3(ext_foot if left_is_outer else tuck_foot, 0.0, (ext_foot if left_is_outer else tuck_foot) * 0.75))
-	_set_bone_offset("Foot.R", Vector3(-r_foot, 0.0, -((tuck_foot if left_is_outer else ext_foot) * 0.75)))
+	# Layer the strafe pose over locomotion proportionally to sideways input
+	var strafe_weight := clampf(absf(_swim_strafe_blend), 0.0, 0.9)
+	_anim_tree.set(&"parameters/StrafeMix/blend_amount", strafe_weight)

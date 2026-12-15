@@ -3,8 +3,8 @@
 [ext_resource type="Shader" uid="uid://cqxq2j64bi16g" path="res://shaders/scallop_shell.gdshader" id="1_xtgml"]
 
 [sub_resource type="Gradient" id="Gradient_sb42f"]
-offsets = PackedFloat32Array(0.15714286, 0.4857143, 0.7785714, 0.87857145, 1)
-colors = PackedColorArray(0.95686275, 0.72156864, 0.26666668, 1, 0.9607843, 0.92156863, 0.8392157, 1, 0.6509804, 0.3882353, 0.54901963, 1, 0.41960785, 0.17254902, 0.34901962, 1, 1, 1, 1, 1)
+offsets = PackedFloat32Array(0.03125, 0.33125, 0.525, 0.6625, 0.74375, 0.87857145, 1)
+colors = PackedColorArray(0.95686275, 0.72156864, 0.26666668, 1, 0.9574953, 0.7538267, 0.3590133, 1, 0.9607843, 0.92156863, 0.8392157, 1, 0.72420675, 0.5142959, 0.6176114, 1, 0.6509804, 0.3882353, 0.54901963, 1, 0.41960785, 0.17254902, 0.34901962, 1, 1, 1, 1, 1)
 
 [sub_resource type="GradientTexture1D" id="GradientTexture1D_8y80q"]
 gradient = SubResource("Gradient_sb42f")
@@ -14,6 +14,6 @@ render_priority = 0
 shader = ExtResource("1_xtgml")
 shader_parameter/color_gradient = SubResource("GradientTexture1D_8y80q")
 shader_parameter/hinge_offset = Vector3(0, 0, 0)
-shader_parameter/shell_radius = 0.9
+shader_parameter/shell_radius = 0.83
 shader_parameter/rib_strength = 0.12
 shader_parameter/rib_frequency = 28.0

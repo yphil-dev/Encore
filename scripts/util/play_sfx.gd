@@ -25,6 +25,11 @@ func _run() -> void:
 		return
 
 	var stream: AudioStreamWAV = sfx._sounds[sound_name]
+	if stream.resource_path != "" and FileAccess.file_exists(stream.resource_path):
+		OS.execute("aplay", ["-q", ProjectSettings.globalize_path(stream.resource_path)])
+		quit()
+		return
+
 	var tmp_dir := OS.get_environment("HOME") + "/tmp"
 	var tmp_wav := tmp_dir + "/_preview_sfx.wav"
 	DirAccess.make_dir_recursive_absolute(tmp_dir)

@@ -12,11 +12,20 @@ extends Node3D
 @export var rear_arc_deg: float = 160.0  # 160° horizontal rear cone (±80° around rear +Z)
 @export var recoil_distance: float = 0.28
 
+@export_group("Shell Jaw Animation")
+@export var jaw_closed_value: float = 0.01852
+@export var jaw_open_value: float = 1.0
+@export var jaw_close_speed: float = 9.0
+
 var ammo: int = 0
 var _fire_cooldown: float = 0.0
 var _yaw_node: Node3D
 var _pitch_node: Node3D
+var _jaw_mesh: MeshInstance3D
+var _jaw_blend_prop: StringName = &"blend_shapes/Open"
+var _jaw_current: float = 0.01852
 var _muzzles: Array[Marker3D] = []
+
 var _bolts: Array[Dictionary] = []
 var _current_yaw: float = PI
 var _current_pitch: float = 0.0
@@ -33,9 +42,11 @@ func _ready() -> void:
 	_resolve_turret_rig()
 	ammo = clampi(GameData.turret_ammo, 0, max_ammo)
 	visible = ammo > 0
-	_current_yaw = PI if ammo > 0 else 0.0
+	_current_yaw = 0.0 if ammo > 0 else PI
 	_current_pitch = 0.0
+	_jaw_current = jaw_closed_value
 	_apply_rig_angles()
+	_apply_jaw_blend()
 	_sync_hud(false)
 
 
@@ -56,9 +67,15 @@ func _resolve_turret_rig() -> void:
 		_pitch_node = _yaw_node
 
 	_base_pitch_pos = _pitch_node.position
+	_jaw_mesh = find_child("StJack_UP", true, false) as MeshInstance3D
 
 	for child in find_children("*", "Marker3D", true, false):
 		_muzzles.append(child as Marker3D)
+
+
+func _apply_jaw_blend() -> void:
+	if is_instance_valid(_jaw_mesh):
+		_jaw_mesh.set(_jaw_blend_prop, _jaw_current)
 
 
 func reload_turret() -> void:
@@ -79,21 +96,26 @@ func _run_calibration_spin() -> void:
 	_is_calibrating = true
 	var start_yaw := _current_yaw
 	var tw := create_tween()
-	# Smooth 360° calibration sweep + elevation check settling at dead-rear (PI)
 	tw.tween_method(func(t: float) -> void:
 		_current_yaw = lerpf(start_yaw, start_yaw + TAU, t)
 		_current_pitch = sin(t * PI) * deg_to_rad(max_pitch_deg * 0.85)
+		_jaw_current = lerpf(jaw_closed_value, jaw_open_value * 0.75, sin(t * PI))
 		_apply_rig_angles()
+		_apply_jaw_blend()
 	, 0.0, 1.0, 0.65).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_method(func(t: float) -> void:
-		_current_yaw = lerp_angle(start_yaw, PI, t)
+		_current_yaw = lerp_angle(start_yaw, 0.0, t)
 		_current_pitch = lerpf(_current_pitch, 0.0, t)
+		_jaw_current = lerpf(_jaw_current, jaw_closed_value, t)
 		_apply_rig_angles()
+		_apply_jaw_blend()
 	, 0.0, 1.0, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_callback(func() -> void:
-		_current_yaw = PI
+		_current_yaw = 0.0
 		_current_pitch = 0.0
+		_jaw_current = jaw_closed_value
 		_apply_rig_angles()
+		_apply_jaw_blend()
 		_is_calibrating = false
 	)
 
@@ -107,12 +129,12 @@ func _park_to_front_and_hide() -> void:
 	var start_pitch := _current_pitch
 	var tw := create_tween()
 	tw.tween_method(func(t: float) -> void:
-		_current_yaw = lerp_angle(start_yaw, 0.0, t)
+		_current_yaw = lerp_angle(start_yaw, PI, t)
 		_current_pitch = lerpf(start_pitch, 0.0, t)
 		_apply_rig_angles()
 	, 0.0, 1.0, 0.48).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_callback(func() -> void:
-		_current_yaw = 0.0
+		_current_yaw = PI
 		_current_pitch = 0.0
 		_apply_rig_angles()
 		_is_parking = false
@@ -135,6 +157,11 @@ func _physics_process(delta: float) -> void:
 		_recoil_offset = lerpf(_recoil_offset, 0.0, clampf(16.0 * delta, 0.0, 1.0))
 		_apply_rig_angles()
 
+	# Smoothly close the shell jaw back to rest pose (0.01852) after firing
+	if not _is_calibrating and absf(_jaw_current - jaw_closed_value) > 0.0005:
+		_jaw_current = lerpf(_jaw_current, jaw_closed_value, clampf(jaw_close_speed * delta, 0.0, 1.0))
+		_apply_jaw_blend()
+
 	if ammo <= 0:
 		if visible and not _is_parking:
 			_park_to_front_and_hide()
@@ -155,8 +182,8 @@ func _physics_process(delta: float) -> void:
 
 	var target := _find_rear_enemy()
 	if not is_instance_valid(target):
-		# Gently return turret to rear center (PI) while armed and scanning
-		_current_yaw = lerp_angle(_current_yaw, PI, 3.0 * delta)
+		# Gently return turret to rear center (0.0) while armed and scanning
+		_current_yaw = lerp_angle(_current_yaw, 0.0, 3.0 * delta)
 		_current_pitch = lerpf(_current_pitch, 0.0, 3.0 * delta)
 		_apply_rig_angles()
 		return
@@ -175,14 +202,13 @@ func _physics_process(delta: float) -> void:
 	if local_target.length_squared() < 0.001:
 		return
 
-	# Clamp desired yaw strictly within the 160° rear cone (±80° around rear PI)
-	var raw_yaw := atan2(-local_target.x, -local_target.z)
+	# Clamp desired yaw strictly within the 160° rear cone (±80° around rear +Z = 0.0)
+	var raw_yaw := atan2(local_target.x, local_target.z)
 	var half_rear_rad := deg_to_rad(rear_arc_deg * 0.5)
-	var rear_offset := clampf(angle_difference(PI, raw_yaw), -half_rear_rad, half_rear_rad)
-	var desired_yaw := wrapf(PI + rear_offset, -PI, PI)
+	var desired_yaw := clampf(angle_difference(0.0, raw_yaw), -half_rear_rad, half_rear_rad)
 
 	var horiz_dist := sqrt(local_target.x * local_target.x + local_target.z * local_target.z)
-	var desired_pitch := clampf(
+	var desired_pitch := -clampf(
 		atan2(local_target.y, maxf(horiz_dist, 0.001)),
 		deg_to_rad(min_pitch_deg),
 		deg_to_rad(max_pitch_deg)
@@ -205,8 +231,8 @@ func _apply_rig_angles() -> void:
 	else:
 		_yaw_node.rotation.y = _current_yaw
 		_pitch_node.rotation.x = _current_pitch
-	# Recoil kicks the turret body/barrel backward along its local +Z axis
-	_pitch_node.position = _base_pitch_pos + (_pitch_node.transform.basis.z * _recoil_offset)
+	# Recoil kicks the shell toward its hinge (-Z) when firing out of +Z
+	_pitch_node.position = _base_pitch_pos - (_pitch_node.transform.basis.z * _recoil_offset)
 
 
 func _move_angle_toward(from_ang: float, to_ang: float, max_step: float) -> float:
@@ -257,8 +283,11 @@ func _fire_shot() -> void:
 	_fire_cooldown = 1.0 / maxf(rate_of_fire, 0.1)
 	_sync_hud(false)
 
+	_jaw_current = jaw_open_value
+	_apply_jaw_blend()
+
 	var aim_basis := _pitch_node.global_transform.basis
-	var shoot_dir := -aim_basis.z.normalized()
+	var shoot_dir := aim_basis.z.normalized()
 
 	if _muzzles.is_empty():
 		_spawn_turret_bolt(_get_muzzle_origin(), shoot_dir)

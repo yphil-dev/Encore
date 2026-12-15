@@ -33,12 +33,12 @@ const BONUS_CATALOG := {
 		"levels": [3, 4, 5, 6],
 		"frequency": 0.35, # Rare
 		},
-	"repair": {
-		"name": "HULL REPAIR",
-		"scene": preload("res://models/repair.glb"),
+	"regenerate": {
+		"name": "HULL REGENERATE",
+		"scene": preload("res://models/bonus/regenerate.glb"),
 		"radar_color": Color(1.0, 0.82, 0.15, 1.0), # Amber / Gold Wrench
 		"use_embedded_mats": true,
-		"audio": "repair",
+		"audio": "regenerate",
 		"levels": [1, 2, 3, 4, 5, 6],
 		"frequency": 1.4, # Common
 		},
@@ -85,16 +85,19 @@ const BONUS_CATALOG := {
 		},
 	"turret": {
 		"name": "AUTO TURRET",
-		"scene": preload("res://models/turret.glb"),
+		"scene": preload("res://models/shell.glb"),
 		"radar_color": Color(0.35, 1.0, 0.55, 1.0), # Emerald-Lime
 		"use_embedded_mats": true,
+		"surface_mats": [
+			preload("res://materials/shell.tres"),
+			],
 		"is_weapon": true,
 		"scale_mult": 2.2,
 		"center_bounds": true,
 		"audio": "turret",
-		"levels": [4, 5, 6],
+		"levels":[4, 5, 6],
 		"frequency": 0.9,
-		},
+		}
 	}
 
 
@@ -136,6 +139,11 @@ func _ready() -> void:
 			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			mat.albedo_color = entry.get("icon_color", bubble_color)
 			_apply_material_recursive(inst, mat)
+
+		if bonus_type == "turret":
+			var upper_shell := inst.find_child("StJack_UP", true, false) as MeshInstance3D
+			if is_instance_valid(upper_shell):
+				upper_shell.set(&"blend_shapes/Open", 1.75)
 
 		var s_mult := float(entry.get("scale_mult", 1.0))
 		if not is_equal_approx(s_mult, 1.0):
@@ -197,7 +205,7 @@ static func pick_bonus_for_level(level: int, player: Node = null) -> String:
 		is_max_lives = player.lives >= player.max_lives
 
 	for key in BONUS_CATALOG.keys():
-		if key == "repair" and is_full_hull:
+		if key == "regenerate" and is_full_hull:
 			continue
 		if key == "life" and is_max_lives:
 			continue
@@ -333,7 +341,7 @@ func _pop_and_collect() -> void:
 			"life":
 				if _player.has_method("add_life"):
 					_player.add_life(1)
-			"repair":
+			"regenerate":
 				if _player.has_method("heal_hull"):
 					_player.heal_hull(heal_amount)
 			"missiles":

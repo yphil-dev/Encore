@@ -20,9 +20,6 @@ const PYLON_PATHS: Array[NodePath] = [
 @onready var _ship: CharacterBody3D = get_parent()
 @onready var _missiles_root: Node3D = get_node_or_null("../player_ship/Missiles")
 
-@onready var _left_gun_marker: Marker3D = get_node("../player_ship/LeftMarker")
-@onready var _right_gun_marker: Marker3D = get_node("../player_ship/RightMarker")
-
 @onready var _hud := get_tree().current_scene.get_node_or_null("GameHUD")
 
 var _pylons: Array[Node3D] = []
@@ -157,8 +154,13 @@ func _launch(target: Area3D, is_homing: bool) -> void:
 
 	var pylon: Node3D = _pylons[pylon_idx] if pylon_count > 0 else null
 	var is_left := (pylon_idx % 2) == 0
-	var fallback_gun := _left_gun_marker if is_left else _right_gun_marker
-	var spawn_pos := pylon.global_position if is_instance_valid(pylon) else fallback_gun.global_position
+	var spawn_pos := _ship.global_position
+	if is_instance_valid(pylon):
+		spawn_pos = pylon.global_position
+	elif is_instance_valid(_missiles_root):
+		var mount_group := _missiles_root.get_node_or_null("Left" if is_left else "Right") as Node3D
+		if is_instance_valid(mount_group):
+			spawn_pos = mount_group.global_position
 
 	# Hide fired wing pylon & schedule re-arm from magazine
 	if pylon_count > 0:

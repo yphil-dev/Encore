@@ -2,6 +2,9 @@
 
 [resource]
 resource_name = "Shell"
-albedo_color = Color(0.08673706, 0.51874727, 0.39856339, 1)
-metallic = 0.16
-roughness = 0.23
+albedo_color = Color(0.16862746, 0.36862746, 0.30588236, 1)
+metallic = 0.05
+roughness = 0.55
+rim_enabled = true
+rim = 0.35
+rim_tint = 0.6

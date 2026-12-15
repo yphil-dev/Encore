@@ -1,5 +1,7 @@
 extends Node3D
 
+signal octopus_liberated
+
 const OCTOPUS_SCENE := preload("res://scenes/octopus.tscn")
 
 const EXO_TARGET_SCRIPT := preload("res://scripts/exo_target.gd")
@@ -169,7 +171,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if OS.has_feature("release"):
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_Y:
-		spawn_squadron_by_name("tank")
+		spawn_squadron_by_name("eye")
 		get_viewport().set_input_as_handled()
 
 
@@ -472,6 +474,10 @@ func _spawn_pop(pos: Vector3, col: Color, radius: float) -> void:
 func _spawn_explosion(pos: Vector3, col: Color) -> void:
 	_spawn_explosion_shards(pos, col, 3.0)
 
+func has_exos_remaining() -> bool:
+	return _exos_destroyed < _exos_total
+
+
 func destroy_target(target: Area3D) -> void:
 	if not is_instance_valid(target) or target.is_queued_for_deletion():
 		return
@@ -483,8 +489,9 @@ func destroy_target(target: Area3D) -> void:
 
 	if is_exo and target.has_meta(&"trapped_octopus"):
 		var octo := target.get_meta(&"trapped_octopus") as OctopusSwimmer
-		if is_instance_valid(octo):
+		if is_instance_valid(octo) and octo.is_trapped:
 			octo.liberate()
+			octopus_liberated.emit()
 
 	target.remove_from_group("target")
 	target.remove_from_group("exo")
