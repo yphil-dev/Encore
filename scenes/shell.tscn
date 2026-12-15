@@ -1,0 +1,18 @@
+[gd_scene format=3 uid="uid://paramclgg2am"]
+
+[ext_resource type="PackedScene" uid="uid://bknfe5e5t1rhw" path="res://models/shell.glb" id="1_bo4bk"]
+[ext_resource type="Script" uid="uid://dvrv2n5g17vb6" path="res://scripts/turret.gd" id="2_6fq18"]
+[ext_resource type="Material" uid="uid://bchabanfq0esv" path="res://materials/shell.tres" id="2_sb42f"]
+
+[node name="shell" unique_id=1150694231 instance=ExtResource("1_bo4bk")]
+script = ExtResource("2_6fq18")
+
+[node name="StJack_DOWN" parent="." index="0" unique_id=1840670857]
+surface_material_override/0 = ExtResource("2_sb42f")
+
+[node name="StJack_UP" parent="." index="1" unique_id=560118189]
+blend_shapes/Open = 0.01852
+surface_material_override/0 = ExtResource("2_sb42f")
+
+[node name="Muzzle" type="Marker3D" parent="." index="2" unique_id=753089450]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.37776506)
