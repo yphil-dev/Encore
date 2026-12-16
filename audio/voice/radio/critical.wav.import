@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://d1f7ivlvdlwbt"
-path="res://.godot/imported/critical.wav-d3fdbfa7bbf601647a6a315e661d2285.sample"
+uid="uid://bguqe0xuy7q42"
+path="res://.godot/imported/critical.wav-4bbbd9d90e6ea02ac4a221a31252fd67.sample"
 
 [deps]
 
-source_file="res://audio/critical.wav"
-dest_files=["res://.godot/imported/critical.wav-d3fdbfa7bbf601647a6a315e661d2285.sample"]
+source_file="res://audio/voice/radio/critical.wav"
+dest_files=["res://.godot/imported/critical.wav-4bbbd9d90e6ea02ac4a221a31252fd67.sample"]
 
 [params]
 

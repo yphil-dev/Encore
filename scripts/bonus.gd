@@ -162,35 +162,47 @@ func _ready() -> void:
 
 		_model_holder.add_child(inst)
 
-	# 2. Translucent energy bubble tinted to radar_color
+	var shared_meshes: Dictionary = Engine.get_meta(&"_cached_bonus_meshes", {}) as Dictionary
+	if shared_meshes.is_empty():
+		var base_sph := SphereMesh.new()
+		base_sph.radius = 5.4
+		base_sph.height = 10.8
+		base_sph.radial_segments = 20
+		base_sph.rings = 12
+		var base_torus := TorusMesh.new()
+		base_torus.inner_radius = 5.5
+		base_torus.outer_radius = 5.85
+		base_torus.rings = 24
+		base_torus.ring_segments = 6
+		shared_meshes = { "sph": base_sph, "torus": base_torus }
+		Engine.set_meta(&"_cached_bonus_meshes", shared_meshes)
+
+	var mat_cache: Dictionary = Engine.get_meta(&"_cached_bonus_mats", {}) as Dictionary
+	var pair: Dictionary = mat_cache.get(bonus_type, {}) as Dictionary
+	if pair.is_empty():
+		var b_mat := StandardMaterial3D.new()
+		b_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		b_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		b_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		b_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		b_mat.albedo_color = Color(bubble_color.r, bubble_color.g, bubble_color.b, 0.22)
+
+		var r_mat := StandardMaterial3D.new()
+		r_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		r_mat.albedo_color = bubble_color
+
+		pair = { "bubble": b_mat, "ring": r_mat }
+		mat_cache[bonus_type] = pair
+		Engine.set_meta(&"_cached_bonus_mats", mat_cache)
+
 	_bubble_mesh = MeshInstance3D.new()
-	var sph := SphereMesh.new()
-	sph.radius = 5.4
-	sph.height = 10.8
-	sph.radial_segments = 20
-	sph.rings = 12
-	var b_mat := StandardMaterial3D.new()
-	b_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	b_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	b_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	b_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	b_mat.albedo_color = Color(bubble_color.r, bubble_color.g, bubble_color.b, 0.22)
-	sph.material = b_mat
-	_bubble_mesh.mesh = sph
+	_bubble_mesh.mesh = shared_meshes["sph"] as SphereMesh
+	_bubble_mesh.material_override = pair["bubble"] as StandardMaterial3D
 	add_child(_bubble_mesh)
 
-	# 3. Crisp outer vector ring
 	_ring_mesh = MeshInstance3D.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = 5.5
-	torus.outer_radius = 5.85
-	torus.rings = 24
-	torus.ring_segments = 6
-	var r_mat := StandardMaterial3D.new()
-	r_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	r_mat.albedo_color = bubble_color
-	torus.material = r_mat
-	_ring_mesh.mesh = torus
+	_ring_mesh.mesh = shared_meshes["torus"] as TorusMesh
+	_ring_mesh.material_override = pair["ring"] as StandardMaterial3D
 	add_child(_ring_mesh)
 
 

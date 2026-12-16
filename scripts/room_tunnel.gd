@@ -737,12 +737,16 @@ func _append_escape_edge(edges: Array[Transform3D], a: Vector3, b: Vector3) -> v
 			_append_edge(edges, a if a_dist > 0.0 else b, boundary)
 
 
+static var _cached_beam_shader: Shader = null
+static var _cached_sheen_shader: Shader = null
+
 func _build_escape_beam(color: Color) -> void:
 	if _escape_normal.is_zero_approx():
 		return
 	var length := _cell_size * 2.2
-	var shader := Shader.new()
-	shader.code = """
+	if _cached_beam_shader == null:
+		_cached_beam_shader = Shader.new()
+		_cached_beam_shader.code = """
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
 uniform vec4 tint : source_color;
@@ -760,9 +764,9 @@ void fragment() {
 }
 """
 	var material := ShaderMaterial.new()
-	material.shader = shader
-	material.set_shader_parameter("tint", color.lerp(Color(0.72, 0.96, 1.0), 0.55))
-	material.set_shader_parameter("beam_length", length)
+	material.shader = _cached_beam_shader
+	material.set_shader_parameter(&"tint", color.lerp(Color(0.72, 0.96, 1.0), 0.55))
+	material.set_shader_parameter(&"beam_length", length)
 	var box := BoxMesh.new()
 	box.size = Vector3(_cell_size, _cell_size, length)
 	box.material = material
@@ -776,8 +780,9 @@ void fragment() {
 	beam.transform = Transform3D(hatch_basis, _escape_center + inward * (length * 0.5))
 	add_child(beam)
 
-	var sheen_shader := Shader.new()
-	sheen_shader.code = """
+	if _cached_sheen_shader == null:
+		_cached_sheen_shader = Shader.new()
+		_cached_sheen_shader.code = """
 shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never;
 uniform float pulse : hint_range(0.0, 1.0) = 0.0;
@@ -797,7 +802,7 @@ void fragment() {
 }
 """
 	_hatch_sheen = ShaderMaterial.new()
-	_hatch_sheen.shader = sheen_shader
+	_hatch_sheen.shader = _cached_sheen_shader
 	var opening := QuadMesh.new()
 	opening.size = Vector2.ONE * _cell_size
 	opening.material = _hatch_sheen
@@ -992,9 +997,12 @@ func _build_vertex_edges(edges: Array[Transform3D]) -> void:
 	add_child(edge_instance)
 
 
+static var _cached_vertex_shader: Shader = null
+
 func _make_vertex_material(vertex_color: Color) -> ShaderMaterial:
-	var shader := Shader.new()
-	shader.code = """
+	if _cached_vertex_shader == null:
+		_cached_vertex_shader = Shader.new()
+		_cached_vertex_shader.code = """
 shader_type spatial;
 render_mode unshaded, cull_disabled, blend_add, depth_draw_never;
 
@@ -1018,9 +1026,9 @@ void fragment() {
 }
 """
 	var material := ShaderMaterial.new()
-	material.shader = shader
-	material.set_shader_parameter("vertex_color", Color(vertex_color.r, vertex_color.g, vertex_color.b, 1.0))
-	material.set_shader_parameter("fade_start", EDGE_FADE_START)
-	material.set_shader_parameter("fade_end", EDGE_FADE_END)
-	material.set_shader_parameter("minimum_visibility", EDGE_MIN_VISIBILITY)
+	material.shader = _cached_vertex_shader
+	material.set_shader_parameter(&"vertex_color", Color(vertex_color.r, vertex_color.g, vertex_color.b, 1.0))
+	material.set_shader_parameter(&"fade_start", EDGE_FADE_START)
+	material.set_shader_parameter(&"fade_end", EDGE_FADE_END)
+	material.set_shader_parameter(&"minimum_visibility", EDGE_MIN_VISIBILITY)
 	return material

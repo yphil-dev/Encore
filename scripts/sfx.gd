@@ -26,11 +26,6 @@ var _victory_music_player: AudioStreamPlayer = null
 @export_range(0.05, 0.5, 0.05) var laser_pulse_width: float = 0.45
 @export_range(0.1, 1.0, 0.05) var laser_gain: float = 0.85
 
-const VOICE_SOUNDS := [
-	"life", "regenerate", "missiles", "homing_missiles", "shield", "blast", "turret",
-	"voice_laser", "voice_enemy_locked", "liberate_the_octos"
-]
-
 const ENGINE_HUM_MAX_VOLUME_DB: float = -10.0 # Adjust engine hum loudness here (-40.0 = quiet, -12.0 = loud)
 const VICTORY_STOP_DURATION: float = 2.11
 const SAMPLE_RATE := 16000
@@ -45,7 +40,6 @@ var _players: Array[AudioStreamPlayer] = []
 var _next_player: int = 0
 
 var _engine_player: AudioStreamPlayer
-var _dry_fire_player: AudioStreamPlayer
 var _final_explosion_player: AudioStreamPlayer = null
 var _isolated_stop_player: AudioStreamPlayer3D = null
 var _isolated_stop_active: bool = false
@@ -126,23 +120,23 @@ func _ready() -> void:
 	if ResourceLoader.exists("res://audio/breach_explosion.wav"):
 		_sounds["breach_explosion"] = load("res://audio/breach_explosion.wav")
 
-	if ResourceLoader.exists("res://audio/critical.wav"):
-		_sounds["critical"] = load("res://audio/critical.wav")
+	if ResourceLoader.exists("res://audio/voice/radio/critical.wav"):
+		_sounds["critical"] = load("res://audio/voice/radio/critical.wav")
 
 	if ResourceLoader.exists("res://audio/encore.wav"):
 		_sounds["encore"] = load("res://audio/encore.wav")
 
-	if ResourceLoader.exists("res://audio/life.wav"):
-		_sounds["life"] = load("res://audio/life.wav")
+	if ResourceLoader.exists("res://audio/voice/radio/life.wav"):
+		_sounds["life"] = load("res://audio/voice/radio/life.wav")
 
-	if ResourceLoader.exists("res://audio/missiles.wav"):
-		_sounds["missiles"] = load("res://audio/missiles.wav")
+	if ResourceLoader.exists("res://audio/voice/radio/missiles.wav"):
+		_sounds["missiles"] = load("res://audio/voice/radio/missiles.wav")
 
-	if ResourceLoader.exists("res://audio/homing_missiles.wav"):
-		_sounds["homing_missiles"] = load("res://audio/homing_missiles.wav")
+	if ResourceLoader.exists("res://audio/voice/radio/homing_missiles.wav"):
+		_sounds["homing_missiles"] = load("res://audio/voice/radio/homing_missiles.wav")
 
-	if ResourceLoader.exists("res://audio/empty.ogg"):
-		_sounds["dry_fire"] = load("res://audio/empty.ogg")
+	if ResourceLoader.exists("res://audio/empty.wav"):
+		_sounds["dry_fire"] = load("res://audio/empty.wav")
 
 	if ResourceLoader.exists("res://audio/shield.wav"):
 		_sounds["shield"] = load("res://audio/shield.wav")
@@ -150,8 +144,8 @@ func _ready() -> void:
 	if ResourceLoader.exists("res://audio/voice/radio/regenerate.wav"):
 		_sounds["regenerate"] = load("res://audio/voice/radio/regenerate.wav")
 
-	if ResourceLoader.exists("res://audio/blast.wav"):
-		_sounds["blast"] = load("res://audio/blast.wav")
+	if ResourceLoader.exists("res://audio/voice/radio/blast.wav"):
+		_sounds["blast"] = load("res://audio/voice/radio/blast.wav")
 
 	if ResourceLoader.exists("res://audio/voice/radio/turret.wav"):
 		_sounds["turret"] = load("res://audio/voice/radio/turret.wav")
@@ -171,17 +165,11 @@ func _ready() -> void:
 	if ResourceLoader.exists("res://audio/lights_out.wav"):
 		_sounds["lights_out"] = load("res://audio/lights_out.wav")
 
-	if ResourceLoader.exists("res://audio/bonus.ogg"):
-		var bonus_stream := load("res://audio/bonus.ogg")
-		if bonus_stream is AudioStreamOggVorbis:
-			(bonus_stream as AudioStreamOggVorbis).loop = false
-		_sounds["bonus"] = bonus_stream
+	if ResourceLoader.exists("res://audio/bonus.wav"):
+		_sounds["bonus"] = load("res://audio/bonus.wav")
 
-	if ResourceLoader.exists("res://audio/explosion.ogg"):
-		var blast_boom := load("res://audio/explosion.ogg")
-		if blast_boom is AudioStreamOggVorbis:
-			(blast_boom as AudioStreamOggVorbis).loop = false
-		_sounds["blast_boom"] = blast_boom
+	if ResourceLoader.exists("res://audio/explosion.wav"):
+		_sounds["blast_boom"] = load("res://audio/explosion.wav")
 
 	if ResourceLoader.exists("res://audio/enemies/deployed.wav"):
 		_sounds["deployed_suffix"] = load("res://audio/enemies/deployed.wav")
@@ -194,20 +182,11 @@ func _ready() -> void:
 		if ResourceLoader.exists(enemy_path):
 			_sounds["voice_" + enemy_name] = load(enemy_path)
 
-	if ResourceLoader.exists("res://audio/locked.wav"):
-		_sounds["voice_enemy_locked"] = load("res://audio/locked.wav")
+	if ResourceLoader.exists("res://audio/voice/radio/locked.wav"):
+		_sounds["target_locked"] = load("res://audio/voice/radio/locked.wav")
 
 	if ResourceLoader.exists("res://audio/voice/radio/liberate_the_octos.wav"):
 		_sounds["liberate_the_octos"] = load("res://audio/voice/radio/liberate_the_octos.wav")
-
-	_dry_fire_player = AudioStreamPlayer.new()
-	_dry_fire_player.bus = &"SFX"
-	add_child(_dry_fire_player)
-	if ResourceLoader.exists("res://audio/empty.ogg"):
-		var empty_stream := load("res://audio/empty.ogg")
-		if empty_stream is AudioStreamOggVorbis:
-			(empty_stream as AudioStreamOggVorbis).loop = false
-		_dry_fire_player.stream = empty_stream
 
 	# Continuous bubbly propeller / thruster loop
 	_engine_player = AudioStreamPlayer.new()
@@ -218,11 +197,6 @@ func _ready() -> void:
 	_engine_player.volume_db = ENGINE_HUM_MAX_VOLUME_DB - 6.0
 	play_level_music(GameData.current_level)
 	GameData.apply_audio_prefs()
-
-
-func _enable_loop(stream: AudioStream) -> void:
-	if stream is AudioStreamOggVorbis:
-		(stream as AudioStreamOggVorbis).loop = true
 
 
 func set_music_speed(current_speed: float, max_speed: float) -> void:
@@ -245,7 +219,6 @@ func _create_level_stems(level: int, initial_db: float) -> Array[AudioStreamPlay
 		if ResourceLoader.exists(path):
 			var stream := load(path) as AudioStream
 			if stream:
-				_enable_loop(stream)
 				player.stream = stream
 		if player.stream == null:
 			if clamped_level == 0:
@@ -403,17 +376,7 @@ func set_music_enabled(enabled: bool) -> void:
 func play(sound_name: String, volume_db: float = -4.0, pitch_variance: float = 0.08) -> void:
 	if _isolated_stop_active:
 		return
-	if sound_name == "dry_fire":
-		if is_instance_valid(_dry_fire_player) and _dry_fire_player.stream != null:
-			_dry_fire_player.volume_db = volume_db
-			_dry_fire_player.pitch_scale = 1.0
-			_dry_fire_player.play()
-		return
-
 	if not _sounds.has(sound_name):
-		return
-
-	if voice_muted and sound_name in VOICE_SOUNDS:
 		return
 
 	var p: AudioStreamPlayer = _players[_next_player]
@@ -1776,8 +1739,7 @@ func announce_enemy_deployed(enemy_label: String, world_pos: Vector3 = Vector3.Z
 
 
 func announce_enemy_locked(_enemy_label: String = "") -> void:
-	if _sounds.has("voice_enemy_locked"):
-		play("voice_enemy_locked", 3.0, 0.0)
+	play("target_locked", 3.0, 0.0)
 
 
 func start_adaptive_music(sector_dir: String = "res://audio/music") -> void:

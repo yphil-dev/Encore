@@ -91,6 +91,11 @@ var _mouse_look_delta := Vector2.ZERO
 @onready var wound_left: Marker3D = $player_ship/WoundL
 @onready var wound_right: Marker3D = $player_ship/WoundR
 
+var _turtle_shader_mats: Array[ShaderMaterial] = []
+var _hull_mat_orig_albedo: Color = Color.WHITE
+var _hull_mat_orig_roughness: float = 0.5
+var _hull_mat_orig_metallic: float = 0.0
+
 @export_group("Ship")
 var max_lives: int = GameData.PLAYER_MAX_LIVES
 @export var max_hull: int = 8
@@ -198,8 +203,8 @@ func _ready() -> void:
 	if _laser_halo_cold_material != null:
 		_laser_halo_heat_material = _laser_halo_cold_material.duplicate() as StandardMaterial3D
 		laser_halo.set_surface_override_material(0, _laser_halo_heat_material)
-	# Keep "laser" locked on Level 1 until the post-intro grant_weapon_bonus("laser", true) triggers;
-	# on later levels (2+), ensure it is already unlocked silently.
+		# Keep "laser" locked on Level 1 until the post-intro grant_weapon_bonus("laser", true) triggers;
+		# on later levels (2+), ensure it is already unlocked silently.
 	if GameData.current_level > 1:
 		grant_weapon_bonus("laser", false)
 
@@ -224,6 +229,7 @@ func _ready() -> void:
 	if not is_instance_valid(hull_mi):
 		hull_mi = get_node_or_null("player_ship/Hull") as MeshInstance3D
 	if is_instance_valid(hull_mi):
+		_bake_rest_pose_uv2(hull_mi)
 		for surf_idx in range(hull_mi.get_surface_override_material_count()):
 			var active_mat := hull_mi.get_active_material(surf_idx) as StandardMaterial3D
 			if active_mat != null and active_mat.resource_path.ends_with("Exhaust.tres"):
@@ -238,10 +244,10 @@ func _ready() -> void:
 			_anim_player.play(&"Fly", -1.0, fly_animation.length / 1.65)
 		else:
 			_anim_tree.active = true
-	_init_hit_burst()
-	_init_shield_visual()
-	_init_hull_damage_smoke()
-	_update_hull_damage_state()
+			_init_hit_burst()
+			_init_shield_visual()
+			_init_hull_damage_smoke()
+			_update_hull_damage_state()
 
 	_build_reticle()
 	_init_laser_bolt_resources()
@@ -281,6 +287,28 @@ func _get_pad_stick_axes() -> Vector2:
 	if absf(stick_y) < 0.15:
 		stick_y = 0.0
 	return Vector2(-stick_x, -stick_y)
+
+
+func _bake_rest_pose_uv2(mi: MeshInstance3D) -> void:
+	var src_mesh := mi.mesh
+	if src_mesh == null:
+		return
+	var baked_mesh := ArrayMesh.new()
+	for s in range(src_mesh.get_surface_count()):
+		var arrays := src_mesh.surface_get_arrays(s)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var uv2 := PackedVector2Array()
+		uv2.resize(verts.size())
+		for i in range(verts.size()):
+			# Pack X + Y*0.37 and Z + Y*0.73 into UV2 for seam-free 2D projection
+			var v := verts[i]
+			uv2[i] = Vector2(v.x + v.y * 0.37, v.z + v.y * 0.73)
+		arrays[Mesh.ARRAY_TEX_UV2] = uv2
+		baked_mesh.add_surface_from_arrays(src_mesh.surface_get_primitive_type(s), arrays)
+		var mat := src_mesh.surface_get_material(s)
+		if mat != null:
+			baked_mesh.surface_set_material(s, mat)
+	mi.mesh = baked_mesh
 
 
 func _physics_process(delta: float) -> void:

@@ -31,6 +31,9 @@ const VICTORY_SEQUENCE_SCRIPT := preload("res://scripts/victory_sequence.gd")
 
 var _lattice_collapsed: bool = false
 
+var _hud: Node = null
+var _last_lattice_count: int = -1
+
 var _enemy_scene: PackedScene
 var _player: Node3D
 var enemy_deploy_interval: float = 4.5
@@ -126,12 +129,18 @@ func _process(delta: float) -> void:
 
 	var room_cap := _get_room_capacity()
 	var active_count := _occupied.size()
-	var hud := get_tree().current_scene.get_node_or_null("GameHUD")
-	if is_instance_valid(hud) and hud.has_method("update_lattice_density"):
-		hud.update_lattice_density(active_count, room_cap)
+	if active_count != _last_lattice_count:
+		_last_lattice_count = active_count
+		if _hud == null:
+			_hud = get_tree().current_scene.get_node_or_null("GameHUD")
+		if is_instance_valid(_hud):
+			if _hud.has_method("update_lattice_density"):
+				_hud.update_lattice_density(active_count, room_cap)
 
-	if active_count >= room_cap and not _lattice_collapsed and not _level_completing:
-		_trigger_structural_collapse()
+	if active_count >= room_cap:
+		if not _lattice_collapsed:
+			if not _level_completing:
+				_trigger_structural_collapse()
 
 
 # DEBUG
@@ -277,8 +286,10 @@ func _get_room_capacity() -> int:
 
 func _make_wobble_material(col: Color) -> ShaderMaterial:
 	var smat := ShaderMaterial.new()
-	var sh := Shader.new()
-	sh.code = """
+	var sh: Shader = Engine.get_meta(&"_cached_grid_wobble_shader", null) as Shader
+	if sh == null:
+		sh = Shader.new()
+		sh.code = """
 shader_type spatial;
 render_mode unshaded, cull_disabled, blend_mix;
 uniform vec4 tint : source_color = vec4(0.68, 0.25, 1.0, 0.8);
@@ -301,8 +312,9 @@ void fragment() {
 	ALPHA = tint.a;
 }
 """
+		Engine.set_meta(&"_cached_grid_wobble_shader", sh)
 	smat.shader = sh
-	smat.set_shader_parameter("tint", col)
+	smat.set_shader_parameter(&"tint", col)
 	_wobbly_wall_mats.append(smat)
 	return smat
 

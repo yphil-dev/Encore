@@ -108,12 +108,14 @@ func setup_beam(p_key: String, p_target_pos: Vector3, p_axis: Vector3, p_length:
 	_spawn_warning(bool(GameData.get_level_data().get("pillar_spawn_warning_visual", true)))
 
 
+static var _cached_pillar_wobble_shader: Shader = null
+
 func _make_pillar_wobble_mat(col: Color) -> ShaderMaterial:
-	var smat := ShaderMaterial.new()
-	var sh := Shader.new()
-	sh.code = """
+	if _cached_pillar_wobble_shader == null:
+		_cached_pillar_wobble_shader = Shader.new()
+		_cached_pillar_wobble_shader.code = """
 shader_type spatial;
-render_mode unshaded;
+render_mode blend_mix, depth_draw_opaque, cull_disabled, unshaded;
 uniform vec4 tint : source_color = vec4(0.68, 0.25, 1.0, 1.0);
 uniform float wobble_amount : hint_range(0.0, 1.0) = 1.0;
 uniform float wobble_speed = 1.0;
@@ -133,10 +135,11 @@ void fragment() {
 	ALBEDO = tint.rgb;
 }
 """
-	smat.shader = sh
-	smat.set_shader_parameter("tint", col)
-	smat.set_shader_parameter("wobble_amount", 1.0)
-	smat.set_shader_parameter("wobble_speed", 1.0)
+	var smat := ShaderMaterial.new()
+	smat.shader = _cached_pillar_wobble_shader
+	smat.set_shader_parameter(&"tint", col)
+	smat.set_shader_parameter(&"wobble_amount", 1.0)
+	smat.set_shader_parameter(&"wobble_speed", 1.0)
 	return smat
 
 
@@ -589,8 +592,10 @@ func _deploy_enemy() -> void:
 
 	var beam_length := 42.0
 	var beam_mat := ShaderMaterial.new()
-	var beam_shader := Shader.new()
-	beam_shader.code = """
+	var _cached_port_beam_shader: Shader = Engine.get_meta(&"_cached_port_beam_shader", null) as Shader
+	if _cached_port_beam_shader == null:
+		_cached_port_beam_shader = Shader.new()
+		_cached_port_beam_shader.code = """
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
 uniform vec4 beam_color : source_color;
@@ -608,10 +613,8 @@ void fragment() {
 	ALPHA = beam_alpha * axial_fade;
 }
 """
-	beam_mat.shader = beam_shader
-	beam_mat.set_shader_parameter("beam_color", _settled_color)
-	beam_mat.set_shader_parameter("beam_alpha", 0.0)
-	beam_mat.set_shader_parameter("beam_length", beam_length)
+	Engine.set_meta(&"_cached_port_beam_shader", _cached_port_beam_shader)
+	beam_mat.shader = _cached_port_beam_shader
 
 	var beam_root := Node3D.new()
 	beam_root.position.z = 0.08
@@ -758,46 +761,63 @@ void fragment() {
 
 
 func _spawn_glass_shards(hit_pos: Vector3) -> void:
-	var root := Node3D.new()
-	get_tree().current_scene.add_child(root)
-	root.global_position = hit_pos
-
+	const SHARD_COUNT := 30
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mat.albedo_color = Color(0.75, 0.96, 1.0, 0.85)
 
-	var spread := cell_size * 0.45
-	var shards := Array()
-	for i in range(30):
-		var mi := MeshInstance3D.new()
-		var quad := QuadMesh.new()
-		var s := randf_range(4.5, 10.0)
-		quad.size = Vector2(s, s)
-		quad.material = mat
-		mi.mesh = quad
-		root.add_child(mi)
-		mi.position = Vector3(randf_range(-spread, spread), randf_range(-spread, spread), randf_range(-spread, spread))
-		mi.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
-		var vel := Vector3(randf_range(-1, 1), randf_range(-0.4, 0.9), randf_range(-1, 1)).normalized() * randf_range(28.0, 68.0)
-		var spin := Vector3(randf_range(-8, 8), randf_range(-8, 8), randf_range(-8, 8))
-		shards.append({ "n": mi, "v": vel, "s": spin })
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1.0, 1.0)
+	quad.material = mat
 
-	var tw := root.create_tween()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = quad
+	mm.instance_count = SHARD_COUNT
+
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	get_tree().current_scene.add_child(mmi)
+	mmi.global_position = hit_pos
+
+	var spread := cell_size * 0.45
+	var positions: Array[Vector3] = []
+	var velocities: Array[Vector3] = []
+	var rotations: Array[Vector3] = []
+	var spins: Array[Vector3] = []
+	var sizes: Array[float] = []
+
+	for i in range(SHARD_COUNT):
+		var p := Vector3(randf_range(-spread, spread), randf_range(-spread, spread), randf_range(-spread, spread))
+		var r := Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
+		var sz := randf_range(4.5, 10.0)
+		positions.append(p)
+		velocities.append(Vector3(randf_range(-1, 1), randf_range(-0.4, 0.9), randf_range(-1, 1)).normalized() * randf_range(28.0, 68.0))
+		rotations.append(r)
+		spins.append(Vector3(randf_range(-8, 8), randf_range(-8, 8), randf_range(-8, 8)))
+		sizes.append(sz)
+		mm.set_instance_transform(i, Transform3D(Basis.from_euler(r).scaled(Vector3.ONE * sz), p))
+
+	var tw := mmi.create_tween()
 	tw.tween_method(func(t: float) -> void:
+		if not is_instance_valid(mmi):
+			return
 		mat.albedo_color.a = lerpf(0.9, 0.0, pow(t, 1.4))
-		for item in shards:
-			var n: MeshInstance3D = item.get("n")
-			if is_instance_valid(n):
-				var v: Vector3 = item.get("v")
-				n.position += v * 0.016
-				v.y -= 24.0 * 0.016
-				item.set("v", v)
-				n.rotation += item.get("s") * 0.016
-				n.scale = Vector3.ONE * lerpf(1.0, 0.25, t)
+		var scale_mult := lerpf(1.0, 0.25, t)
+		for i in range(SHARD_COUNT):
+			var v := velocities[i]
+			var p := positions[i] + v * 0.016
+			v.y -= 24.0 * 0.016
+			var r := rotations[i] + spins[i] * 0.016
+			velocities[i] = v
+			positions[i] = p
+			rotations[i] = r
+			mm.set_instance_transform(i, Transform3D(Basis.from_euler(r).scaled(Vector3.ONE * (sizes[i] * scale_mult)), p))
 	, 0.0, 1.0, 1.25)
-	tw.tween_callback(root.queue_free)
+	tw.tween_callback(mmi.queue_free)
+
 
 func _build_wireframe() -> ImmediateMesh:
 	var imm := ImmediateMesh.new()

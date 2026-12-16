@@ -235,24 +235,30 @@ func _random_air_pos(min_y: float = 8.0, max_y: float = 65.0) -> Vector3:
 
 
 func _spawn_exos() -> void:
-	var wire_shader := Shader.new()
-	wire_shader.code = EXO_WIRE_SHADER_CODE
+	var wire_shader: Shader = Engine.get_meta(&"_cached_exo_wire_shader", null) as Shader
+	if wire_shader == null:
+		wire_shader = Shader.new()
+		wire_shader.code = EXO_WIRE_SHADER_CODE
+		Engine.set_meta(&"_cached_exo_wire_shader", wire_shader)
 
-	var orb_shader := Shader.new()
-	orb_shader.code = CORE_ORB_SHADER_CODE
+	var orb_shader: Shader = Engine.get_meta(&"_cached_exo_orb_shader", null) as Shader
+	if orb_shader == null:
+		orb_shader = Shader.new()
+		orb_shader.code = CORE_ORB_SHADER_CODE
+		Engine.set_meta(&"_cached_exo_orb_shader", orb_shader)
 
 	var lvl_data: Dictionary = GameData.get_level_data()
 	var exo_profile: Dictionary = GameData.get_exo_profile()
 	var shared_wire_material := ShaderMaterial.new()
 	shared_wire_material.shader = wire_shader
-	shared_wire_material.set_shader_parameter("base_wire_color", exo_profile.get("base_wire_color", Color(0.03, 0.28, 0.42, 1.0)))
-	shared_wire_material.set_shader_parameter("pulse_color", exo_profile.get("pulse_color", Color(0.28, 0.85, 1.0, 1.0)))
-	shared_wire_material.set_shader_parameter("void_fog_color", exo_profile.get("void_fog_color", Color(0.01, 0.04, 0.06, 1.0)))
+	shared_wire_material.set_shader_parameter(&"base_wire_color", exo_profile.get("base_wire_color", Color(0.03, 0.28, 0.42, 1.0)))
+	shared_wire_material.set_shader_parameter(&"pulse_color", exo_profile.get("pulse_color", Color(0.28, 0.85, 1.0, 1.0)))
+	shared_wire_material.set_shader_parameter(&"void_fog_color", exo_profile.get("void_fog_color", Color(0.01, 0.04, 0.06, 1.0)))
 
 	var shared_orb_material := ShaderMaterial.new()
 	shared_orb_material.shader = orb_shader
-	shared_orb_material.set_shader_parameter("core_color", exo_profile.get("core_color", Color(1.0, 0.94, 0.82, 1.0)))
-	shared_orb_material.set_shader_parameter("halo_color", exo_profile.get("halo_color", Color(1.0, 0.24, 0.05, 1.0)))
+	shared_orb_material.set_shader_parameter(&"core_color", exo_profile.get("core_color", Color(1.0, 0.94, 0.82, 1.0)))
+	shared_orb_material.set_shader_parameter(&"halo_color", exo_profile.get("halo_color", Color(1.0, 0.24, 0.05, 1.0)))
 
 	var exo_hit_points := int(exo_profile.get("hit_points", 1))
 	var total_to_spawn: int = int(lvl_data.get("exo_density", exo_count))

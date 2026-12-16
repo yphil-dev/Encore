@@ -547,11 +547,48 @@ func _find_player() -> Node3D:
 
 func _get_swim_thrust() -> float:
 	var base_t := fmod(_phase, 1.0)
-	return sin(((base_t - 0.42) / 0.26) * PI) if base_t >= 0.42 and base_t <= 0.68 else 0.0
+	if base_t >= 0.42:
+		if base_t <= 0.68:
+			return sin(((base_t - 0.42) / 0.26) * PI)
+	return 0.0
+
+
+static var _cached_cam: Camera3D = null
+
+
+func _get_anim_step_multiplier() -> int:
+	if _escaping_tunnel:
+		return 1
+	if not is_trapped:
+		return 1
+	if not is_instance_valid(_cached_cam):
+		var vp := get_viewport()
+		_cached_cam = vp.get_camera_3d() if vp != null else null
+	if not is_instance_valid(_cached_cam):
+		return 2
+	var to_octo := global_position - _cached_cam.global_position
+	var dist_sq := to_octo.length_squared()
+	if dist_sq > 130.0 * 130.0:
+		return 0
+	if to_octo.dot(-_cached_cam.global_transform.basis.z) < -4.0:
+		return 0
+	if dist_sq > 55.0 * 55.0:
+		return 4
+	return 2
 
 
 func _animate_trapped(delta: float, swim_blend: float = 0.0) -> float:
+	var step := _get_anim_step_multiplier()
+	if step == 0:
+		return _get_swim_thrust()
+	if step > 1:
+		if ((Engine.get_physics_frames() + get_instance_id()) % step) != 0:
+			return _get_swim_thrust()
+
+	var eff_delta := delta * float(step)
 	var vertical_drag := clampf(-_head_vel.y / maxf(1.0, cage_radius * 1.5), -1.0, 1.0)
+	var do_swim := swim_blend > 0.001
+	var blend_k := clampf(eff_delta * 1.1, 0.0, 1.0)
 
 	for s_idx in range(_skeletons.size()):
 		var skel := _skeletons[s_idx]
@@ -561,67 +598,81 @@ func _animate_trapped(delta: float, swim_blend: float = 0.0) -> float:
 		var twists: Array = _twist_axes[skel]
 		var brain: Dictionary = _arm_brains[s_idx]
 		var bone_count := skel.get_bone_count()
-		var count := float(maxi(1, bone_count))
+		var inv_count := 1.0 / float(maxi(1, bone_count))
 
-		brain["timer"] = float(brain["timer"]) - delta
-		if float(brain["timer"]) <= 0.0:
-			brain["timer"] = _rng.randf_range(1.6, 3.6)
-			brain["target_speed"] = _rng.randf_range(0.38, 0.68)
-			brain["target_spread"] = _rng.randf_range(0.18, 0.44)
+		var b_timer: float = float(brain["timer"]) - eff_delta
+		var b_speed: float = float(brain["speed"])
+		var b_target_speed: float = float(brain["target_speed"])
+		var b_spread: float = float(brain["spread"])
+		var b_target_spread: float = float(brain["target_spread"])
 
-		brain["speed"] = lerpf(float(brain["speed"]), float(brain["target_speed"]), delta * 1.1)
-		brain["spread"] = lerpf(float(brain["spread"]), float(brain["target_spread"]), delta * 1.1)
-		brain["phase"] = float(brain["phase"]) + delta * float(brain["speed"]) * TAU
-		brain["sway_phase"] = float(brain["sway_phase"]) + delta * float(brain["speed"]) * 0.79 * TAU
-		brain["twist_phase"] = float(brain["twist_phase"]) + delta * float(brain["speed"]) * 0.53 * TAU
+		if b_timer <= 0.0:
+			b_timer = _rng.randf_range(1.6, 3.6)
+			b_target_speed = _rng.randf_range(0.38, 0.68)
+			b_target_spread = _rng.randf_range(0.18, 0.44)
 
-		var arm_phase := float(brain["phase"])
-		var sway_phase := float(brain["sway_phase"])
-		var twist_phase := float(brain["twist_phase"])
-		var spread := float(brain["spread"])
-		var wave_amp := float(brain["wave_amp"])
-		var sway_amp := float(brain["sway_amp"])
-		var freq := float(brain["spatial_freq"])
-		var lat_freq := float(brain["lateral_freq"])
-		var amp := _arm_scales[s_idx]
+		b_speed = lerpf(b_speed, b_target_speed, blend_k)
+		b_spread = lerpf(b_spread, b_target_spread, blend_k)
 
-		var arm_t := fmod(_phase + _arm_phases[s_idx] + 1.0, 1.0)
+		var arm_phase: float = float(brain["phase"]) + eff_delta * b_speed * TAU
+		var sway_phase: float = float(brain["sway_phase"]) + eff_delta * b_speed * 0.79 * TAU
+		var twist_phase: float = float(brain["twist_phase"]) + eff_delta * b_speed * 0.53 * TAU
+
+		brain["timer"] = b_timer
+		brain["speed"] = b_speed
+		brain["target_speed"] = b_target_speed
+		brain["spread"] = b_spread
+		brain["target_spread"] = b_target_spread
+		brain["phase"] = arm_phase
+		brain["sway_phase"] = sway_phase
+		brain["twist_phase"] = twist_phase
+
+		var wave_amp: float = float(brain["wave_amp"]) * 0.95
+		var sway_amp: float = float(brain["sway_amp"])
+		var freq_tau: float = TAU * maxf(float(brain["spatial_freq"]), 2.35)
+		var lat_freq_tau: float = TAU * maxf(float(brain["lateral_freq"]), 2.0)
+		var amp: float = _arm_scales[s_idx]
+
 		var bell_open := 0.0
-		if arm_t < 0.42:
-			bell_open = sin((arm_t / 0.42) * PI * 0.5)
-		elif arm_t < 0.64:
-			bell_open = cos(((arm_t - 0.42) / 0.22) * PI * 0.5)
+		var arm_t := 0.0
+		if do_swim:
+			arm_t = fmod(_phase + _arm_phases[s_idx] + 1.0, 1.0)
+			if arm_t < 0.42:
+				bell_open = sin((arm_t / 0.42) * PI * 0.5)
+			elif arm_t < 0.64:
+				bell_open = cos(((arm_t - 0.42) / 0.22) * PI * 0.5)
 
 		var prev_total_radial := 0.0
 		var prev_total_lateral := 0.0
+		var posture_amp := b_spread * 0.22 + vertical_drag * 0.18
 		for b in range(bone_count):
-			var t := float(b) / count
+			var t := float(b) * inv_count
 			var is_passive_tip := (b >= bone_count - 2)
 			var rest_radial := 0.0
 			var rest_lateral := 0.0
 			var axial_twist := 0.0
 
 			if is_passive_tip:
-				# The tips counter-relax rather than initiating a new bend.
 				rest_radial = -prev_total_radial * 0.35
 				rest_lateral = -prev_total_lateral * 0.35
 			else:
-				var drive_envelope := sin(clampf((t + 0.12) / 0.92, 0.0, 1.0) * PI)
-				var s_posture := sin(t * TAU * 1.5) * (spread * 0.22 + vertical_drag * 0.18)
-				var radial_s_wave := sin(arm_phase - t * TAU * maxf(freq, 2.35)) * (wave_amp * 0.95) * drive_envelope * amp
-				var lateral_s_wave := (
-					cos(sway_phase - t * TAU * maxf(lat_freq, 2.0)) * (sway_amp * 0.9)
-					+ sin(sway_phase * 1.35 - t * TAU * 3.1) * (sway_amp * 0.35)
-				) * drive_envelope * amp
-				rest_radial = s_posture + radial_s_wave
-				rest_lateral = lateral_s_wave
-				axial_twist = sin(twist_phase - t * TAU * 1.8) * 0.15 * drive_envelope
+				var drive_env := sin(clampf((t + 0.12) / 0.92, 0.0, 1.0) * PI) * amp
+				rest_radial = sin(t * TAU * 1.5) * posture_amp + sin(arm_phase - t * freq_tau) * wave_amp * drive_env
+				rest_lateral = (
+					cos(sway_phase - t * lat_freq_tau) * (sway_amp * 0.9)
+					+ sin(sway_phase * 1.35 - t * 19.477874) * (sway_amp * 0.35)
+				) * drive_env
+				axial_twist = sin(twist_phase - t * 11.309734) * 0.15 * (drive_env / maxf(amp, 0.001))
 
 			prev_total_radial = rest_radial
 			prev_total_lateral = rest_lateral
-			var swim_radial := 0.0
-			var swim_lateral := 0.0
-			if swim_blend > 0.001:
+
+			var final_radial := rest_radial
+			var final_lateral := rest_lateral
+			var final_twist := axial_twist
+			if do_swim:
+				var swim_radial := 0.0
+				var swim_lateral := 0.0
 				if is_passive_tip:
 					swim_radial = -prev_total_radial * 0.3
 					swim_lateral = -prev_total_lateral * 0.3
@@ -630,10 +681,10 @@ func _animate_trapped(delta: float, swim_blend: float = 0.0) -> float:
 					var s_wave := sin((arm_t * 2.0 - t * 2.1) * TAU) * 0.14 * (0.4 + bell_open * 0.6) * amp
 					swim_radial = scoop_s + s_wave
 					swim_lateral = cos((arm_t * 2.0 - t * 2.1 + 0.25) * TAU) * 0.06 * (0.35 + bell_open * 0.65) * 0.95
+				final_radial = lerpf(rest_radial, swim_radial, swim_blend)
+				final_lateral = lerpf(rest_lateral, swim_lateral, swim_blend)
+				final_twist = lerpf(axial_twist, 0.0, swim_blend)
 
-			var final_radial := lerpf(rest_radial, swim_radial, swim_blend)
-			var final_lateral := lerpf(rest_lateral, swim_lateral, swim_blend)
-			var final_twist := lerpf(axial_twist, 0.0, swim_blend)
 			var bend := (
 				Quaternion(hinges[b] as Vector3, final_radial)
 				* Quaternion(sways[b] as Vector3, final_lateral)

@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://bakkb6lgbgcjb"
-path="res://.godot/imported/life.wav-cd70750ca364ca3ac6ff875c6027cc82.sample"
+uid="uid://dfhf53d4cnc8"
+path="res://.godot/imported/life.wav-1e74c173df362003dee862b82ac96493.sample"
 
 [deps]
 
-source_file="res://audio/life.wav"
-dest_files=["res://.godot/imported/life.wav-cd70750ca364ca3ac6ff875c6027cc82.sample"]
+source_file="res://audio/voice/radio/life.wav"
+dest_files=["res://.godot/imported/life.wav-1e74c173df362003dee862b82ac96493.sample"]
 
 [params]
 

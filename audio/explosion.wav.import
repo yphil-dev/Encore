@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://bumijfjnbm78c"
-path="res://.godot/imported/missiles.wav-fe7d95eb1bc8f54620c223a08597141d.sample"
+uid="uid://cr4q46qfs5kka"
+path="res://.godot/imported/explosion.wav-0707ec12f62a9d18c58097af49e20ddc.sample"
 
 [deps]
 
-source_file="res://audio/missiles.wav"
-dest_files=["res://.godot/imported/missiles.wav-fe7d95eb1bc8f54620c223a08597141d.sample"]
+source_file="res://audio/explosion.wav"
+dest_files=["res://.godot/imported/explosion.wav-0707ec12f62a9d18c58097af49e20ddc.sample"]
 
 [params]
 
