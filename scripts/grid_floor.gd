@@ -286,7 +286,10 @@ func _get_room_capacity() -> int:
 
 func _make_wobble_material(col: Color) -> ShaderMaterial:
 	var smat := ShaderMaterial.new()
-	var sh: Shader = Engine.get_meta(&"_cached_grid_wobble_shader", null) as Shader
+	var cache_owner := get_tree().current_scene
+	if not is_instance_valid(cache_owner):
+		cache_owner = self
+	var sh: Shader = cache_owner.get_meta(&"_cached_grid_wobble_shader") as Shader if cache_owner.has_meta(&"_cached_grid_wobble_shader") else null
 	if sh == null:
 		sh = Shader.new()
 		sh.code = """
@@ -312,7 +315,7 @@ void fragment() {
 	ALPHA = tint.a;
 }
 """
-		Engine.set_meta(&"_cached_grid_wobble_shader", sh)
+		cache_owner.set_meta(&"_cached_grid_wobble_shader", sh)
 	smat.shader = sh
 	smat.set_shader_parameter(&"tint", col)
 	_wobbly_wall_mats.append(smat)

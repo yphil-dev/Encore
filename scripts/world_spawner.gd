@@ -235,17 +235,18 @@ func _random_air_pos(min_y: float = 8.0, max_y: float = 65.0) -> Vector3:
 
 
 func _spawn_exos() -> void:
-	var wire_shader: Shader = Engine.get_meta(&"_cached_exo_wire_shader", null) as Shader
+	var scene := get_tree().current_scene
+	var wire_shader: Shader = scene.get_meta(&"_cached_exo_wire_shader") as Shader if scene.has_meta(&"_cached_exo_wire_shader") else null
 	if wire_shader == null:
 		wire_shader = Shader.new()
 		wire_shader.code = EXO_WIRE_SHADER_CODE
-		Engine.set_meta(&"_cached_exo_wire_shader", wire_shader)
+		scene.set_meta(&"_cached_exo_wire_shader", wire_shader)
 
-	var orb_shader: Shader = Engine.get_meta(&"_cached_exo_orb_shader", null) as Shader
+	var orb_shader: Shader = scene.get_meta(&"_cached_exo_orb_shader") as Shader if scene.has_meta(&"_cached_exo_orb_shader") else null
 	if orb_shader == null:
 		orb_shader = Shader.new()
 		orb_shader.code = CORE_ORB_SHADER_CODE
-		Engine.set_meta(&"_cached_exo_orb_shader", orb_shader)
+		scene.set_meta(&"_cached_exo_orb_shader", orb_shader)
 
 	var lvl_data: Dictionary = GameData.get_level_data()
 	var exo_profile: Dictionary = GameData.get_exo_profile()
@@ -265,7 +266,7 @@ func _spawn_exos() -> void:
 	_exos_total = total_to_spawn
 	_exos_destroyed = 0
 
-	var player_node := get_tree().current_scene.get_node_or_null("PlayerShip") as Node3D
+	var player_node := scene.get_node_or_null("PlayerShip") as Node3D
 	var start_pos := player_node.global_position if is_instance_valid(player_node) else Vector3(0.0, 22.0, 0.0)
 	var start_fwd := (-player_node.global_transform.basis.z).normalized() if is_instance_valid(player_node) else Vector3.FORWARD
 	var start_right := start_fwd.cross(Vector3.UP).normalized()
@@ -427,33 +428,40 @@ func _compute_exo_visual_radius(root: Node3D, fallback: float) -> float:
 	return maxf(max_r, fallback)
 
 
-func _create_metaballs_cube(size: float, phase: float, exo_profile: Dictionary) -> MeshInstance3D:
-	var cube := MeshInstance3D.new()
+func _create_metaballs_cube(base_radius: float, phase: float, exo_profile: Dictionary) -> MeshInstance3D:
+	var mat := ShaderMaterial.new()
+	mat.shader = EXO_METABALL_SHADER
+	var positions := PackedVector3Array()
+	var radii := PackedFloat32Array()
+	var base_yaw := _rng.randf_range(0.0, TAU)
+	for i in range(3):
+		var angle := base_yaw + (TAU / 3.0) * float(i) + _rng.randf_range(-0.18, 0.18)
+		var elev := _rng.randf_range(-0.12, 0.12)
+		var dist := _rng.randf_range(0.06, 0.13)
+		positions.append(Vector3(cos(angle) * dist, elev, sin(angle) * dist))
+		radii.append(_rng.randf_range(0.22, 0.27))
+	mat.set_shader_parameter(&"ball_pos", positions)
+	mat.set_shader_parameter(&"radi", radii)
+	mat.set_shader_parameter(&"blend_r", 0.24)
+	mat.set_shader_parameter(&"base_color", exo_profile.get("base_wire_color", Color(0.03, 0.28, 0.42, 1.0)))
+	mat.set_shader_parameter(&"fresnel_color", exo_profile.get("pulse_color", Color(0.28, 0.85, 1.0, 1.0)))
+	mat.set_shader_parameter(&"fresnel_strength", 2.4)
+	mat.set_shader_parameter(&"fresnel_emission", 2.4)
+	mat.set_shader_parameter(&"min_alpha", 0.16)
+	mat.set_shader_parameter(&"max_alpha", 0.68)
+	mat.set_shader_parameter(&"motion_radius", 0.045)
+	mat.set_shader_parameter(&"motion_speed", _rng.randf_range(0.38, 0.55))
+	mat.set_shader_parameter(&"phase_offset", phase)
+
 	var box := BoxMesh.new()
 	box.size = Vector3.ONE
+	var cube := MeshInstance3D.new()
+	cube.name = "MetaballsCube"
 	cube.mesh = box
-	var visual_scale := float(exo_profile.get("visual_scale", 1.0))
-	cube.scale = Vector3.ONE * size * visual_scale
-
-	var base_color: Color = exo_profile.get("base_wire_color", Color(0.03, 0.28, 0.42, 1.0))
-	var fresnel_color: Color = exo_profile.get("pulse_color", Color(0.28, 0.85, 1.0, 1.0))
-	var material := ShaderMaterial.new()
-	material.shader = EXO_METABALL_SHADER
-	material.set_shader_parameter("base_color", Vector3(base_color.r, base_color.g, base_color.b))
-	material.set_shader_parameter("fresnel_color", Vector3(fresnel_color.r, fresnel_color.g, fresnel_color.b))
-	material.set_shader_parameter("phase_offset", phase)
-	material.set_shader_parameter("ball_pos", PackedVector3Array([
-		Vector3.ZERO,
-		Vector3(0.20, 0.02, 0.00),
-		Vector3(-0.20, -0.02, 0.00),
-		Vector3(0.00, 0.19, 0.04),
-		Vector3(0.00, -0.19, -0.04),
-		Vector3(0.03, 0.00, 0.20),
-		Vector3(-0.03, 0.00, -0.20),
-		Vector3(0.14, -0.12, 0.13),
-	]))
-	material.set_shader_parameter("radi", PackedFloat32Array([0.18, 0.15, 0.15, 0.14, 0.14, 0.15, 0.15, 0.13]))
-	cube.material_override = material
+	cube.material_override = mat
+	cube.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var cube_extent := base_radius * 8.2
+	cube.scale = Vector3.ONE * cube_extent
 	return cube
 
 

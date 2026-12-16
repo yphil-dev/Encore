@@ -123,7 +123,10 @@ func _ready() -> void:
 	if is_tunnel_reward:
 		add_to_group(TUNNEL_REWARD_GROUP)
 	_base_y = position.y if is_tunnel_reward else global_position.y
-	_player = get_tree().current_scene.get_node_or_null("PlayerShip")
+	var cache_owner := get_tree().current_scene
+	if not is_instance_valid(cache_owner):
+		cache_owner = self
+	_player = cache_owner.get_node_or_null("PlayerShip")
 
 	var entry: Dictionary = BONUS_CATALOG.get(bonus_type, BONUS_CATALOG["life"])
 	var bubble_color: Color = entry.get("radar_color", Color(0.25, 1.0, 0.78, 1.0))
@@ -162,7 +165,7 @@ func _ready() -> void:
 
 		_model_holder.add_child(inst)
 
-	var shared_meshes: Dictionary = Engine.get_meta(&"_cached_bonus_meshes", {}) as Dictionary
+	var shared_meshes: Dictionary = cache_owner.get_meta(&"_cached_bonus_meshes", {}) as Dictionary
 	if shared_meshes.is_empty():
 		var base_sph := SphereMesh.new()
 		base_sph.radius = 5.4
@@ -175,9 +178,9 @@ func _ready() -> void:
 		base_torus.rings = 24
 		base_torus.ring_segments = 6
 		shared_meshes = { "sph": base_sph, "torus": base_torus }
-		Engine.set_meta(&"_cached_bonus_meshes", shared_meshes)
+		cache_owner.set_meta(&"_cached_bonus_meshes", shared_meshes)
 
-	var mat_cache: Dictionary = Engine.get_meta(&"_cached_bonus_mats", {}) as Dictionary
+	var mat_cache: Dictionary = cache_owner.get_meta(&"_cached_bonus_mats", {}) as Dictionary
 	var pair: Dictionary = mat_cache.get(bonus_type, {}) as Dictionary
 	if pair.is_empty():
 		var b_mat := StandardMaterial3D.new()
@@ -193,7 +196,7 @@ func _ready() -> void:
 
 		pair = { "bubble": b_mat, "ring": r_mat }
 		mat_cache[bonus_type] = pair
-		Engine.set_meta(&"_cached_bonus_mats", mat_cache)
+		cache_owner.set_meta(&"_cached_bonus_mats", mat_cache)
 
 	_bubble_mesh = MeshInstance3D.new()
 	_bubble_mesh.mesh = shared_meshes["sph"] as SphereMesh

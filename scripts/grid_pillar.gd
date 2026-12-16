@@ -592,10 +592,13 @@ func _deploy_enemy() -> void:
 
 	var beam_length := 42.0
 	var beam_mat := ShaderMaterial.new()
-	var _cached_port_beam_shader: Shader = Engine.get_meta(&"_cached_port_beam_shader", null) as Shader
-	if _cached_port_beam_shader == null:
-		_cached_port_beam_shader = Shader.new()
-		_cached_port_beam_shader.code = """
+	var cache_owner := get_tree().current_scene
+	if not is_instance_valid(cache_owner):
+		cache_owner = self
+	var beam_shader: Shader = cache_owner.get_meta(&"_cached_port_beam_shader") as Shader if cache_owner.has_meta(&"_cached_port_beam_shader") else null
+	if beam_shader == null:
+		beam_shader = Shader.new()
+		beam_shader.code = """
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
 uniform vec4 beam_color : source_color;
@@ -613,8 +616,8 @@ void fragment() {
 	ALPHA = beam_alpha * axial_fade;
 }
 """
-	Engine.set_meta(&"_cached_port_beam_shader", _cached_port_beam_shader)
-	beam_mat.shader = _cached_port_beam_shader
+		cache_owner.set_meta(&"_cached_port_beam_shader", beam_shader)
+	beam_mat.shader = beam_shader
 
 	var beam_root := Node3D.new()
 	beam_root.position.z = 0.08
