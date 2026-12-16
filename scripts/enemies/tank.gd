@@ -8,6 +8,7 @@ extends Node3D
 var _center_muzzle_mat: StandardMaterial3D = null
 var _charge_tween: Tween = null
 var _is_charging: bool = false
+var engine_volume_offset_db := 0.0
 var _rumble_player: AudioStreamPlayer = null
 var _base_pitch: float = 1.0
 
@@ -79,7 +80,7 @@ func _ready() -> void:
 
 	if is_instance_valid(SFX) and SFX.get_stream("tank_rumble") != null:
 		_base_pitch = randf_range(0.95, 1.05)
-		_rumble_player = SFX.create_attached_sound("tank_rumble", self, -10.0, _base_pitch)
+		_rumble_player = SFX.create_attached_sound("tank_rumble", self, -10.0 + engine_volume_offset_db, _base_pitch)
 		SFX.start_attached_sound(_rumble_player, randf())
 
 
@@ -105,7 +106,7 @@ func _process(delta: float) -> void:
 	var charge_spool := 0.25 if _is_charging else 0.0
 
 	var target_pitch := _base_pitch * lerpf(0.82, 1.05, _move_energy + charge_spool)
-	var target_vol := lerpf(-8.0, -2.5, _move_energy + charge_spool)
+	var target_vol := lerpf(-8.0, -2.5, _move_energy + charge_spool) + engine_volume_offset_db
 	_rumble_player.pitch_scale = lerpf(_rumble_player.pitch_scale, target_pitch, clampf(delta * 6.0, 0.0, 1.0))
 	_rumble_player.volume_db = lerpf(_rumble_player.volume_db, target_vol, clampf(delta * 6.0, 0.0, 1.0))
 

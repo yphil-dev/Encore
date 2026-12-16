@@ -27,6 +27,7 @@ var _bank_roll: float = 0.0
 var _pitch_tilt: float = 0.0
 var _roll_override: float = 0.0
 
+var engine_volume_offset_db := 0.0
 var _hum_player: AudioStreamPlayer = null
 var _base_pitch: float = 1.0
 var _bank_boost: float = 0.0
@@ -58,7 +59,7 @@ func _ready() -> void:
 			_exhaust_base_scales[ex] = ex.scale
 	if is_instance_valid(SFX) and SFX.get_stream("wing_hum") != null:
 		_base_pitch = randf_range(0.96, 1.04)
-		_hum_player = SFX.create_attached_sound("wing_hum", self, -13.0, _base_pitch)
+		_hum_player = SFX.create_attached_sound("wing_hum", self, -13.0 + engine_volume_offset_db, _base_pitch)
 		SFX.start_attached_sound(_hum_player, randf())
 
 
@@ -137,7 +138,7 @@ func _process(delta: float) -> void:
 			SFX.start_attached_sound(_hum_player, randf())
 		var energy := clampf(_throttle + _bank_boost * 0.4, 0.0, 1.3)
 		var target_audio_pitch := _base_pitch * lerpf(0.90, 1.24, energy)
-		var target_vol := lerpf(-13.0, -6.5, energy)
+		var target_vol := lerpf(-13.0, -6.5, energy) + engine_volume_offset_db
 		_hum_player.pitch_scale = lerpf(_hum_player.pitch_scale, target_audio_pitch, clampf(delta * 7.0, 0.0, 1.0))
 		_hum_player.volume_db = lerpf(_hum_player.volume_db, target_vol, clampf(delta * 7.0, 0.0, 1.0))
 

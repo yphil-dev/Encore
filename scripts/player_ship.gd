@@ -1792,11 +1792,11 @@ func _update_laser_halo_heat() -> void:
 	if material == null:
 		return
 	var cold := _laser_halo_cold_material
-	var hot_color := Color(2.6, 0.12, 0.06) if _laser_overheated else Color(1.6, 0.12, 0.06)
-	var hot_emission := 4.5 if _laser_overheated else 2.8
+	var hot_color := Color(0.60, 0.15, 0.015)
+	var hot_emission := 1.45 if _laser_overheated else 1.15
 	material.albedo_color = cold.albedo_color.lerp(hot_color, _laser_heat)
 	material.emission_enabled = cold.emission_enabled or _laser_heat > 0.0
-	material.emission = cold.emission.lerp(Color(1.0, 0.12, 0.04), _laser_heat)
+	material.emission = cold.emission.lerp(Color(1.0, 0.30, 0.015), _laser_heat)
 	var idle_emission := cold.emission_energy_multiplier if cold.emission_enabled or _laser_heat == 0.0 else 0.0
 	material.emission_energy_multiplier = lerpf(idle_emission, hot_emission, pow(_laser_heat, 1.4))
 

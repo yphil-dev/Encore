@@ -8,6 +8,7 @@
 [ext_resource type="Material" uid="uid://bxathn7wcnvgd" path="res://materials/player_ship/turtle_eyes.tres" id="6_evoqb"]
 [ext_resource type="Shader" uid="uid://dnhhfrcdui82v" path="res://shaders/turtle_arms.gdshader" id="7_evoqb"]
 [ext_resource type="PackedScene" uid="uid://paramclgg2am" path="res://scenes/shell.tscn" id="7_g8niy"]
+[ext_resource type="Material" uid="uid://vm67o3mj1fu7" path="res://materials/laser_halo.tres" id="8_c752a"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_1pxbi"]
 render_priority = 0
@@ -39,11 +40,6 @@ shader_parameter/roughness_val = 0.4110000195225
 [sub_resource type="TorusMesh" id="TorusMesh_pytrk"]
 inner_radius = 0.461
 outer_radius = 0.57
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_yf02v"]
-albedo_color = Color(0, 0.60784316, 1, 1)
-emission_enabled = true
-emission = Color(0, 1, 1, 1)
 
 [sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_g8niy"]
 animation = &"Idle"
@@ -142,32 +138,31 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.594, -0.36299998, -0.779)
 
 [node name="TurtleRig" parent="." index="5" unique_id=1650606549 instance=ExtResource("5_yf02v")]
 
-[node name="Skeleton3D" parent="TurtleRig/Body" parent_id_path=PackedInt32Array(1650606549, 876520431) index="0" unique_id=425589911]
-bones/0/position = Vector3(1.4246876e-09, -0.023903398, 0.61443675)
+[node name="Skeleton3D" parent="TurtleRig/Body" parent_id_path=PackedInt32Array(1650606549, 2029942511) index="0" unique_id=972357233]
+bones/0/position = Vector3(1.0976546e-09, 0.112569295, 0.61443675)
 bones/0/rotation = Quaternion(-0.7105012, -2.0971777e-08, 2.1174587e-08, 0.703696)
-bones/1/rotation = Quaternion(-0.0088069225, -0.018907541, 0.7865109, 0.6172241)
-bones/2/rotation = Quaternion(0.010291796, -0.012618436, 0.6963296, 0.7175375)
-bones/3/rotation = Quaternion(-0.0081187105, 0.015908565, -0.7330252, 0.67996687)
-bones/4/rotation = Quaternion(0.010585948, 0.012596676, -0.7543285, 0.656291)
-bones/5/rotation = Quaternion(-0.54619735, -0.5875889, 0.5376753, 0.25944746)
-bones/6/rotation = Quaternion(-0.26446018, 0.037524167, 0.10701163, 0.9577063)
-bones/7/rotation = Quaternion(0.031576857, 0.06537387, 0.023565916, 0.99708265)
-bones/8/rotation = Quaternion(-0.54088676, 0.58956206, -0.5423663, 0.25631428)
-bones/9/rotation = Quaternion(-0.26996708, -0.0405211, -0.09934068, 0.9568737)
-bones/10/rotation = Quaternion(0.029883001, -0.0645123, -0.014340975, 0.9973663)
+bones/1/rotation = Quaternion(-0.052434437, -0.099459335, 0.71511173, 0.6899085)
+bones/2/rotation = Quaternion(0.0028001624, -0.017959502, 0.71340346, 0.7005177)
+bones/3/rotation = Quaternion(-0.058481883, 0.09239302, -0.6560471, 0.74675673)
+bones/4/rotation = Quaternion(-0.000523715, 0.02201197, -0.7666131, 0.6417317)
+bones/5/rotation = Quaternion(-0.5966668, -0.6388579, 0.4558617, 0.16744988)
+bones/6/rotation = Quaternion(-0.10358084, -0.0008247822, 0.030972475, 0.9941384)
+bones/7/rotation = Quaternion(0.016818559, 0.003260957, 0.0069554932, 0.99982905)
+bones/8/rotation = Quaternion(-0.591612, 0.6414499, -0.45976663, 0.16477826)
+bones/9/rotation = Quaternion(-0.10515516, -0.0040821424, -0.025835492, 0.99411184)
+bones/10/rotation = Quaternion(0.014591215, -0.002453859, 0.0023515176, 0.9998878)
 bones/11/position = Vector3(0.035488788, 1.4770228, -0.07593959)
 bones/11/rotation = Quaternion(-0.00021257928, 5.96083e-08, -1.2671514e-11, 1)
 
-[node name="Turtle" parent="TurtleRig/Body/Skeleton3D" index="0" unique_id=782414759]
+[node name="Turtle" parent="TurtleRig/Body/Skeleton3D" index="0" unique_id=1288218653]
 surface_material_override/0 = SubResource("ShaderMaterial_1pxbi")
 surface_material_override/1 = ExtResource("6_evoqb")
 surface_material_override/2 = SubResource("ShaderMaterial_evoqb")
 
 [node name="LaserHalo" type="MeshInstance3D" parent="TurtleRig" index="1" unique_id=120691865]
 transform = Transform3D(1, 0, 0, 0, 0.9659258, 0.25881904, 0, -0.25881904, 0.9659258, 0.08121157, 0.58668494, -1.8446589)
-visible = false
 mesh = SubResource("TorusMesh_pytrk")
-surface_material_override/0 = SubResource("StandardMaterial3D_yf02v")
+surface_material_override/0 = ExtResource("8_c752a")
 
 [node name="Muzzle" type="Marker3D" parent="TurtleRig/LaserHalo" index="0" unique_id=1670100296]
 transform = Transform3D(1, 0, 0, 0, 0.96592593, -0.25881907, 0, 0.25881907, 0.96592593, -0.0064908266, 0.0042966604, -0.5053673)

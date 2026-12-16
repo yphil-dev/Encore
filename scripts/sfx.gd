@@ -20,12 +20,9 @@ const TITLE_RARE_DIR := "res://audio/music/level_0/random_rare"
 @export_range(0, 32, 1) var title_rare_warmup_loops := 2
 @export var title_rare_guarantee_first := true
 @export_range(0.0, 1.0, 0.01) var title_rare_chance := 0.80
-@export_range(0.0, 1.0, 0.01) var title_rare_extra_layer_chance := 0.35
-@export_range(0.0, 1.0, 0.01) var title_rare_all_layers_chance := 0.15
-@export_range(-30.0, 0.0, 0.5) var title_rare_gain_db := -12.0 # Gain of the combined layer mix relative to 1.wav.
 
 var _title_rare_stems: Array[AudioStreamPlayer] = []
-var _title_rare_selected: Array[int] = []
+var _title_rare_index := -1
 var _title_rare_rng := RandomNumberGenerator.new()
 var _title_last_position := 0.0
 var _title_completed_loops := 0
@@ -292,27 +289,26 @@ func _advance_title_loop_clock(position: float) -> void:
 	if _title_loop_counts:
 		_title_completed_loops += 1
 	_title_loop_counts = not _title_options_open
-	_title_rare_selected.clear()
+	_title_rare_index = -1
 	if not _title_options_open and _title_completed_loops >= title_rare_warmup_loops and not _title_rare_stems.is_empty():
 		var guaranteed := title_rare_guarantee_first and not _title_rare_has_played
 		if guaranteed or _title_rare_rng.randf() < title_rare_chance:
 			_title_rare_has_played = true
-			if _title_rare_rng.randf() < title_rare_all_layers_chance:
-				for i in range(_title_rare_stems.size()):
-					_title_rare_selected.append(i)
-			else:
-				var primary := _title_rare_rng.randi_range(0, _title_rare_stems.size() - 1)
-				for i in range(_title_rare_stems.size()):
-					if i == primary or _title_rare_rng.randf() < title_rare_extra_layer_chance:
-						_title_rare_selected.append(i)
-	_apply_title_rare_gain()
+			_title_rare_index = _title_rare_rng.randi_range(0, _title_rare_stems.size() - 1)
+	_apply_title_music_mix()
 
 
-func _apply_title_rare_gain(fade: float = 1.0) -> void:
-	# Divide the layer mix so stacking all tracks still has the same headroom.
-	var layer_gain := db_to_linear(MUSIC_STEM_DB + title_rare_gain_db) * fade / float(maxi(_title_rare_selected.size(), 1))
+func _apply_title_music_mix(fade: float = 1.0) -> void:
+	var base_amp := db_to_linear(MUSIC_STEM_DB)
+	var weights := Vector3(1.0, 0.0, 0.0)
+	if _title_options_open and _active_stems.size() > 1:
+		weights = Vector3(0.0, 1.0, 0.0)
+	elif _title_rare_index >= 0:
+		weights = Vector3.ZERO
+	_apply_stem_weights(_active_stems, weights, base_amp, fade)
+	var amp := base_amp * fade
 	for i in range(_title_rare_stems.size()):
-		_title_rare_stems[i].volume_db = linear_to_db(layer_gain) if layer_gain > 0.0001 and i in _title_rare_selected else -80.0
+		_title_rare_stems[i].volume_db = linear_to_db(amp) if i == _title_rare_index and amp > 0.0001 else -80.0
 
 
 func _free_stems(stems: Array[AudioStreamPlayer]) -> void:
@@ -392,7 +388,7 @@ func commit_tunnel_crossfade() -> void:
 	if _incoming_stems.is_empty():
 		return
 	_free_stems(_title_rare_stems)
-	_title_rare_selected.clear()
+	_title_rare_index = -1
 	_free_stems(_active_stems)
 	_active_stems = _incoming_stems
 	_incoming_stems = []
@@ -412,10 +408,8 @@ func play_menu_music(options_open: bool = false) -> void:
 	_title_options_open = options_open
 	if options_open:
 		_title_loop_counts = false
-		_title_rare_selected.clear()
-		_apply_title_rare_gain()
-	var weights := Vector3(0.0, 1.0, 0.0) if options_open and _active_stems.size() > 1 else Vector3(1.0, 0.0, 0.0)
-	_apply_stem_weights(_active_stems, weights, db_to_linear(MUSIC_STEM_DB))
+		_title_rare_index = -1
+	_apply_title_music_mix()
 	if start_stems:
 		for stem in _active_stems + _title_rare_stems:
 			stem.play()
@@ -426,7 +420,7 @@ func stop_level_music() -> void:
 		_title_level_fade.kill()
 		_title_level_fade = null
 	_free_stems(_title_rare_stems)
-	_title_rare_selected.clear()
+	_title_rare_index = -1
 	_title_last_position = 0.0
 	_title_completed_loops = 0
 	_title_rare_has_played = false
@@ -1992,11 +1986,11 @@ func update_music_intensity(speed_ratio: float = -1.0, _is_accel: bool = false, 
 	var base_amp := db_to_linear(MUSIC_STEM_DB)
 	var fade_a := cos(_crossfade_ratio * PI * 0.5)
 	var fade_b := sin(_crossfade_ratio * PI * 0.5)
-	var outgoing_weights := Vector3(1.0, 0.0, 0.0) if _active_music_level == 0 else weights
-	_apply_stem_weights(_active_stems, outgoing_weights, base_amp, fade_a)
-	_apply_stem_weights(_incoming_stems, weights, base_amp, fade_b)
 	if _active_music_level == 0:
-		_apply_title_rare_gain(fade_a)
+		_apply_title_music_mix(fade_a)
+	else:
+		_apply_stem_weights(_active_stems, weights, base_amp, fade_a)
+	_apply_stem_weights(_incoming_stems, weights, base_amp, fade_b)
 
 
 func _apply_stem_weights(stems: Array[AudioStreamPlayer], weights: Vector3, base_amp: float, fade: float = 1.0) -> void:

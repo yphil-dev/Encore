@@ -19,6 +19,7 @@ var _tilt_pitch: float = 0.0
 var _tilt_roll: float = 0.0
 var _scan_roll: float = 0.0
 
+var engine_volume_offset_db := 0.0
 var _wind_player: AudioStreamPlayer = null
 var _base_pitch: float = 1.0
 var _swoosh_boost: float = 0.0
@@ -48,7 +49,7 @@ func _init_quad_audio() -> void:
 		return
 
 	_base_pitch = randf_range(0.92, 1.08)
-	_wind_player = SFX.create_attached_sound("quad_wind", self, -12.0, _base_pitch)
+	_wind_player = SFX.create_attached_sound("quad_wind", self, -12.0 + engine_volume_offset_db, _base_pitch)
 	SFX.start_attached_sound(_wind_player, randf())
 
 
@@ -104,7 +105,7 @@ func _process(delta: float) -> void:
 			SFX.start_attached_sound(_wind_player, randf())
 		var energy := clampf(_throttle + _swoosh_boost * 0.45, 0.0, 1.3)
 		var target_audio_pitch := _base_pitch * lerpf(0.84, 1.28, energy)
-		var target_vol := lerpf(-12.0, -4.0, energy)
+		var target_vol := lerpf(-12.0, -4.0, energy) + engine_volume_offset_db
 		_wind_player.pitch_scale = lerpf(_wind_player.pitch_scale, target_audio_pitch, clampf(delta * 8.0, 0.0, 1.0))
 		_wind_player.volume_db = lerpf(_wind_player.volume_db, target_vol, clampf(delta * 8.0, 0.0, 1.0))
 

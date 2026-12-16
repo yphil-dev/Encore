@@ -54,6 +54,7 @@ var _lens_angle: float = 0.0
 var _is_focused: bool = false
 var _prev_spd: float = 0.0
 var _heat: float = 0.0
+var engine_volume_offset_db := 0.0
 var _hum_player: AudioStreamPlayer = null
 var _whir_player: AudioStreamPlayer = null
 var _was_moving: bool = false
@@ -603,7 +604,7 @@ func eye_focus(enabled: bool = true, target_distance: float = 65.0, custom_deg: 
 func _init_eye_audio() -> void:
 	if not is_instance_valid(SFX):
 		return
-	_hum_player = SFX.create_attached_sound("eye_hum", self, -32.0)
+	_hum_player = SFX.create_attached_sound("eye_hum", self, -32.0 + engine_volume_offset_db)
 	SFX.start_attached_sound(_hum_player)
 	_whir_player = SFX.create_attached_sound("eye_lens_whir", self, -14.0)
 
@@ -623,7 +624,7 @@ func _update_eye_motor_audio(normalized_speed: float, delta: float) -> void:
 	if not _hum_player.playing:
 		SFX.start_attached_sound(_hum_player)
 	var target_pitch := lerpf(0.85, 1.55, _heat)
-	var target_vol := lerpf(-26.0, -11.0, _heat)
+	var target_vol := lerpf(-26.0, -11.0, _heat) + engine_volume_offset_db
 	_hum_player.pitch_scale = lerpf(_hum_player.pitch_scale, target_pitch, clampf(delta * 10.0, 0.0, 1.0))
 	_hum_player.volume_db = lerpf(_hum_player.volume_db, target_vol, clampf(delta * 10.0, 0.0, 1.0))
 

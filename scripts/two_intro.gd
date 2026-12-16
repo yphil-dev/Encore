@@ -20,6 +20,7 @@ const DRONE_ROSTER := [
 @export_range(0.0, 1.0) var eye_intro_deploy_chance: float = 0.45
 
 const EYE_BACKWARD_ENTRY_CHANCE := 0.25
+const ENGINE_VOLUME_OFFSET := -12.0
 
 var _drone: Node3D
 var _active_drone_name: String = "eye"
@@ -51,6 +52,8 @@ func _spawn_drone() -> void:
 		return
 	_drone = packed.instantiate() as Node3D
 	_active_drone_name = str(entry.get("name", "eye"))
+	if "engine_volume_offset_db" in _drone:
+		_drone.set("engine_volume_offset_db", ENGINE_VOLUME_OFFSET)
 	if "auto_focus" in _drone:
 		_drone.set("auto_focus", false)
 	if "align_to_velocity" in _drone:
