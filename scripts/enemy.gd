@@ -935,20 +935,9 @@ func _flash_muzzle() -> void:
 
 
 func _attach_engine_audio(stream_key: String, vol_db: float = -2.0, max_dist: float = 150.0) -> void:
-	var stream := SFX.get_stream(stream_key) if SFX.has_method("get_stream") else null
-	if stream == null:
+	if SFX.get_stream(stream_key) == null:
 		return
-	_rotor_audio = AudioStreamPlayer3D.new()
-	_rotor_audio.bus = &"SFX"
-	_rotor_audio.stream = stream
-	_rotor_audio.volume_db = vol_db
-	_rotor_audio.unit_size = 24.0
-	_rotor_audio.max_distance = max_dist
-	_rotor_audio.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-	_rotor_audio.panning_strength = 1.6
-	_rotor_audio.pitch_scale = randf_range(0.95, 1.05)
-	add_child(_rotor_audio)
-	_rotor_audio.play()
+	_rotor_audio = SFX.play_attached_spatial_sound(stream_key, self, Vector3.ZERO, vol_db, 24.0, max_dist, randf_range(0.95, 1.05), 1.6)
 
 
 func _get_squad_steering() -> Vector3:

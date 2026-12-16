@@ -383,14 +383,7 @@ func take_laser_hit(hit_pos: Vector3, damage: float = 1.0) -> void:
 		return
 
 	var p_scale := lerpf(0.85, 1.25, 1.0 - (_hp / _max_hp))
-	var gp := AudioStreamPlayer.new()
-	gp.bus = &"SFX"
-	gp.stream = SFX._sounds.get("pillar_growl")
-	gp.pitch_scale = p_scale
-	gp.volume_db = 1.0
-	get_tree().current_scene.add_child(gp)
-	gp.play()
-	gp.finished.connect(gp.queue_free)
+	SFX.play_attached_one_shot("pillar_growl", get_tree().current_scene, 1.0, p_scale)
 
 	if _hp > 2.0:
 		if is_instance_valid(_color_tween):

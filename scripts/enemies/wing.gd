@@ -56,17 +56,10 @@ func _ready() -> void:
 	for ex in [_exhaust_center, _exhaust_left, _exhaust_right]:
 		if is_instance_valid(ex):
 			_exhaust_base_scales[ex] = ex.scale
-	if is_instance_valid(SFX):
-		var stream := SFX.get_stream("wing_hum")
-		if stream != null:
-			_base_pitch = randf_range(0.96, 1.04)
-			_hum_player = AudioStreamPlayer.new()
-			_hum_player.bus = &"SFX" if AudioServer.get_bus_index(&"SFX") != -1 else &"Master"
-			_hum_player.stream = stream
-			_hum_player.pitch_scale = _base_pitch
-			_hum_player.volume_db = -13.0
-			add_child(_hum_player)
-			_hum_player.play(randf())
+	if is_instance_valid(SFX) and SFX.get_stream("wing_hum") != null:
+		_base_pitch = randf_range(0.96, 1.04)
+		_hum_player = SFX.create_attached_sound("wing_hum", self, -13.0, _base_pitch)
+		SFX.start_attached_sound(_hum_player, randf())
 
 
 func _collect_exhaust_materials(node: Node) -> void:
@@ -141,7 +134,7 @@ func _process(delta: float) -> void:
 	_bank_boost = move_toward(_bank_boost, 0.0, delta * 2.0)
 	if is_instance_valid(_hum_player):
 		if not _hum_player.playing:
-			_hum_player.play(randf())
+			SFX.start_attached_sound(_hum_player, randf())
 		var energy := clampf(_throttle + _bank_boost * 0.4, 0.0, 1.3)
 		var target_audio_pitch := _base_pitch * lerpf(0.90, 1.24, energy)
 		var target_vol := lerpf(-13.0, -6.5, energy)

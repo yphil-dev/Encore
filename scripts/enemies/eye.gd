@@ -581,7 +581,7 @@ func eye_focus(enabled: bool = true, target_distance: float = 65.0, custom_deg: 
 		var init_rpm := clampf((avg_ang_speed - 1.5) / 14.0, 0.0, 1.0)
 		_whir_player.pitch_scale = lerpf(0.72, 1.45, init_rpm)
 		_whir_player.volume_db = lerpf(-18.0, -9.0, init_rpm)
-		_whir_player.play()
+		SFX.start_attached_sound(_whir_player)
 
 	_focus_tween = create_tween()
 	_focus_tween.tween_method(func(t: float) -> void:
@@ -596,29 +596,16 @@ func eye_focus(enabled: bool = true, target_distance: float = 65.0, custom_deg: 
 	, 0.0, 1.0, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_focus_tween.tween_callback(func() -> void:
 		if is_instance_valid(_whir_player) and _whir_player.playing:
-			_whir_player.stop()
+			SFX.stop_attached_sound(_whir_player)
 	)
 
 
 func _init_eye_audio() -> void:
 	if not is_instance_valid(SFX):
 		return
-	var hum_stream := SFX.get_stream("eye_hum")
-	if hum_stream != null:
-		_hum_player = AudioStreamPlayer.new()
-		_hum_player.bus = &"SFX"
-		_hum_player.stream = hum_stream
-		_hum_player.volume_db = -32.0
-		add_child(_hum_player)
-		_hum_player.play()
-
-	var whir_stream := SFX.get_stream("eye_lens_whir")
-	if whir_stream != null:
-		_whir_player = AudioStreamPlayer.new()
-		_whir_player.bus = &"SFX"
-		_whir_player.stream = whir_stream
-		_whir_player.volume_db = -14.0
-		add_child(_whir_player)
+	_hum_player = SFX.create_attached_sound("eye_hum", self, -32.0)
+	SFX.start_attached_sound(_hum_player)
+	_whir_player = SFX.create_attached_sound("eye_lens_whir", self, -14.0)
 
 
 func _update_eye_motor_audio(normalized_speed: float, delta: float) -> void:
@@ -628,22 +615,13 @@ func _update_eye_motor_audio(normalized_speed: float, delta: float) -> void:
 		if is_inside_tree():
 			var ref_spd := normalized_speed if is_moving else _prev_spd
 			var spd_t := clampf((ref_spd - 2.0) / 16.0, 0.0, 1.0)
-			var click_stream := SFX.get_stream("eye_click")
-			if click_stream != null:
-				var player := AudioStreamPlayer.new()
-				player.bus = &"SFX"
-				player.stream = click_stream
-				player.pitch_scale = lerpf(0.78, 1.38, spd_t)
-				player.volume_db = lerpf(-16.0, -6.5, spd_t)
-				add_child(player)
-				player.play()
-				player.finished.connect(player.queue_free)
+			SFX.play_attached_one_shot("eye_click", self, lerpf(-16.0, -6.5, spd_t), lerpf(0.78, 1.38, spd_t))
 	_prev_spd = normalized_speed
 
 	if not is_instance_valid(_hum_player):
 		return
 	if not _hum_player.playing:
-		_hum_player.play()
+		SFX.start_attached_sound(_hum_player)
 	var target_pitch := lerpf(0.85, 1.55, _heat)
 	var target_vol := lerpf(-26.0, -11.0, _heat)
 	_hum_player.pitch_scale = lerpf(_hum_player.pitch_scale, target_pitch, clampf(delta * 10.0, 0.0, 1.0))

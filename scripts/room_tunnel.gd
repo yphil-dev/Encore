@@ -24,7 +24,6 @@ const FLOCK_ACCELERATION := 58.0
 const HATCH_SPREAD_RADIUS := 0.36
 const HATCH_SPREAD_ANGLE := 2.39996323
 const HATCH_MARKED_CELLS := 32
-const HATCH_AUDIO := preload("res://audio/watoowatoo.wav")
 const HATCH_AUDIO_FADE := 1.1
 const CAMERA_WALL_MARGIN := 0.45
 const CAMERA_SHELL_LAYER := 1 << 30
@@ -817,18 +816,9 @@ void fragment() {
 func _start_hatch_audio() -> void:
 	if _escape_normal.is_zero_approx():
 		return
-	var stream := HATCH_AUDIO.duplicate() as AudioStreamWAV
-	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	_hatch_audio = AudioStreamPlayer3D.new()
-	_hatch_audio.name = "OctopusHatchAudio"
-	_hatch_audio.stream = stream
-	_hatch_audio.bus = &"SFX"
-	_hatch_audio.unit_size = 28.0
-	_hatch_audio.max_distance = _cell_size * 7.0
-	_hatch_audio.volume_db = -8.0
-	_hatch_audio.position = _escape_center
-	add_child(_hatch_audio)
-	_hatch_audio.play()
+	_hatch_audio = SFX.play_spatial_loop("watoowatoo", self, _escape_center, 0.0, 28.0, _cell_size * 7.0)
+	if is_instance_valid(_hatch_audio):
+		_hatch_audio.name = "OctopusHatchAudio"
 
 
 func _hatch_audio_is_playing() -> bool:
@@ -839,9 +829,7 @@ func _fade_hatch_audio() -> void:
 	if _hatch_audio_fading or not _hatch_audio_is_playing():
 		return
 	_hatch_audio_fading = true
-	var fade := _hatch_audio.create_tween()
-	fade.tween_property(_hatch_audio, "volume_db", -60.0, HATCH_AUDIO_FADE).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-	fade.tween_callback(_hatch_audio.stop)
+	SFX.fade_out_spatial_loop(_hatch_audio, HATCH_AUDIO_FADE)
 
 
 func _outward_plane(a: Vector3, b: Vector3, c: Vector3, inside_point: Vector3) -> Vector4:

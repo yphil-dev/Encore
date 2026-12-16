@@ -3,12 +3,12 @@
 importer="wav"
 type="AudioStreamWAV"
 uid="uid://c502bf07j8uqm"
-path="res://.godot/imported/room_compromised.wav-9cd869f78b1110d13a6a2f440fc8d3cf.sample"
+path="res://.godot/imported/room_compromised.wav-b29ad2c07c6e1f5424fa7f62b1e9f222.sample"
 
 [deps]
 
-source_file="res://audio/enemies/room_compromised.wav"
-dest_files=["res://.godot/imported/room_compromised.wav-9cd869f78b1110d13a6a2f440fc8d3cf.sample"]
+source_file="res://audio/voice/enemy/room_compromised.wav"
+dest_files=["res://.godot/imported/room_compromised.wav-b29ad2c07c6e1f5424fa7f62b1e9f222.sample"]
 
 [params]
 

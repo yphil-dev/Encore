@@ -3,12 +3,12 @@
 importer="wav"
 type="AudioStreamWAV"
 uid="uid://cnnhc4yyot5da"
-path="res://.godot/imported/eye.wav-7d14f52efb98eeff872ef2e32e0e4af0.sample"
+path="res://.godot/imported/eye.wav-cb6ace7ee6f6d1e65cdf92e857963cc4.sample"
 
 [deps]
 
-source_file="res://audio/enemies/eye.wav"
-dest_files=["res://.godot/imported/eye.wav-7d14f52efb98eeff872ef2e32e0e4af0.sample"]
+source_file="res://audio/voice/enemy/eye.wav"
+dest_files=["res://.godot/imported/eye.wav-cb6ace7ee6f6d1e65cdf92e857963cc4.sample"]
 
 [params]
 

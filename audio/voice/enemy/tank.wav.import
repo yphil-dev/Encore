@@ -3,12 +3,12 @@
 importer="wav"
 type="AudioStreamWAV"
 uid="uid://ur3vq4mhac3h"
-path="res://.godot/imported/tank.wav-6c955c312ffdb3ffa7a29d15c3c3ef91.sample"
+path="res://.godot/imported/tank.wav-277e8b990da5bd4192034ca9b68aca66.sample"
 
 [deps]
 
-source_file="res://audio/enemies/tank.wav"
-dest_files=["res://.godot/imported/tank.wav-6c955c312ffdb3ffa7a29d15c3c3ef91.sample"]
+source_file="res://audio/voice/enemy/tank.wav"
+dest_files=["res://.godot/imported/tank.wav-277e8b990da5bd4192034ca9b68aca66.sample"]
 
 [params]
 

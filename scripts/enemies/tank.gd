@@ -77,17 +77,10 @@ func _ready() -> void:
 		if is_instance_valid(ex):
 			_exhaust_base_scales[ex] = ex.scale
 
-	if is_instance_valid(SFX):
-		var stream := SFX.get_stream("tank_rumble")
-		if stream != null:
-			_base_pitch = randf_range(0.95, 1.05)
-			_rumble_player = AudioStreamPlayer.new()
-			_rumble_player.bus = &"SFX" if AudioServer.get_bus_index(&"SFX") != -1 else &"Master"
-			_rumble_player.stream = stream
-			_rumble_player.pitch_scale = _base_pitch
-			_rumble_player.volume_db = -10.0
-			add_child(_rumble_player)
-			_rumble_player.play(randf())
+	if is_instance_valid(SFX) and SFX.get_stream("tank_rumble") != null:
+		_base_pitch = randf_range(0.95, 1.05)
+		_rumble_player = SFX.create_attached_sound("tank_rumble", self, -10.0, _base_pitch)
+		SFX.start_attached_sound(_rumble_player, randf())
 
 
 func _process(delta: float) -> void:
@@ -108,7 +101,7 @@ func _process(delta: float) -> void:
 	_move_energy = lerpf(_move_energy, target_energy, clampf(delta * 5.0, 0.0, 1.0))
 
 	if not _rumble_player.playing:
-		_rumble_player.play(randf())
+		SFX.start_attached_sound(_rumble_player, randf())
 	var charge_spool := 0.25 if _is_charging else 0.0
 
 	var target_pitch := _base_pitch * lerpf(0.82, 1.05, _move_energy + charge_spool)

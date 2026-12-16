@@ -14,6 +14,24 @@ const CROSSFADE_START_RATIO := 0.15
 const CROSSFADE_END_RATIO := 0.85
 const MUSIC_STEM_DB := -3.0
 const TITLE_TO_LEVEL_ONE_FADE := 0.2
+const TITLE_RARE_DIR := "res://audio/music/level_0/random_rare"
+
+@export_group("Title Rare Loops")
+@export_range(0, 32, 1) var title_rare_warmup_loops := 2
+@export var title_rare_guarantee_first := true
+@export_range(0.0, 1.0, 0.01) var title_rare_chance := 0.80
+@export_range(0.0, 1.0, 0.01) var title_rare_extra_layer_chance := 0.35
+@export_range(0.0, 1.0, 0.01) var title_rare_all_layers_chance := 0.15
+@export_range(-30.0, 0.0, 0.5) var title_rare_gain_db := -12.0 # Gain of the combined layer mix relative to 1.wav.
+
+var _title_rare_stems: Array[AudioStreamPlayer] = []
+var _title_rare_selected: Array[int] = []
+var _title_rare_rng := RandomNumberGenerator.new()
+var _title_last_position := 0.0
+var _title_completed_loops := 0
+var _title_rare_has_played := false
+var _title_options_open := false
+var _title_loop_counts := false
 
 var _victory_music_player: AudioStreamPlayer = null
 
@@ -29,6 +47,10 @@ var _victory_music_player: AudioStreamPlayer = null
 const ENGINE_HUM_MAX_VOLUME_DB: float = -10.0 # Adjust engine hum loudness here (-40.0 = quiet, -12.0 = loud)
 const VICTORY_STOP_DURATION: float = 2.11
 const SAMPLE_RATE := 16000
+const ENEMY_SOUNDS := [
+	"drone_loop", "enemy_laser", "eye_cannon_deploy", "eye_click", "eye_hum", "eye_lens_whir",
+	"quad_wind", "tank_cannon", "tank_missile", "tank_rumble", "tank_thruster_burst", "wing_hum",
+]
 
 var _level_music: Dictionary = {}
 var _current_speed: float = 0.0
@@ -114,6 +136,9 @@ func _ready() -> void:
 	if ResourceLoader.exists("res://audio/octo_saved.wav"):
 		_sounds["octo_saved"] = load("res://audio/octo_saved.wav")
 
+	if ResourceLoader.exists("res://audio/watoowatoo.wav"):
+		_sounds["watoowatoo"] = load("res://audio/watoowatoo.wav")
+
 	if ResourceLoader.exists("res://audio/cage_off.wav"):
 		_sounds["cage_off"] = load("res://audio/cage_off.wav")
 
@@ -138,8 +163,8 @@ func _ready() -> void:
 	if ResourceLoader.exists("res://audio/empty.wav"):
 		_sounds["dry_fire"] = load("res://audio/empty.wav")
 
-	if ResourceLoader.exists("res://audio/shield.wav"):
-		_sounds["shield"] = load("res://audio/shield.wav")
+	if ResourceLoader.exists("res://audio/voice/radio/shield.wav"):
+		_sounds["shield"] = load("res://audio/voice/radio/shield.wav")
 
 	if ResourceLoader.exists("res://audio/voice/radio/regenerate.wav"):
 		_sounds["regenerate"] = load("res://audio/voice/radio/regenerate.wav")
@@ -171,14 +196,14 @@ func _ready() -> void:
 	if ResourceLoader.exists("res://audio/explosion.wav"):
 		_sounds["blast_boom"] = load("res://audio/explosion.wav")
 
-	if ResourceLoader.exists("res://audio/enemies/deployed.wav"):
-		_sounds["deployed_suffix"] = load("res://audio/enemies/deployed.wav")
+	if ResourceLoader.exists("res://audio/voice/enemy/deployed.wav"):
+		_sounds["deployed_suffix"] = load("res://audio/voice/enemy/deployed.wav")
 
-	if ResourceLoader.exists("res://audio/enemies/room_compromised.wav"):
-		_sounds["room_compromised"] = load("res://audio/enemies/room_compromised.wav")
+	if ResourceLoader.exists("res://audio/voice/enemy/room_compromised.wav"):
+		_sounds["room_compromised"] = load("res://audio/voice/enemy/room_compromised.wav")
 
 	for enemy_name in ["quad", "eye", "wing", "tank"]:
-		var enemy_path := "res://audio/enemies/%s.wav" % enemy_name
+		var enemy_path := "res://audio/voice/enemy/%s.wav" % enemy_name
 		if ResourceLoader.exists(enemy_path):
 			_sounds["voice_" + enemy_name] = load(enemy_path)
 
@@ -227,6 +252,67 @@ func _create_level_stems(level: int, initial_db: float) -> Array[AudioStreamPlay
 			player.stream = _gen_synthwave_loop(clamped_level)
 		stems.append(player)
 	return stems
+
+
+func _create_title_rare_stems() -> void:
+	if _active_stems.is_empty():
+		return
+	var main_length := _active_stems[0].stream.get_length()
+	var files := ResourceLoader.list_directory(TITLE_RARE_DIR)
+	files.sort()
+	for file_name in files:
+		if file_name.get_extension().to_lower() != "wav":
+			continue
+		var path := TITLE_RARE_DIR.path_join(file_name)
+		var wav := load(path) as AudioStreamWAV
+		if wav == null:
+			continue
+		if not is_equal_approx(wav.get_length(), main_length) or wav.loop_mode != AudioStreamWAV.LOOP_FORWARD:
+			push_warning("Title rare layer must be a forward loop matching 1.wav: " + path)
+			continue
+		var stem := AudioStreamPlayer.new()
+		stem.name = "TitleRare_" + file_name.get_basename()
+		stem.bus = &"Music"
+		stem.stream = wav
+		stem.volume_db = -80.0
+		add_child(stem)
+		_title_rare_stems.append(stem)
+
+
+func _process(_delta: float) -> void:
+	if _active_music_level == 0 and not _active_stems.is_empty() and _incoming_stems.is_empty() and _active_stems[0].playing:
+		_advance_title_loop_clock(_active_stems[0].get_playback_position())
+
+
+func _advance_title_loop_clock(position: float) -> void:
+	var wrapped := position + 0.04 < _title_last_position
+	_title_last_position = position
+	if not wrapped:
+		return
+	if _title_loop_counts:
+		_title_completed_loops += 1
+	_title_loop_counts = not _title_options_open
+	_title_rare_selected.clear()
+	if not _title_options_open and _title_completed_loops >= title_rare_warmup_loops and not _title_rare_stems.is_empty():
+		var guaranteed := title_rare_guarantee_first and not _title_rare_has_played
+		if guaranteed or _title_rare_rng.randf() < title_rare_chance:
+			_title_rare_has_played = true
+			if _title_rare_rng.randf() < title_rare_all_layers_chance:
+				for i in range(_title_rare_stems.size()):
+					_title_rare_selected.append(i)
+			else:
+				var primary := _title_rare_rng.randi_range(0, _title_rare_stems.size() - 1)
+				for i in range(_title_rare_stems.size()):
+					if i == primary or _title_rare_rng.randf() < title_rare_extra_layer_chance:
+						_title_rare_selected.append(i)
+	_apply_title_rare_gain()
+
+
+func _apply_title_rare_gain(fade: float = 1.0) -> void:
+	# Divide the layer mix so stacking all tracks still has the same headroom.
+	var layer_gain := db_to_linear(MUSIC_STEM_DB + title_rare_gain_db) * fade / float(maxi(_title_rare_selected.size(), 1))
+	for i in range(_title_rare_stems.size()):
+		_title_rare_stems[i].volume_db = linear_to_db(layer_gain) if layer_gain > 0.0001 and i in _title_rare_selected else -80.0
 
 
 func _free_stems(stems: Array[AudioStreamPlayer]) -> void:
@@ -305,6 +391,8 @@ func _set_music_crossfade_ratio(ratio: float) -> void:
 func commit_tunnel_crossfade() -> void:
 	if _incoming_stems.is_empty():
 		return
+	_free_stems(_title_rare_stems)
+	_title_rare_selected.clear()
 	_free_stems(_active_stems)
 	_active_stems = _incoming_stems
 	_incoming_stems = []
@@ -319,10 +407,17 @@ func play_menu_music(options_open: bool = false) -> void:
 	if start_stems:
 		stop_level_music()
 		_active_stems = _create_level_stems(0, -80.0)
+		_create_title_rare_stems()
+		_title_loop_counts = not options_open
+	_title_options_open = options_open
+	if options_open:
+		_title_loop_counts = false
+		_title_rare_selected.clear()
+		_apply_title_rare_gain()
 	var weights := Vector3(0.0, 1.0, 0.0) if options_open and _active_stems.size() > 1 else Vector3(1.0, 0.0, 0.0)
 	_apply_stem_weights(_active_stems, weights, db_to_linear(MUSIC_STEM_DB))
 	if start_stems:
-		for stem in _active_stems:
+		for stem in _active_stems + _title_rare_stems:
 			stem.play()
 
 
@@ -330,6 +425,13 @@ func stop_level_music() -> void:
 	if is_instance_valid(_title_level_fade):
 		_title_level_fade.kill()
 		_title_level_fade = null
+	_free_stems(_title_rare_stems)
+	_title_rare_selected.clear()
+	_title_last_position = 0.0
+	_title_completed_loops = 0
+	_title_rare_has_played = false
+	_title_options_open = false
+	_title_loop_counts = false
 	_free_stems(_active_stems)
 	_free_stems(_incoming_stems)
 	_active_music_level = 0
@@ -373,6 +475,12 @@ func set_music_enabled(enabled: bool) -> void:
 		AudioServer.set_bus_mute(bus_idx, not enabled)
 
 
+func _bus_for_sound(sound_name: String, stream: AudioStream) -> StringName:
+	if stream.resource_path.begins_with("res://audio/voice/"):
+		return &"Radio"
+	return &"Enemy" if sound_name in ENEMY_SOUNDS else &"SFX"
+
+
 func play(sound_name: String, volume_db: float = -4.0, pitch_variance: float = 0.08) -> void:
 	if _isolated_stop_active:
 		return
@@ -385,7 +493,7 @@ func play(sound_name: String, volume_db: float = -4.0, pitch_variance: float = 0
 	var generated_volume_db := float(p.stream.get_meta(&"volume_db", 0.0))
 	p.volume_db = volume_db + generated_volume_db
 	p.pitch_scale = randf_range(1.0 - pitch_variance, 1.0 + pitch_variance)
-	p.bus = &"SFX"
+	p.bus = _bus_for_sound(sound_name, p.stream)
 	p.play()
 
 
@@ -483,6 +591,96 @@ func _resample_16bit_mono(src: AudioStreamWAV, target_rate: int) -> PackedByteAr
 	return out
 
 
+func create_attached_sound(sound_name: String, anchor: Node, volume_db: float, pitch: float = 1.0) -> AudioStreamPlayer:
+	var stream := get_stream(sound_name)
+	if stream == null or not is_instance_valid(anchor):
+		return null
+	var player := AudioStreamPlayer.new()
+	player.bus = _bus_for_sound(sound_name, stream)
+	player.stream = stream
+	player.volume_db = volume_db
+	player.pitch_scale = pitch
+	anchor.add_child(player)
+	return player
+
+
+func start_attached_sound(player: AudioStreamPlayer, from_position: float = 0.0) -> void:
+	if not _isolated_stop_active and is_instance_valid(player):
+		player.play(from_position)
+
+
+func stop_attached_sound(player: AudioStreamPlayer) -> void:
+	if is_instance_valid(player):
+		player.stop()
+
+
+func play_attached_one_shot(sound_name: String, anchor: Node, volume_db: float, pitch: float) -> void:
+	if _isolated_stop_active:
+		return
+	var player := create_attached_sound(sound_name, anchor, volume_db, pitch)
+	if player != null:
+		player.finished.connect(player.queue_free)
+		start_attached_sound(player)
+
+
+func play_attached_spatial_sound(sound_name: String, anchor: Node3D, local_position: Vector3, volume_db: float, unit_size: float, max_distance: float, pitch: float, panning: float = 1.0) -> AudioStreamPlayer3D:
+	if _isolated_stop_active or not is_instance_valid(anchor):
+		return null
+	var stream := get_stream(sound_name)
+	if stream == null:
+		return null
+	var player := AudioStreamPlayer3D.new()
+	player.bus = _bus_for_sound(sound_name, stream)
+	player.stream = stream
+	player.volume_db = volume_db
+	player.pitch_scale = pitch
+	player.unit_size = unit_size
+	player.max_distance = max_distance
+	player.panning_strength = panning
+	player.position = local_position
+	anchor.add_child(player)
+	player.play()
+	return player
+
+
+func play_spatial_one_shot(sound_name: String, world_position: Vector3, volume_db: float, unit_size: float, max_distance: float, pitch: float) -> void:
+	var scene := get_tree().current_scene as Node3D
+	if not is_instance_valid(scene):
+		return
+	var player := play_attached_spatial_sound(sound_name, scene, scene.to_local(world_position), volume_db, unit_size, max_distance, pitch)
+	if player != null:
+		player.finished.connect(player.queue_free)
+
+
+func play_spatial_loop(sound_name: String, anchor: Node3D, local_position: Vector3, volume_db: float, unit_size: float, max_distance: float) -> AudioStreamPlayer3D:
+	if _isolated_stop_active or not is_instance_valid(anchor):
+		return null
+	var source := _sounds.get(sound_name) as AudioStreamWAV
+	if source == null:
+		return null
+	var stream := source.duplicate() as AudioStreamWAV
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	var player := AudioStreamPlayer3D.new()
+	player.bus = _bus_for_sound(sound_name, source)
+	player.stream = stream
+	player.volume_db = volume_db
+	player.max_db = 0.0
+	player.unit_size = unit_size
+	player.max_distance = max_distance
+	player.position = local_position
+	anchor.add_child(player)
+	player.play()
+	return player
+
+
+func fade_out_spatial_loop(player: AudioStreamPlayer3D, duration: float) -> void:
+	if not is_instance_valid(player) or not player.playing:
+		return
+	var fade := player.create_tween()
+	fade.tween_property(player, "volume_db", -60.0, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	fade.tween_callback(player.stop)
+
+
 func _play_spatial_pa(stream: AudioStream, world_pos: Vector3, vol_db: float = 3.5) -> AudioStreamPlayer3D:
 	if _isolated_stop_active:
 		return null
@@ -490,7 +688,7 @@ func _play_spatial_pa(stream: AudioStream, world_pos: Vector3, vol_db: float = 3
 	if root == null:
 		return null
 	var p3d := AudioStreamPlayer3D.new()
-	p3d.bus = &"SFX"
+	p3d.bus = &"Radio"
 	p3d.stream = stream
 	p3d.volume_db = vol_db
 	p3d.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
@@ -1797,6 +1995,8 @@ func update_music_intensity(speed_ratio: float = -1.0, _is_accel: bool = false, 
 	var outgoing_weights := Vector3(1.0, 0.0, 0.0) if _active_music_level == 0 else weights
 	_apply_stem_weights(_active_stems, outgoing_weights, base_amp, fade_a)
 	_apply_stem_weights(_incoming_stems, weights, base_amp, fade_b)
+	if _active_music_level == 0:
+		_apply_title_rare_gain(fade_a)
 
 
 func _apply_stem_weights(stems: Array[AudioStreamPlayer], weights: Vector3, base_amp: float, fade: float = 1.0) -> void:

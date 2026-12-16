@@ -850,8 +850,7 @@ func _hide_room_geometry_for_victory() -> void:
 
 
 func _schedule_victory_cell_shatter_sounds(positions: Array[Vector3], max_count: int, delay_span: float) -> void:
-	var stream := SFX._sounds.get("pillar_shatter", null) as AudioStream
-	if stream == null or positions.is_empty():
+	if positions.is_empty() or SFX.get_stream("pillar_shatter") == null:
 		return
 	var count := mini(maxi(max_count, 0), positions.size())
 	var rng := RandomNumberGenerator.new()
@@ -859,21 +858,11 @@ func _schedule_victory_cell_shatter_sounds(positions: Array[Vector3], max_count:
 	for sound_index in range(count):
 		var cell_index := clampi(int((float(sound_index) + rng.randf()) * float(positions.size()) / float(count)), 0, positions.size() - 1)
 		var delay := rng.randf_range(0.0, delay_span)
-		get_tree().create_timer(delay).timeout.connect(_play_victory_cell_shatter.bind(stream, to_global(positions[cell_index]), rng.randf_range(0.88, 1.12)))
+		get_tree().create_timer(delay).timeout.connect(_play_victory_cell_shatter.bind(to_global(positions[cell_index]), rng.randf_range(0.88, 1.12)))
 
 
-func _play_victory_cell_shatter(stream: AudioStream, world_position: Vector3, pitch: float) -> void:
-	var player := AudioStreamPlayer3D.new()
-	player.bus = &"SFX"
-	player.stream = stream
-	player.volume_db = 2.5
-	player.pitch_scale = pitch
-	player.unit_size = 90.0
-	player.max_distance = 650.0
-	get_tree().current_scene.add_child(player)
-	player.global_position = world_position
-	player.finished.connect(player.queue_free)
-	player.play()
+func _play_victory_cell_shatter(world_position: Vector3, pitch: float) -> void:
+	SFX.play_spatial_one_shot("pillar_shatter", world_position, 2.5, 90.0, 650.0, pitch)
 
 
 func _make_victory_cell_outline_mesh() -> ArrayMesh:

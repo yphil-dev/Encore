@@ -43,20 +43,13 @@ func _init_quad_audio() -> void:
 	if not is_instance_valid(SFX):
 		push_warning("QuadVisual: SFX autoload not found")
 		return
-	var stream := SFX.get_stream("quad_wind")
-	if stream == null:
+	if SFX.get_stream("quad_wind") == null:
 		push_warning("QuadVisual: 'quad_wind' stream missing in SFX")
 		return
 
 	_base_pitch = randf_range(0.92, 1.08)
-	_wind_player = AudioStreamPlayer.new()
-	# Fallback to Master if SFX bus isn't configured in default_bus_layout.tres
-	_wind_player.bus = &"SFX" if AudioServer.get_bus_index(&"SFX") != -1 else &"Master"
-	_wind_player.stream = stream
-	_wind_player.pitch_scale = _base_pitch
-	_wind_player.volume_db = -12.0
-	add_child(_wind_player)
-	_wind_player.play(randf())
+	_wind_player = SFX.create_attached_sound("quad_wind", self, -12.0, _base_pitch)
+	SFX.start_attached_sound(_wind_player, randf())
 
 
 func _collect_rotors(node: Node) -> void:
@@ -108,7 +101,7 @@ func _process(delta: float) -> void:
 	_swoosh_boost = move_toward(_swoosh_boost, 0.0, delta * 2.4)
 	if is_instance_valid(_wind_player):
 		if not _wind_player.playing:
-			_wind_player.play(randf())
+			SFX.start_attached_sound(_wind_player, randf())
 		var energy := clampf(_throttle + _swoosh_boost * 0.45, 0.0, 1.3)
 		var target_audio_pitch := _base_pitch * lerpf(0.84, 1.28, energy)
 		var target_vol := lerpf(-12.0, -4.0, energy)
