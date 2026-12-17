@@ -187,15 +187,16 @@ const ENEMY_PROFILES := {
 	},
 }
 
-# Level-specific Exo presentation and durability. Colors are applied to the generated wire/core shaders.
+# Cage wire settings live in exo_cage_wire.tres; LEVELS.pillar_color sets the pulse color.
 const EXO_PROFILES := {
-	1: { "base_wire_color": Color(0.03, 0.28, 0.42, 1.0), "pulse_color": Color(0.28, 0.85, 1.0, 1.0), "void_fog_color": Color(0.01, 0.04, 0.06, 1.0), "core_color": Color(1.0, 0.94, 0.82, 1.0), "halo_color": Color(1.0, 0.24, 0.05, 1.0), "hit_points": 1 },
-	2: { "base_wire_color": Color(0.03, 0.28, 0.42, 1.0), "pulse_color": Color(0.28, 0.85, 1.0, 1.0), "void_fog_color": Color(0.01, 0.04, 0.06, 1.0), "core_color": Color(1.0, 0.94, 0.82, 1.0), "halo_color": Color(1.0, 0.24, 0.05, 1.0), "hit_points": 2 },
-	3: { "base_wire_color": Color(0.03, 0.28, 0.42, 1.0), "pulse_color": Color(0.28, 0.85, 1.0, 1.0), "void_fog_color": Color(0.01, 0.04, 0.06, 1.0), "core_color": Color(1.0, 0.94, 0.82, 1.0), "halo_color": Color(1.0, 0.24, 0.05, 1.0), "hit_points": 2 },
-	4: { "base_wire_color": Color(0.03, 0.28, 0.42, 1.0), "pulse_color": Color(0.28, 0.85, 1.0, 1.0), "void_fog_color": Color(0.01, 0.04, 0.06, 1.0), "core_color": Color(1.0, 0.94, 0.82, 1.0), "halo_color": Color(1.0, 0.24, 0.05, 1.0), "hit_points": 3 },
-	5: { "base_wire_color": Color(0.03, 0.28, 0.42, 1.0), "pulse_color": Color(0.28, 0.85, 1.0, 1.0), "void_fog_color": Color(0.01, 0.04, 0.06, 1.0), "core_color": Color(1.0, 0.94, 0.82, 1.0), "halo_color": Color(1.0, 0.24, 0.05, 1.0), "hit_points": 4 },
-	6: { "visual_type": "metaballs_cube", "visual_scale": 6.0, "damage_heat_enabled": true, "destruction_type": "blue_goo", "base_wire_color": Color(0.03, 0.28, 0.42, 1.0), "pulse_color": Color(0.28, 0.85, 1.0, 1.0), "void_fog_color": Color(0.01, 0.04, 0.06, 1.0), "core_color": Color(1.0, 0.94, 0.82, 1.0), "halo_color": Color(1.0, 0.24, 0.05, 1.0), "hit_points": 5 },
+	1: { "hit_points": 1 },
+	2: { "hit_points": 2 },
+	3: { "hit_points": 2 },
+	4: { "hit_points": 3 },
+	5: { "hit_points": 4 },
+	6: { "visual_type": "metaballs_cube", "visual_scale": 6.0, "damage_heat_enabled": true, "destruction_type": "blue_goo", "base_wire_color": Color("#08476b"), "pulse_color": Color("#47d9ff"), "void_fog_color": Color("#030a0f"), "hit_points": 5 },
 }
+
 
 # Persistent run state across levels
 var unlocked_weapons: Array[String] = []

@@ -8,91 +8,7 @@ const EXO_TARGET_SCRIPT := preload("res://scripts/exo_target.gd")
 const EXO_METABALL_SHADER := preload("res://shaders/exo_metaballs.gdshader")
 const EXO_CAGE_SCENE := preload("res://models/exos/Exo1.glb")
 const EXO_CAGE_FACE_MATERIAL := preload("res://materials/exo_cage_faces.tres")
-
-const EXO_WIRE_SHADER_CODE := """
-shader_type spatial;
-render_mode unshaded, cull_disabled, blend_mix;
-
-uniform vec4 base_wire_color : source_color = vec4(0.03, 0.28, 0.42, 1.0);
-uniform vec4 pulse_color : source_color = vec4(0.28, 0.85, 1.0, 1.0);
-uniform vec4 void_fog_color : source_color = vec4(0.01, 0.04, 0.06, 1.0);
-uniform float base_energy : hint_range(0.1, 3.0) = 0.35;
-uniform float pulse_energy : hint_range(0.5, 8.0) = 2.4;
-uniform float pulse_speed : hint_range(0.5, 8.0) = 1.9;
-uniform float wave_frequency : hint_range(1.0, 15.0) = 3.5;
-uniform float fog_near : hint_range(5.0, 80.0) = 45.0;
-uniform float fog_far : hint_range(60.0, 360.0) = 260.0;
-instance uniform float phase_offset = 0.0;
-instance uniform float hit_flash : hint_range(0.0, 1.0) = 0.0;
-
-varying vec3 local_pos;
-varying float cam_dist;
-
-void vertex() {
-	local_pos = VERTEX;
-	vec3 world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	cam_dist = distance(CAMERA_POSITION_WORLD, world_pos);
-}
-
-void fragment() {
-	float coord = local_pos.y * 0.7 + local_pos.x * 0.5 + local_pos.z * 0.4;
-	float wave = sin(coord * wave_frequency - TIME * pulse_speed + phase_offset);
-	float pulse = pow(max(0.0, wave), 9.0);
-
-	vec3 wire_col = mix(base_wire_color.rgb * base_energy, pulse_color.rgb * pulse_energy, pulse);
-
-	// Distance depth cue: far cages stay readable while close ones burn brightest
-	float fog_factor = smoothstep(fog_near, fog_far, cam_dist);
-	vec3 final_color = mix(wire_col, void_fog_color.rgb, fog_factor * 0.45);
-	ALBEDO = mix(final_color, vec3(2.4, 2.8, 3.0), hit_flash);
-	ALPHA = 1.0;
-}
-"""
-
-const CORE_ORB_SHADER_CODE := """
-shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
-
-uniform vec4 core_color : source_color = vec4(1.0, 0.94, 0.82, 1.0);
-uniform vec4 halo_color : source_color = vec4(1.0, 0.24, 0.05, 1.0);
-uniform float glow_intensity : hint_range(1.0, 12.0) = 3.8;
-uniform float pulse_rate : hint_range(0.0, 8.0) = 2.4;
-uniform float fog_near : hint_range(5.0, 80.0) = 45.0;
-uniform float fog_far : hint_range(60.0, 360.0) = 260.0;
-instance uniform float phase_offset = 0.0;
-instance uniform float hit_flash : hint_range(0.0, 1.0) = 0.0;
-
-varying float cam_dist;
-
-void vertex() {
-	cam_dist = distance(CAMERA_POSITION_WORLD, NODE_POSITION_WORLD);
-
-	// Pure camera-aligned billboard ignoring parent Exo spin
-	vec3 world_center = NODE_POSITION_WORLD;
-	float scale_x = length(MODEL_MATRIX[0].xyz);
-	float scale_y = length(MODEL_MATRIX[1].xyz);
-	vec3 cam_right = INV_VIEW_MATRIX[0].xyz;
-	vec3 cam_up = INV_VIEW_MATRIX[1].xyz;
-	vec3 world_pos = world_center + cam_right * VERTEX.x * scale_x + cam_up * VERTEX.y * scale_y;
-	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(world_pos, 1.0);
-}
-
-void fragment() {
-	vec2 centered_uv = (UV - vec2(0.5)) * 2.0;
-	float dist = length(centered_uv);
-	if (dist > 1.0) {
-		discard;
-	}
-	float breathe = 0.88 + 0.12 * sin(TIME * pulse_rate + phase_offset);
-	float halo = pow(clamp(1.0 - dist, 0.0, 1.0), 1.8) * breathe;
-	float hot_core = pow(clamp(1.0 - dist * 1.45, 0.0, 1.0), 2.4);
-
-	// Close orbs burn bright; far orbs keep a strong beacon glow so distant Exos remain easy to spot
-	float depth_dim = mix(1.0, 0.65, smoothstep(fog_near, fog_far, cam_dist));
-	ALBEDO = mix(halo_color.rgb, core_color.rgb, hot_core) * glow_intensity * depth_dim + vec3(hit_flash * 1.2);
-	ALPHA = halo * mix(1.0, 0.78, smoothstep(fog_near, fog_far, cam_dist)) * (1.0 + hit_flash * 0.18);
-}
-"""
+const EXO_CAGE_WIRE_MATERIAL := preload("res://materials/exo_cage_wire.tres")
 
 @export var exo_count: int = 35
 @export var area_radius: float = 125.0
@@ -236,30 +152,14 @@ func _random_air_pos(min_y: float = 8.0, max_y: float = 65.0) -> Vector3:
 
 func _spawn_exos() -> void:
 	var scene := get_tree().current_scene
-	var wire_shader: Shader = scene.get_meta(&"_cached_exo_wire_shader") as Shader if scene.has_meta(&"_cached_exo_wire_shader") else null
-	if wire_shader == null:
-		wire_shader = Shader.new()
-		wire_shader.code = EXO_WIRE_SHADER_CODE
-		scene.set_meta(&"_cached_exo_wire_shader", wire_shader)
-
-	var orb_shader: Shader = scene.get_meta(&"_cached_exo_orb_shader") as Shader if scene.has_meta(&"_cached_exo_orb_shader") else null
-	if orb_shader == null:
-		orb_shader = Shader.new()
-		orb_shader.code = CORE_ORB_SHADER_CODE
-		scene.set_meta(&"_cached_exo_orb_shader", orb_shader)
-
 	var lvl_data: Dictionary = GameData.get_level_data()
 	var exo_profile: Dictionary = GameData.get_exo_profile()
-	var shared_wire_material := ShaderMaterial.new()
-	shared_wire_material.shader = wire_shader
-	shared_wire_material.set_shader_parameter(&"base_wire_color", exo_profile.get("base_wire_color", Color(0.03, 0.28, 0.42, 1.0)))
-	shared_wire_material.set_shader_parameter(&"pulse_color", exo_profile.get("pulse_color", Color(0.28, 0.85, 1.0, 1.0)))
-	shared_wire_material.set_shader_parameter(&"void_fog_color", exo_profile.get("void_fog_color", Color(0.01, 0.04, 0.06, 1.0)))
-
-	var shared_orb_material := ShaderMaterial.new()
-	shared_orb_material.shader = orb_shader
-	shared_orb_material.set_shader_parameter(&"core_color", exo_profile.get("core_color", Color(1.0, 0.94, 0.82, 1.0)))
-	shared_orb_material.set_shader_parameter(&"halo_color", exo_profile.get("halo_color", Color(1.0, 0.24, 0.05, 1.0)))
+	var visual_type := str(exo_profile.get("visual_type", "model"))
+	var shared_wire_material: ShaderMaterial
+	if visual_type != "metaballs_cube":
+		shared_wire_material = EXO_CAGE_WIRE_MATERIAL.duplicate() as ShaderMaterial
+		if lvl_data.has("pillar_color"):
+			shared_wire_material.set_shader_parameter(&"pulse_color", lvl_data["pillar_color"])
 
 	var exo_hit_points := int(exo_profile.get("hit_points", 1))
 	var total_to_spawn: int = int(lvl_data.get("exo_density", exo_count))
@@ -322,7 +222,6 @@ func _spawn_exos() -> void:
 		var hit_flash_materials: Array[ShaderMaterial] = []
 		var hit_flash_instances: Array[GeometryInstance3D] = []
 		var damage_heat_materials: Array[ShaderMaterial] = []
-		var visual_type := str(exo_profile.get("visual_type", "model"))
 		var visual_scale := float(exo_profile.get("visual_scale", 1.0))
 		exo.set_meta(&"exo_destruction_type", str(exo_profile.get("destruction_type", "wire_shatter")))
 		exo.set_meta(&"exo_visual_size", size * visual_scale)
@@ -352,17 +251,6 @@ func _spawn_exos() -> void:
 			exo.add_child(exo_inst)
 			outer_cage_radius = _compute_exo_visual_radius(exo_inst, size * 2.55)
 
-		# 2. Inner "Ball of Light" (2-triangle camera-facing procedural glow quad)
-		var core_mi := MeshInstance3D.new()
-		var quad := QuadMesh.new()
-		quad.size = Vector2.ONE * (size * 1.65)
-		core_mi.mesh = quad
-		core_mi.material_override = shared_orb_material
-		core_mi.set_instance_shader_parameter("phase_offset", phase)
-		core_mi.set_instance_shader_parameter("hit_flash", 0.0)
-		core_mi.position = Vector3.ZERO
-		exo.add_child(core_mi)
-
 		var octo := OCTOPUS_SCENE.instantiate() as OctopusSwimmer
 		octo.scale = Vector3.ONE * (size * 1.15)
 		octo.cage_radius = size * 0.85
@@ -389,7 +277,6 @@ func _spawn_exos() -> void:
 		exo.add_child(cage_flash_shell)
 		exo.call("configure_cage_flash_shell", cage_flash_shell, shell_mat)
 
-		hit_flash_instances.append(core_mi)
 		exo.call("configure_hit_flash", hit_flash_materials)
 		exo.call("configure_instance_hit_flash", hit_flash_instances)
 		if not damage_heat_materials.is_empty():

@@ -1,0 +1,18 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/exo_cage_wire.gdshader" id="1_wire"]
+
+[resource]
+resource_name = "Exo Cage Wire"
+shader = ExtResource("1_wire")
+shader_parameter/base_wire_color = Color(0.03137255, 0.2784314, 0.41960785, 1)
+shader_parameter/base_energy = 0.35
+shader_parameter/pulse_color = Color(0.2784314, 0.8509804, 1, 1)
+shader_parameter/pulse_energy = 2.4
+shader_parameter/pulse_speed = 1.9
+shader_parameter/wave_frequency = 3.5
+shader_parameter/pulse_sharpness = 9.0
+shader_parameter/void_fog_color = Color(0.01176471, 0.03921569, 0.05882353, 1)
+shader_parameter/fog_near = 45.0
+shader_parameter/fog_far = 260.0
+shader_parameter/fog_strength = 0.45
