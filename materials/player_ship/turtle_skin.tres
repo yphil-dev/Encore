@@ -1,9 +1,21 @@
 [gd_resource type="StandardMaterial3D" format=3 uid="uid://b1ym4iy00cuv0"]
 
+[ext_resource type="Texture2D" uid="uid://cind5kf6tuq8b" path="res://materials/images/shell_tex.jpg" id="1_ii2dv"]
+[ext_resource type="Texture2D" uid="uid://k1dcojak07sn" path="res://materials/images/shell_bump.jpg" id="2_1aq0s"]
+[ext_resource type="Texture2D" uid="uid://bjk3f2ayp3w01" path="res://materials/images/shell_norm.jpg" id="2_fxf82"]
+
 [resource]
 resource_name = "Shell"
 cull_mode = 2
 albedo_color = Color(0.30980393, 0.5411765, 0.45490196, 1)
-roughness = 0.75
-rim = 0.35
-rim_tint = 0.6
+albedo_texture = ExtResource("1_ii2dv")
+normal_enabled = true
+normal_scale = 4.0
+normal_texture = ExtResource("2_fxf82")
+heightmap_enabled = true
+heightmap_scale = 4.0
+heightmap_deep_parallax = true
+heightmap_min_layers = 8
+heightmap_max_layers = 32
+heightmap_texture = ExtResource("2_1aq0s")
+uv1_scale = Vector3(4, 4, 4)

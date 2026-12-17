@@ -3,26 +3,12 @@
 [ext_resource type="PackedScene" uid="uid://bhify3brp70lq" path="res://models/player_ship.glb" id="1_wbtlb"]
 [ext_resource type="ArrayMesh" uid="uid://c7yfmopsdkjg8" path="res://meshes/turtle.res" id="2_evoqb"]
 [ext_resource type="PackedScene" uid="uid://m71xn62mbgia" path="res://scenes/missile.tscn" id="5_7ni5w"]
-[ext_resource type="Shader" uid="uid://ryvqplv6h0gk" path="res://shaders/turtle_shell.gdshader" id="5_evoqb"]
+[ext_resource type="Material" uid="uid://chnua44uo6ap8" path="res://materials/turtle/turtle_shell.tres" id="5_c752a"]
 [ext_resource type="PackedScene" uid="uid://chhtt62xdifps" path="res://models/turtle.glb" id="5_yf02v"]
 [ext_resource type="Material" uid="uid://bxathn7wcnvgd" path="res://materials/player_ship/turtle_eyes.tres" id="6_evoqb"]
 [ext_resource type="Shader" uid="uid://dnhhfrcdui82v" path="res://shaders/turtle_arms.gdshader" id="7_evoqb"]
 [ext_resource type="PackedScene" uid="uid://paramclgg2am" path="res://scenes/shell.tscn" id="7_g8niy"]
 [ext_resource type="Material" uid="uid://vm67o3mj1fu7" path="res://materials/laser_halo.tres" id="8_c752a"]
-
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_1pxbi"]
-render_priority = 0
-shader = ExtResource("5_evoqb")
-shader_parameter/base_color = Color(0.18, 0.36, 0.28, 1)
-shader_parameter/ring_color = Color(0.24, 0.45, 0.35, 1)
-shader_parameter/groove_color = Color(0.06, 0.14, 0.11, 1)
-shader_parameter/scale = 2.722000105545
-shader_parameter/jitter = 0.75
-shader_parameter/groove_width = 0.08
-shader_parameter/ring_frequency = 14.0
-shader_parameter/ring_strength = 0.35
-shader_parameter/bump_strength = 0.6
-shader_parameter/roughness_val = 0.45
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_evoqb"]
 render_priority = 0
@@ -138,24 +124,24 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.594, -0.36299998, -0.779)
 
 [node name="TurtleRig" parent="." index="5" unique_id=1650606549 instance=ExtResource("5_yf02v")]
 
-[node name="Skeleton3D" parent="TurtleRig/Body" parent_id_path=PackedInt32Array(1650606549, 2029942511) index="0" unique_id=972357233]
-bones/0/position = Vector3(1.0976546e-09, 0.112569295, 0.61443675)
-bones/0/rotation = Quaternion(-0.7105012, -2.0971777e-08, 2.1174587e-08, 0.703696)
-bones/1/rotation = Quaternion(-0.052434437, -0.099459335, 0.71511173, 0.6899085)
-bones/2/rotation = Quaternion(0.0028001624, -0.017959502, 0.71340346, 0.7005177)
-bones/3/rotation = Quaternion(-0.058481883, 0.09239302, -0.6560471, 0.74675673)
-bones/4/rotation = Quaternion(-0.000523715, 0.02201197, -0.7666131, 0.6417317)
-bones/5/rotation = Quaternion(-0.5966668, -0.6388579, 0.4558617, 0.16744988)
-bones/6/rotation = Quaternion(-0.10358084, -0.0008247822, 0.030972475, 0.9941384)
-bones/7/rotation = Quaternion(0.016818559, 0.003260957, 0.0069554932, 0.99982905)
-bones/8/rotation = Quaternion(-0.591612, 0.6414499, -0.45976663, 0.16477826)
-bones/9/rotation = Quaternion(-0.10515516, -0.0040821424, -0.025835492, 0.99411184)
-bones/10/rotation = Quaternion(0.014591215, -0.002453859, 0.0023515176, 0.9998878)
+[node name="Skeleton3D" parent="TurtleRig/Body" parent_id_path=PackedInt32Array(1650606549, 776781635) index="0" unique_id=702317369]
+bones/0/position = Vector3(-5.6134373e-09, 0.09418221, 0.61443675)
+bones/0/rotation = Quaternion(-0.71050036, 0.0010435095, -0.0010335143, 0.7036953)
+bones/1/rotation = Quaternion(-0.014451208, -0.029331684, 0.7781198, 0.62726414)
+bones/2/rotation = Quaternion(-0.00516752, -0.028692726, 0.7301386, 0.6826769)
+bones/3/rotation = Quaternion(-0.014632255, 0.025804197, -0.7238571, 0.689312)
+bones/4/rotation = Quaternion(0.009302051, 0.0136854, -0.75577074, 0.65462726)
+bones/5/rotation = Quaternion(-0.30545846, -0.3383388, 0.7236957, 0.5181569)
+bones/6/rotation = Quaternion(-0.38013402, 0.083934814, 0.043519747, 0.92008644)
+bones/7/rotation = Quaternion(-0.388743, 0.08901302, 0.026222488, 0.9166613)
+bones/8/rotation = Quaternion(-0.29909506, 0.33697176, -0.7298812, 0.5140677)
+bones/9/rotation = Quaternion(-0.38469455, -0.08786732, -0.036178764, 0.9181398)
+bones/10/rotation = Quaternion(-0.39003554, -0.09186167, -0.017943297, 0.91603047)
 bones/11/position = Vector3(0.035488788, 1.4770228, -0.07593959)
 bones/11/rotation = Quaternion(-0.00021257928, 5.96083e-08, -1.2671514e-11, 1)
 
-[node name="Turtle" parent="TurtleRig/Body/Skeleton3D" index="0" unique_id=1288218653]
-surface_material_override/0 = SubResource("ShaderMaterial_1pxbi")
+[node name="Turtle" parent="TurtleRig/Body/Skeleton3D" index="0" unique_id=1328835473]
+surface_material_override/0 = ExtResource("5_c752a")
 surface_material_override/1 = ExtResource("6_evoqb")
 surface_material_override/2 = SubResource("ShaderMaterial_evoqb")
 
