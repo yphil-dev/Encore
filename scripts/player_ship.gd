@@ -26,6 +26,7 @@ signal victory_ship_left_screen
 
 const FLIGHT_MESH_PITCH := deg_to_rad(36.0)
 const BLOOD_MIST := preload("res://scripts/blood_mist.gd")
+const LASER_HALO_HEAT_SHADER := preload("res://shaders/laser_halo_heat.gdshader")
 
 @export_group("Flight")
 @export var max_speed: float = 82.0
@@ -113,7 +114,7 @@ var _is_dead: bool = false
 var _laser_heat: float = 0.0
 var _laser_overheated: bool = false
 var _laser_halo_cold_material: StandardMaterial3D
-var _laser_halo_heat_material: StandardMaterial3D
+var _laser_halo_heat_material: ShaderMaterial
 
 var _hit_burst: GPUParticles3D
 var _wound_left_smoke: GPUParticles3D
@@ -201,8 +202,12 @@ func _ready() -> void:
 	laser_halo.visible = "laser" in GameData.unlocked_weapons
 	_laser_halo_cold_material = laser_halo.get_active_material(0) as StandardMaterial3D
 	if _laser_halo_cold_material != null:
-		_laser_halo_heat_material = _laser_halo_cold_material.duplicate() as StandardMaterial3D
-		laser_halo.set_surface_override_material(0, _laser_halo_heat_material)
+		_laser_halo_heat_material = ShaderMaterial.new()
+		_laser_halo_heat_material.shader = LASER_HALO_HEAT_SHADER
+		_laser_halo_heat_material.set_shader_parameter(&"cold_albedo", _laser_halo_cold_material.albedo_color)
+		_laser_halo_heat_material.set_shader_parameter(&"cold_emission", _laser_halo_cold_material.emission)
+		if _laser_halo_cold_material.emission_enabled:
+			_laser_halo_heat_material.set_shader_parameter(&"cold_emission_energy", _laser_halo_cold_material.emission_energy_multiplier)
 		# Keep "laser" locked on Level 1 until the post-intro grant_weapon_bonus("laser", true) triggers;
 		# on later levels (2+), ensure it is already unlocked silently.
 	if GameData.current_level > 1:
@@ -933,6 +938,7 @@ func _handle_weapons(delta: float) -> void:
 	_blast_was_pressed = blast_pressed
 
 	var previous_heat := _laser_heat
+	var previous_overheated := _laser_overheated
 	var active_cool := laser_overheat_cool_rate if _laser_overheated else laser_cool_rate
 	_laser_heat = maxf(0.0, _laser_heat - active_cool * delta)
 	if _laser_overheated and _laser_heat <= 0.0:
@@ -962,7 +968,7 @@ func _handle_weapons(delta: float) -> void:
 			_laser_heat = 1.0
 			_laser_overheated = true
 
-	if _laser_heat != previous_heat:
+	if _laser_heat != previous_heat or _laser_overheated != previous_overheated:
 		_update_laser_halo_heat()
 
 	var spawner := get_tree().current_scene.get_node_or_null("CourseSpawner")
@@ -1791,14 +1797,13 @@ func _update_laser_halo_heat() -> void:
 	var material := _laser_halo_heat_material
 	if material == null:
 		return
-	var cold := _laser_halo_cold_material
-	var hot_color := Color(0.60, 0.15, 0.015)
-	var hot_emission := 1.45 if _laser_overheated else 1.15
-	material.albedo_color = cold.albedo_color.lerp(hot_color, _laser_heat)
-	material.emission_enabled = cold.emission_enabled or _laser_heat > 0.0
-	material.emission = cold.emission.lerp(Color(1.0, 0.30, 0.015), _laser_heat)
-	var idle_emission := cold.emission_energy_multiplier if cold.emission_enabled or _laser_heat == 0.0 else 0.0
-	material.emission_energy_multiplier = lerpf(idle_emission, hot_emission, pow(_laser_heat, 1.4))
+	if _laser_heat <= 0.0 and not _laser_overheated:
+		laser_halo.set_surface_override_material(0, _laser_halo_cold_material)
+		return
+	material.set_shader_parameter(&"heat", _laser_heat)
+	material.set_shader_parameter(&"overheated", _laser_overheated)
+	if laser_halo.get_surface_override_material(0) != material:
+		laser_halo.set_surface_override_material(0, material)
 
 
 func _flash_gun_muzzle(gun_marker: Marker3D) -> void:
