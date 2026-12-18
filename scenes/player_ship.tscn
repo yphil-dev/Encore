@@ -124,23 +124,23 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.594, -0.36299998, -0.779)
 
 [node name="TurtleRig" parent="." index="5" unique_id=1650606549 instance=ExtResource("5_yf02v")]
 
-[node name="Skeleton3D" parent="TurtleRig/Body" parent_id_path=PackedInt32Array(1650606549, 776781635) index="0" unique_id=702317369]
-bones/0/position = Vector3(-4.308704e-09, 0.072291404, 0.61443675)
-bones/0/rotation = Quaternion(-0.71049994, 0.0013081628, -0.0012956329, 0.7036949)
-bones/1/rotation = Quaternion(-0.008630144, -0.018581048, 0.78676975, 0.6169066)
-bones/2/rotation = Quaternion(0.013563225, -0.01301772, 0.6923275, 0.72133845)
-bones/3/rotation = Quaternion(-0.007914719, 0.015598639, -0.7333086, 0.67967093)
-bones/4/rotation = Quaternion(0.010653335, 0.012539534, -0.75425273, 0.65637803)
-bones/5/rotation = Quaternion(-0.148923, -0.17428273, 0.7583229, 0.61024076)
-bones/6/rotation = Quaternion(-0.40690684, 0.09249303, 0.04712637, 0.9075522)
-bones/7/rotation = Quaternion(-0.40012234, 0.09280495, 0.027726728, 0.9113291)
-bones/8/rotation = Quaternion(-0.14224367, 0.17088671, -0.76410085, 0.60556966)
-bones/9/rotation = Quaternion(-0.41188243, -0.09614661, -0.039475884, 0.9052903)
-bones/10/rotation = Quaternion(-0.40192825, -0.09588408, -0.019583944, 0.91042656)
+[node name="Skeleton3D" parent="TurtleRig/Body" parent_id_path=PackedInt32Array(1650606549, 1123508276) index="0" unique_id=400747008]
+bones/0/position = Vector3(8.5603447e-10, -0.00389528, 0.61443675)
+bones/0/rotation = Quaternion(-0.7105012, -2.0971777e-08, 2.1174587e-08, 0.703696)
+bones/1/rotation = Quaternion(-0.008819569, -0.018930897, 0.7864924, 0.6172468)
+bones/2/rotation = Quaternion(0.009628612, -0.012920144, 0.69763654, 0.7162707)
+bones/3/rotation = Quaternion(-0.0081333, 0.015930735, -0.7330049, 0.6799882)
+bones/4/rotation = Quaternion(0.010570133, 0.012610088, -0.75434625, 0.65627056)
+bones/5/rotation = Quaternion(-0.5711634, -0.6130337, 0.500818, 0.21712564)
+bones/6/rotation = Quaternion(-0.2855363, 0.040927228, 0.11449416, 0.9506236)
+bones/7/rotation = Quaternion(0.027628224, 0.03923156, 0.016582815, 0.99871045)
+bones/8/rotation = Quaternion(-0.5659775, 0.61532074, -0.5051473, 0.2141873)
+bones/9/rotation = Quaternion(-0.29115, -0.044076286, -0.10681645, 0.94967324)
+bones/10/rotation = Quaternion(0.025710069, -0.03837324, -0.007320209, 0.99890584)
 bones/11/position = Vector3(0.035488788, 1.4770228, -0.07593959)
 bones/11/rotation = Quaternion(-0.00021257928, 5.96083e-08, -1.2671514e-11, 1)
 
-[node name="Turtle" parent="TurtleRig/Body/Skeleton3D" index="0" unique_id=1328835473]
+[node name="Turtle" parent="TurtleRig/Body/Skeleton3D" index="0" unique_id=371266817]
 surface_material_override/0 = ExtResource("5_c752a")
 surface_material_override/1 = ExtResource("6_evoqb")
 surface_material_override/2 = SubResource("ShaderMaterial_evoqb")

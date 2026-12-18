@@ -25,6 +25,7 @@ extends CharacterBody3D
 signal victory_ship_left_screen
 
 const FLIGHT_MESH_PITCH := deg_to_rad(36.0)
+const FLY_IN_DURATION := 1.65
 const BLOOD_MIST := preload("res://scripts/blood_mist.gd")
 const LASER_HALO_HEAT_SHADER := preload("res://shaders/laser_halo_heat.gdshader")
 
@@ -223,7 +224,7 @@ func _ready() -> void:
 		_intro_start_rotation = ship_mesh.quaternion
 		_intro_start_pitch = fposmod(atan2(ship_mesh.basis.y.z, ship_mesh.basis.y.y), TAU)
 		ship_mesh.visible = false
-		_intro_timer = 1.65
+		_intro_timer = FLY_IN_DURATION
 
 	if is_instance_valid(_hud):
 		_hud.update_lives(lives)
@@ -243,16 +244,16 @@ func _ready() -> void:
 				hull_mi.set_surface_override_material(surf_idx, _exhaust_mat)
 
 	if is_instance_valid(_anim_tree):
-		if GameData.current_level == 1 and is_instance_valid(_anim_player) and _anim_player.has_animation(&"Fly"):
+		if GameData.current_level == 1 and is_instance_valid(_anim_player) and _anim_player.has_animation(&"Dance"):
 			_anim_tree.active = false
-			var fly_animation := _anim_player.get_animation(&"Fly")
-			_anim_player.play(&"Fly", -1.0, fly_animation.length / 1.65)
+			var dance := _anim_player.get_animation(&"Dance")
+			_anim_player.play(&"Dance", -1.0, dance.length / FLY_IN_DURATION)
 		else:
 			_anim_tree.active = true
-			_init_hit_burst()
-			_init_shield_visual()
-			_init_hull_damage_smoke()
-			_update_hull_damage_state()
+		_init_hit_burst()
+		_init_shield_visual()
+		_init_hull_damage_smoke()
+		_update_hull_damage_state()
 
 	_build_reticle()
 	_init_laser_bolt_resources()
@@ -336,7 +337,7 @@ func _physics_process(delta: float) -> void:
 	if _intro_timer > 0.0:
 		_mouse_look_delta = Vector2.ZERO
 		_intro_timer = maxf(0.0, _intro_timer - delta)
-		var raw_t := 1.0 - (_intro_timer / 1.65)
+		var raw_t := 1.0 - (_intro_timer / FLY_IN_DURATION)
 		var smooth_t := 1.0 - pow(1.0 - raw_t, 3.0)
 		if is_instance_valid(camera):
 			camera.position = _base_cam_pos
@@ -593,7 +594,7 @@ func _update_octo_reminder(delta: float) -> void:
 
 
 func play_level_intro() -> void:
-	_intro_timer = 1.65
+	_intro_timer = FLY_IN_DURATION
 	_intro_turn_start = -1.0
 	SFX.play("ship_intro", -14.0, 0.02)
 	if is_instance_valid(ship_mesh):

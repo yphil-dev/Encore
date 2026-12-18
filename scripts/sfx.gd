@@ -1567,12 +1567,22 @@ func _gen_synthwave_loop(lvl_num: int = 1, volume_db: float = 0.0) -> AudioStrea
 	return wav
 
 
-func _gen_ship_intro(volume_db: float = 0.0) -> AudioStreamWAV:
+func _gen_ship_intro(
+	volume_db: float = 0.0,
+	whoosh_db: float = -24.0,
+	sub_db: float = 0.0,
+	turbine_db: float = -30.0
+) -> AudioStreamWAV:
 	var sample_rate := 22050
 	var duration := 1.65
 	var samples := int(sample_rate * duration)
 	var data := PackedByteArray()
 	data.resize(samples * 2)
+
+	# Convert dB trims to linear gain multipliers once outside the loop
+	var whoosh_gain := 0.75 * db_to_linear(whoosh_db)
+	var sub_gain := 0.42 * db_to_linear(sub_db)
+	var turb_gain := 0.16 * db_to_linear(turbine_db)
 
 	# State-variable bandpass filter state for smooth resonant air whoosh
 	var bp_low := 0.0
@@ -1584,29 +1594,28 @@ func _gen_ship_intro(volume_db: float = 0.0) -> AudioStreamWAV:
 		var t := float(i) / float(sample_rate)
 		var norm := clampf(t / duration, 0.0, 1.0)
 
-		# Smoothly swells up to 62% of the fly-in, then decelerates into idle hover
 		var swell := sin(pow(norm, 0.72) * PI)
 		var decel_tail := 1.0 - smoothstep(0.65, 1.0, norm)
 
-		# 1. Resonant air-rush sweep (140 Hz -> 1650 Hz -> settles to 240 Hz)
+		# 1. Resonant air-rush sweep
 		var sweep_hz := lerpf(140.0, 1650.0, sin(norm * PI * 0.85))
 		var f := 2.0 * sin(PI * clampf(sweep_hz, 40.0, 6000.0) / float(sample_rate))
-		var q := 0.28 # Rich airy resonance
+		var q := 0.28
 		var noise := randf_range(-1.0, 1.0)
 		bp_low += f * bp_band
 		var bp_high := noise - bp_low - q * bp_band
 		bp_band += f * bp_high
-		var air_whoosh := bp_band * swell * 0.75
+		var air_whoosh := bp_band * swell * whoosh_gain
 
-		# 2. Sub-bass thruster rumble (42 Hz -> 76 Hz -> 48 Hz)
+		# 2. Sub-bass thruster rumble
 		var sub_hz := lerpf(42.0, 76.0, sin(norm * PI * 0.8))
 		phase_sub = fmod(phase_sub + sub_hz / float(sample_rate), 1.0)
-		var sub_wave := sin(TAU * phase_sub) * swell * 0.42
+		var sub_wave := sin(TAU * phase_sub) * swell * sub_gain
 
-		# 3. Sleek sci-fi turbine harmonic whine (190 Hz -> 520 Hz, fading as ship brakes)
+		# 3. Sleek sci-fi turbine harmonic whine
 		var turb_hz := lerpf(190.0, 520.0, pow(norm, 1.15))
 		phase_turb = fmod(phase_turb + turb_hz / float(sample_rate), 1.0)
-		var turb_wave := sin(TAU * phase_turb) * decel_tail * swell * 0.16
+		var turb_wave := sin(TAU * phase_turb) * decel_tail * swell * turb_gain
 
 		var sig := tanh((air_whoosh + sub_wave + turb_wave) * 1.15) * 0.85
 		var s16 := int(clampf(sig, -1.0, 1.0) * 32767.0)
