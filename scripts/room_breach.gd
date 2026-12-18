@@ -18,6 +18,28 @@ void fragment() {
 }
 """
 
+const RIM_FEEDBACK_SHADER_CODE := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, blend_add, depth_draw_never, shadows_disabled;
+
+uniform float hit_flash : hint_range(0.0, 1.0) = 0.0;
+
+void fragment() {
+	float age = fract(TIME * 0.40 - UV.x + 0.022) - 0.022;
+	float taper = pow(1.0 - clamp(age / 0.30, 0.0, 1.0), 1.4);
+	float across = abs(UV.y * 2.0 - 1.0);
+	float nose = smoothstep(-0.022, 0.006, age);
+	float width = mix(0.10, 1.0, taper * nose);
+	float comet = nose * taper * (1.0 - smoothstep(width * 0.45, width, across));
+	float flash = hit_flash * (1.0 - smoothstep(0.08, 0.65, across)) * 0.8;
+	vec3 amber = vec3(1.0, 0.46, 0.07);
+	vec3 head = vec3(1.0, 0.91, 0.48);
+	ALBEDO = mix(amber, head, smoothstep(0.45, 0.92, comet));
+	EMISSION = ALBEDO * (0.42 + comet * 0.9);
+	ALPHA = max(comet, flash);
+}
+"""
+
 const PORTAL_SHADER_CODE := """
 shader_type spatial;
 render_mode unshaded, cull_disabled, blend_mix;
@@ -44,6 +66,7 @@ const SPARK_DISCHARGE_DURATION: float = 0.175
 const ACTIVATION_DURATION: float = 5.0
 const ACTIVATION_GROW_DURATION: float = 4.5
 const ACTIVATION_RECESS_DURATION: float = 0.5
+const RIM_HIT_FLASH_DURATION: float = 0.16
 const ACTIVATION_ORANGE := Color(1.0, 0.24, 0.008, 1.0)
 const ACTIVATION_RED := Color(1.0, 0.025, 0.004, 1.0)
 const BLUE_ARC_COLORS: Array[Color] = [
@@ -83,6 +106,9 @@ var _active_arc_chains: Array[Node3D] = []
 var _outline_root: Node3D = null
 var _outline_enabled: bool = false
 var _outline_entries: Array[Dictionary] = []
+var _rim_feedback: MeshInstance3D
+var _rim_feedback_material: ShaderMaterial
+var _rim_hit_tween: Tween
 var _activation_pillars_scheduled: Dictionary = {}
 
 
@@ -138,6 +164,7 @@ func setup(
 	_build_portal(portal_color)
 	_build_perimeter_edges()
 	_build_activation_outline()
+	_build_rim_feedback()
 	call_deferred("_run_activation_sequence")
 
 
@@ -187,6 +214,8 @@ func register_hit(_impact_from: Vector3, amount: int = 1) -> void:
 		mat.set_shader_parameter("integrity", integrity)
 	if hp <= 0:
 		_begin_opening()
+	else:
+		_flash_rim_hit()
 
 
 func _physics_process(delta: float) -> void:
@@ -301,6 +330,7 @@ func _build_perimeter_edges() -> void:
 		_perimeter_edges.append({
 			"a": Vector3(float(first.x) * half_cell, float(first.y) * half_cell, 0.18),
 			"b": Vector3(float(second.x) * half_cell, float(second.y) * half_cell, 0.18),
+			"reversed": edge["reversed"],
 		})
 
 
@@ -315,7 +345,97 @@ func _toggle_perimeter_edge(unmatched_edges: Dictionary, a: Vector2i, b: Vector2
 	if unmatched_edges.has(edge_key):
 		unmatched_edges.erase(edge_key)
 	else:
-		unmatched_edges[edge_key] = {"a": first, "b": second}
+		unmatched_edges[edge_key] = {"a": first, "b": second, "reversed": first != a}
+
+
+func _trace_outer_rim() -> PackedVector3Array:
+	var outgoing := {}
+	var start := Vector3(INF, INF, 0.0)
+	for edge in _perimeter_edges:
+		var a: Vector3 = edge["b"] if edge["reversed"] else edge["a"]
+		var b: Vector3 = edge["a"] if edge["reversed"] else edge["b"]
+		var neighbors: Array = outgoing.get_or_add(a, [])
+		neighbors.append(b)
+		if a.x < start.x or (a.x == start.x and a.y < start.y):
+			start = a
+
+	var path := PackedVector3Array()
+	var point := start
+	var incoming := Vector3.ZERO
+	for i in range(_perimeter_edges.size()):
+		path.append(point)
+		var best_turn := INF
+		var next := point
+		# The filled cells are on the left. Take the rightmost turn at shared corners
+		# to follow the outside rather than crossing onto the rim of a hole.
+		for candidate: Vector3 in outgoing.get(point, []):
+			var direction := candidate - point
+			var turn := atan2(incoming.cross(direction).z, incoming.dot(direction)) if i > 0 else 0.0
+			if turn < best_turn:
+				best_turn = turn
+				next = candidate
+		if next == point:
+			break
+		incoming = next - point
+		point = next
+		if point == start:
+			return path
+	return PackedVector3Array()
+
+
+func _build_rim_feedback() -> void:
+	var path := _trace_outer_rim()
+	var count := path.size()
+	if count < 3:
+		return
+
+	var vertices := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var half_width := _cell_size * 0.065
+	for i in range(count + 1):
+		var center := path[i % count]
+		var before := (center - path[posmod(i - 1, count)]).normalized()
+		var after := (path[(i + 1) % count] - center).normalized()
+		var miter := Vector3(-before.y - after.y, before.x + after.x, 0.0) / (1.0 + before.dot(after))
+		center.z = -0.06
+		vertices.append(center + miter * half_width)
+		vertices.append(center - miter * half_width)
+		var along := float(i) / float(count)
+		uvs.append(Vector2(along, 0.0))
+		uvs.append(Vector2(along, 1.0))
+		if i < count:
+			var j := i * 2
+			indices.append_array(PackedInt32Array([j, j + 1, j + 2, j + 2, j + 1, j + 3]))
+
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var shader := Shader.new()
+	shader.code = RIM_FEEDBACK_SHADER_CODE
+	_rim_feedback_material = ShaderMaterial.new()
+	_rim_feedback_material.shader = shader
+	_rim_feedback = MeshInstance3D.new()
+	_rim_feedback.name = "BreachRimFeedback"
+	_rim_feedback.mesh = mesh
+	_rim_feedback.material_override = _rim_feedback_material
+	_rim_feedback.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_rim_feedback.hide()
+	add_child(_rim_feedback)
+
+
+func _flash_rim_hit() -> void:
+	if _rim_feedback_material == null:
+		return
+	if is_instance_valid(_rim_hit_tween):
+		_rim_hit_tween.kill()
+	_rim_feedback_material.set_shader_parameter(&"hit_flash", 1.0)
+	_rim_hit_tween = create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_rim_hit_tween.tween_property(_rim_feedback_material, ^"shader_parameter/hit_flash", 0.0, RIM_HIT_FLASH_DURATION)
 
 
 func _build_activation_outline() -> void:
@@ -390,6 +510,8 @@ func _run_activation_sequence() -> void:
 	_outline_root.visible = true
 	_outline_enabled = true
 	_activated = true
+	if is_instance_valid(_rim_feedback):
+		_rim_feedback.show()
 	add_to_group("target")
 
 
@@ -904,6 +1026,10 @@ func _begin_opening() -> void:
 	_outline_enabled = false
 	if is_instance_valid(_outline_root):
 		_outline_root.visible = false
+	if is_instance_valid(_rim_feedback):
+		_rim_feedback.hide()
+	if is_instance_valid(_rim_hit_tween):
+		_rim_hit_tween.kill()
 	_eject_breach_tiles()
 	_complete_opening()
 
