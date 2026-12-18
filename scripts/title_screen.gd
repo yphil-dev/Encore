@@ -59,12 +59,7 @@ var _title_flicker: float = 0.0
 		if is_instance_valid(_diagram_canvas):
 			_diagram_canvas.queue_redraw()
 
-var _t: float = 0.0
-
-
 func _ready() -> void:
-	if is_instance_valid(_title_lbl):
-		_title_lbl.draw.connect(_on_title_arcs_draw)
 	if is_instance_valid(_diagram_canvas):
 		_diagram_canvas.draw.connect(_on_diagram_draw)
 		_diagram_canvas.sort_children.connect(_diagram_canvas.queue_redraw)
@@ -152,10 +147,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	_t += delta
 	if Engine.is_editor_hint():
-		if is_instance_valid(_title_lbl) and _title_lbl.is_visible_in_tree():
-			_title_lbl.queue_redraw()
 		if is_instance_valid(_diagram_canvas) and _diagram_canvas.is_visible_in_tree():
 			_diagram_canvas.queue_redraw()
 		return
@@ -167,10 +159,8 @@ func _process(delta: float) -> void:
 			if _arc_flicker_timer <= 0.0:
 				_arc_flicker_timer = randf_range(0.04, 0.13)
 				_title_flicker = randf_range(0.38, 1.0)
-				_title_lbl.queue_redraw()
 			if _arc_active_timer <= 0.0:
 				_arc_burst_timer = randf_range(2.8, 7.5)
-				_title_lbl.queue_redraw()
 		else:
 			_title_flicker = move_toward(_title_flicker, 0.0, delta * 1.8)
 			_arc_burst_timer -= delta
@@ -178,8 +168,7 @@ func _process(delta: float) -> void:
 				_arc_active_timer = randf_range(1.2, 2.35)
 				_arc_flicker_timer = 0.0
 				_title_flicker = randf_range(0.72, 1.0)
-				SFX.play("electric_buzz", -14.0, 0.14)
-				_title_lbl.queue_redraw()
+				SFX.play("electric_buzz", -27.0, 0.14)
 		_update_title_electric_style()
 
 	if _reset_confirm_timer > 0.0:
@@ -457,85 +446,6 @@ func _update_title_electric_style() -> void:
 	_title_lbl.add_theme_constant_override("shadow_offset_x", 0)
 	_title_lbl.add_theme_constant_override("shadow_offset_y", 0)
 	_title_lbl.add_theme_constant_override("shadow_outline_size", 8 + int(roundf(power * 12.0)))
-
-
-func _on_title_arcs_draw() -> void:
-	if not Engine.is_editor_hint() and (_arc_active_timer <= 0.0 or _title_flicker < 0.28):
-		return
-	var w := _title_lbl.size.x
-	var h := _title_lbl.size.y
-	var cx := w * 0.5
-	var top_y := h * 0.16
-	var bot_y := h * 0.84
-	var arc_power := 0.7 if Engine.is_editor_hint() else _title_flicker
-
-	# Stepped deterministic seed keeps each electrical shape stable for a few frames.
-	var rng := RandomNumberGenerator.new()
-	rng.seed = int(floor(_t * 18.0)) * 7919 + 1337
-
-	var half_span := minf(w * 0.47, 530.0)
-	var anchors: Array[Vector2] = [
-		Vector2(cx - half_span, top_y + 4.0),
-		Vector2(cx - half_span * 0.62, top_y - 8.0),
-		Vector2(cx - half_span * 0.18, top_y + 2.0),
-		Vector2(cx + half_span * 0.28, top_y - 6.0),
-		Vector2(cx + half_span * 0.72, top_y),
-		Vector2(cx + half_span, top_y + 5.0),
-		Vector2(cx - half_span * 0.88, bot_y - 2.0),
-		Vector2(cx - half_span * 0.35, bot_y + 7.0),
-		Vector2(cx + half_span * 0.18, bot_y),
-		Vector2(cx + half_span * 0.82, bot_y + 4.0),
-	]
-
-	for b in range(rng.randi_range(2, 5)):
-		if rng.randf() < 0.18:
-			continue
-		var i0 := rng.randi_range(0, anchors.size() - 1)
-		var i1 := (i0 + rng.randi_range(3, anchors.size() - 3)) % anchors.size()
-		for attempt in range(5):
-			var candidate := rng.randi_range(0, anchors.size() - 1)
-			if anchors[i0].distance_to(anchors[candidate]) >= half_span * 0.65:
-				i1 = candidate
-				break
-		var alpha := arc_power * rng.randf_range(0.42, 0.82)
-		_draw_jagged_bolt(
-			_title_lbl,
-			anchors[i0],
-			anchors[i1],
-			rng,
-			rng.randf_range(14.0, 28.0),
-			alpha,
-			true
-		)
-
-
-func _draw_jagged_bolt(canvas: Control, p0: Vector2, p1: Vector2, rng: RandomNumberGenerator, jag: float, alpha: float, allow_branch: bool) -> void:
-	var delta := p1 - p0
-	var segs := clampi(int(delta.length() / 58.0), 8, 16)
-	var perp := Vector2(-delta.y, delta.x).normalized()
-	var pts := PackedVector2Array([p0])
-	var branched := false
-
-	for s in range(1, segs):
-		var u := float(s) / float(segs)
-		var env := sin(u * PI)
-		var offset := rng.randf_range(-jag, jag) * env
-		var pt := p0.lerp(p1, u) + perp * offset
-		pts.append(pt)
-
-		if allow_branch and not branched and s > 2 and s < segs - 2 and rng.randf() < 0.14:
-			branched = true
-			var fork_end := pt + delta.normalized() * rng.randf_range(24.0, 58.0) + perp * rng.randf_range(-42.0, 42.0)
-			_draw_jagged_bolt(canvas, pt, fork_end, rng, jag * 0.48, alpha * 0.52, false)
-
-	pts.append(p1)
-
-	var col_haze := Color(0.03, 0.48, 0.58, 0.08 * alpha)
-	var col_glow := Color(0.10, 0.78, 0.88, 0.26 * alpha)
-	var col_core := Color(0.82, 0.98, 0.96, 0.86 * alpha)
-	canvas.draw_polyline(pts, col_haze, 8.0, true)
-	canvas.draw_polyline(pts, col_glow, 3.8, true)
-	canvas.draw_polyline(pts, col_core, 1.15, true)
 
 
 func _setup_center_action_buttons() -> void:

@@ -652,7 +652,7 @@ void fragment() {
 	var right_open := Vector3(cell_size * 0.76, 0.0, 0.02)
 	door_left.position = left_closed
 	door_right.position = right_closed
-	SFX.play("port_open", 2.5, 0.06)
+	SFX.play("port_open", -4.0, 0.06)
 
 	var tw := create_tween().set_parallel(true)
 	tw.tween_property(door_left, "position", left_open, PORT_OPEN_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -674,7 +674,6 @@ void fragment() {
 		if _dying:
 			return
 
-		SFX.play("pillar_spit", 2.0, 0.1)
 		if not is_instance_valid(player):
 			player = get_tree().current_scene.get_node_or_null("PlayerShip")
 

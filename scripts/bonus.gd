@@ -10,7 +10,7 @@ const BONUS_CATALOG := {
 		"audio": "voice_laser",
 		"radar_color": Color(0.2, 0.95, 1.0, 1.0), # Cyan
 		"levels": [],
-		"frequency": 0.0, # Starter weapon (granted automatically, never spawns as pickup)
+		"frequency": 0.0, # Placed once in Sector 1; never rolled as a random or tunnel bonus.
 		},
 	"blast": {
 		"name": "BLAST WAVE",
@@ -134,6 +134,14 @@ func _ready() -> void:
 	# 1. Instantiate & apply materials from BONUS_CATALOG
 	_model_holder = Node3D.new()
 	add_child(_model_holder)
+	if bonus_type == "laser" and is_instance_valid(_player):
+		var halo := _player.get_node_or_null("player_ship/TurtleRig/LaserHalo") as MeshInstance3D
+		if is_instance_valid(halo):
+			var pickup_halo := halo.duplicate(0) as MeshInstance3D
+			pickup_halo.position = Vector3.ZERO
+			pickup_halo.scale *= 5.25
+			pickup_halo.show()
+			_model_holder.add_child(pickup_halo)
 	var scene: PackedScene = entry.get("scene")
 	if scene != null:
 		var inst := scene.instantiate()
@@ -349,8 +357,9 @@ func _pop_and_collect() -> void:
 
 	var entry: Dictionary = BONUS_CATALOG.get(bonus_type, {})
 	var is_new_weapon := bool(entry.get("is_weapon", false)) and not (bonus_type in GameData.unlocked_weapons)
+	var reveal_laser := bonus_type == "laser" and is_new_weapon and is_instance_valid(_player) and _player.has_method("grant_weapon_bonus")
 	var audio_key: String = entry.get("audio", "")
-	if not audio_key.is_empty():
+	if not audio_key.is_empty() and not reveal_laser:
 		if is_new_weapon and SFX.has_method("play_new_weapon"):
 			SFX.play_new_weapon(audio_key)
 		else:
@@ -367,6 +376,9 @@ func _pop_and_collect() -> void:
 	if is_instance_valid(_player):
 		var pod := _player.get_node_or_null("missile_pod")
 		match bonus_type:
+			"laser":
+				if _player.has_method("grant_weapon_bonus"):
+					_player.call("grant_weapon_bonus", "laser", reveal_laser)
 			"life":
 				if _player.has_method("add_life"):
 					_player.add_life(1)

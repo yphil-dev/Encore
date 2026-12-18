@@ -209,8 +209,7 @@ func _ready() -> void:
 		_laser_halo_heat_material.set_shader_parameter(&"cold_emission", _laser_halo_cold_material.emission)
 		if _laser_halo_cold_material.emission_enabled:
 			_laser_halo_heat_material.set_shader_parameter(&"cold_emission_energy", _laser_halo_cold_material.emission_energy_multiplier)
-		# Keep "laser" locked on Level 1 until the post-intro grant_weapon_bonus("laser", true) triggers;
-		# on later levels (2+), ensure it is already unlocked silently.
+	# Sector 1 unlocks the laser through its starter pickup.
 	if GameData.current_level > 1:
 		grant_weapon_bonus("laser", false)
 
@@ -364,10 +363,6 @@ func _physics_process(delta: float) -> void:
 					_anim_player.stop(true)
 				if is_instance_valid(_anim_tree):
 					_anim_tree.active = true
-				get_tree().create_timer(1.0).timeout.connect(func() -> void:
-					if is_instance_valid(self) and not _is_dead:
-						grant_weapon_bonus("laser", true)
-				)
 			elif not ("laser" in GameData.unlocked_weapons):
 				grant_weapon_bonus("laser", false)
 		return
@@ -596,7 +591,7 @@ func _update_octo_reminder(delta: float) -> void:
 func play_level_intro() -> void:
 	_intro_timer = FLY_IN_DURATION
 	_intro_turn_start = -1.0
-	SFX.play("ship_intro", -14.0, 0.02)
+	SFX.play("ship_intro", 0, 0)
 	if is_instance_valid(ship_mesh):
 		ship_mesh.visible = true
 		ship_mesh.position = _base_cam_pos + Vector3(0.0, -4.5, 16.0)
@@ -710,7 +705,7 @@ func start_victory_escape_boost(duration: float = 2.6) -> void:
 	if is_instance_valid(exhaust):
 		exhaust.visible = true
 
-	SFX.play("ship_intro", -4.0, 0.05)
+	SFX.play("ship_intro", 0, 0)
 
 	# Swing nose across from Y=220 deg to Y=142 deg (top-right +X, +Y, toward camera +Z)
 	# and drive position directly along -ship_mesh.basis.z every frame so it flies 100% nose-first!

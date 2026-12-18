@@ -19,10 +19,14 @@ const TITLE_RARE_DIR := "res://audio/music/level_0/random_rare"
 @export_group("Title Rare Loops")
 @export_range(0, 32, 1) var title_rare_warmup_loops := 2
 @export var title_rare_guarantee_first := true
-@export_range(0.0, 1.0, 0.01) var title_rare_chance := 0.80
+@export_range(0.0, 1.0, 0.01) var title_rare_chance := 0.20
+@export_range(0.0, 1.0, 0.01) var title_rare_followup_chance := 0.05
 
 var _title_rare_stems: Array[AudioStreamPlayer] = []
 var _title_rare_index := -1
+var _title_last_rare_index := -1
+var _title_rare_is_second := false
+var _title_rare_pairs: Dictionary[Vector2i, bool] = {}
 var _title_rare_rng := RandomNumberGenerator.new()
 var _title_last_position := 0.0
 var _title_completed_loops := 0
@@ -95,7 +99,6 @@ func _ready() -> void:
 	_sounds["laser"] = _gen_laser()
 	_sounds["missile"] = _gen_missile()
 	_sounds["explosion"] = _gen_explosion()
-	_sounds["ring"] = _gen_ring_pass()
 	_sounds["pillar_warn"] = _gen_pillar_warn()
 	_sounds["pillar_slam"] = _gen_pillar_slam()
 	_sounds["lock_on"] = _gen_lock_on()
@@ -104,13 +107,10 @@ func _ready() -> void:
 	_sounds["pillar_growl"] = _gen_pillar_growl()
 	_sounds["victory_growl"] = _gen_victory_growl()
 	_sounds["pillar_shatter"] = _gen_pillar_shatter()
-	_sounds["room_shatter"] = _gen_room_shatter()
-	_sounds["exo_shatter"] = _gen_exo_shatter()
 	_sounds["exo_liquid_splash"] = _gen_exo_liquid_splash()
 	_sounds["exo_inferno"] = _gen_exo_inferno()
-	_sounds["pillar_spit"] = _gen_pillar_spit(-50.0)
-	_sounds["port_open"] = _gen_port_open(-16.0)
-	_sounds["electric_buzz"] = _gen_electric_buzz(-10.0)
+	_sounds["port_open"] = _gen_port_open()
+	_sounds["electric_buzz"] = _gen_electric_buzz()
 	_sounds["enemy_laser"] = _gen_enemy_laser()
 	_sounds["ship_intro"] = _gen_ship_intro()
 	_sounds["quad_wind"] = _gen_quad_wind()
@@ -289,12 +289,25 @@ func _advance_title_loop_clock(position: float) -> void:
 	if _title_loop_counts:
 		_title_completed_loops += 1
 	_title_loop_counts = not _title_options_open
+	var previous := _title_rare_index
+	var finished_pair := _title_rare_is_second
 	_title_rare_index = -1
-	if not _title_options_open and _title_completed_loops >= title_rare_warmup_loops and not _title_rare_stems.is_empty():
+	_title_rare_is_second = false
+	if not finished_pair and not _title_options_open and _title_completed_loops >= title_rare_warmup_loops and not _title_rare_stems.is_empty():
 		var guaranteed := title_rare_guarantee_first and not _title_rare_has_played
-		if guaranteed or _title_rare_rng.randf() < title_rare_chance:
-			_title_rare_has_played = true
-			_title_rare_index = _title_rare_rng.randi_range(0, _title_rare_stems.size() - 1)
+		var chance := title_rare_followup_chance if previous >= 0 else title_rare_chance
+		if guaranteed or _title_rare_rng.randf() < chance:
+			var candidates: Array[int] = []
+			for i in range(_title_rare_stems.size()):
+				if i != _title_last_rare_index and (previous < 0 or not _title_rare_pairs.has(Vector2i(previous, i))):
+					candidates.append(i)
+			if not candidates.is_empty():
+				_title_rare_index = candidates[_title_rare_rng.randi_range(0, candidates.size() - 1)]
+				_title_last_rare_index = _title_rare_index
+				_title_rare_has_played = true
+				if previous >= 0:
+					_title_rare_pairs[Vector2i(previous, _title_rare_index)] = true
+					_title_rare_is_second = true
 	_apply_title_music_mix()
 
 
@@ -409,6 +422,7 @@ func play_menu_music(options_open: bool = false) -> void:
 	if options_open:
 		_title_loop_counts = false
 		_title_rare_index = -1
+		_title_rare_is_second = false
 	_apply_title_music_mix()
 	if start_stems:
 		for stem in _active_stems + _title_rare_stems:
@@ -421,6 +435,9 @@ func stop_level_music() -> void:
 		_title_level_fade = null
 	_free_stems(_title_rare_stems)
 	_title_rare_index = -1
+	_title_last_rare_index = -1
+	_title_rare_is_second = false
+	_title_rare_pairs.clear()
 	_title_last_position = 0.0
 	_title_completed_loops = 0
 	_title_rare_has_played = false
@@ -914,21 +931,6 @@ func _gen_explosion(volume_db: float = 0.0) -> AudioStreamWAV:
 		data[i] = int(clampf((lp * 1.3 + sub) * env * 0.9, -1.0, 1.0) * 127.0)
 	return _make_wav(data, volume_db)
 
-func _gen_ring_pass(volume_db: float = 0.0) -> AudioStreamWAV:
-	# Bright dual-tone arcade chime (0.28s)
-	var count := int(SAMPLE_RATE * 0.28)
-	var data := PackedByteArray()
-	data.resize(count)
-	var phase := 0.0
-	for i in range(count):
-		var t := float(i) / count
-		var freq := 587.33 if t < 0.42 else 880.0
-		phase += freq / SAMPLE_RATE
-		var wave := sin(phase * TAU) * 0.6 + (1.0 if fmod(phase, 1.0) < 0.5 else -1.0) * 0.2
-		var env := (1.0 - t) * 0.65
-		data[i] = int(clampf(wave * env, -1.0, 1.0) * 127.0)
-	return _make_wav(data, volume_db)
-
 
 func _gen_pillar_warn(volume_db: float = 0.0) -> AudioStreamWAV:
 	# Low radar pulse beep (0.16s)
@@ -1131,76 +1133,6 @@ func _gen_pillar_shatter(volume_db: float = 0.0) -> AudioStreamWAV:
 
 	return _make_wav(data, volume_db)
 
-func _gen_room_shatter(volume_db: float = 0.0) -> AudioStreamWAV:
-	# Full-room collapse: initial tectonic impact, cascading cracks, and a long debris tail.
-	var duration := GameData.VICTORY_ROOM_SHATTER_DURATION
-	var count := int(SAMPLE_RATE * duration)
-	var data := PackedByteArray()
-	data.resize(count)
-	var sub_phase := 0.0
-	var ring_phase := 0.0
-	var low_noise := 0.0
-	var previous_noise := 0.0
-
-	for i in range(count):
-		var seconds := float(i) / SAMPLE_RATE
-		var t := seconds / duration
-		var noise := randf_range(-1.0, 1.0)
-		var crack := noise - previous_noise
-		previous_noise = noise
-		low_noise = lerpf(low_noise, noise, 0.028)
-
-		sub_phase += lerpf(43.0, 19.0, t) / SAMPLE_RATE
-		ring_phase += lerpf(760.0, 180.0, t) / SAMPLE_RATE
-		var impact := sin(sub_phase * TAU) * exp(-t * 5.4) * 0.92
-		var debris := low_noise * pow(1.0 - t, 0.72) * 0.72
-		var crystal := sin(ring_phase * TAU) * exp(-t * 7.5) * 0.34
-		var cascade := 0.0
-		for strike in range(7):
-			var strike_time := 0.10 + float(strike) * 0.31
-			var strike_age := maxf(seconds - strike_time, 0.0)
-			if seconds >= strike_time:
-				cascade += crack * exp(-strike_age * 13.0) * (0.46 - float(strike) * 0.035)
-
-		var mixed_sample := impact + debris + crystal + cascade
-		data[i] = int(clampf(mixed_sample, -1.0, 1.0) * 127.0)
-
-	return _make_wav(data, volume_db)
-
-
-func _gen_exo_shatter(volume_db: float = 0.0) -> AudioStreamWAV:
-	# Crisp high-tech energy lattice snap + cascading harmonic vertex chimes (0.55s)
-	var count := int(SAMPLE_RATE * 0.55)
-	var data := PackedByteArray()
-	data.resize(count)
-	var p1 := 0.0
-	var p2 := 0.0
-	var p3 := 0.0
-	var prev_noise := 0.0
-
-	for i in range(count):
-		var t := float(i) / count
-		# Tight initial plasma discharge snap (first 40ms)
-		var noise := randf_range(-1.0, 1.0)
-		var hp := noise - prev_noise
-		prev_noise = noise
-		var snap := hp * exp(-t * 38.0) * 0.7
-
-		# Descending harmonic vertex pings (1850 Hz -> 920 Hz arpeggiated steps)
-		var step := int(t * 18.0)
-		var f1 := 1960.0 - fmod(float(step * 317), 980.0)
-		var f2 := 2640.0 - fmod(float(step * 491), 1240.0)
-		var f3 := lerpf(320.0, 95.0, pow(t, 0.4)) # Clean sub-thump
-		p1 += f1 / SAMPLE_RATE
-		p2 += f2 / SAMPLE_RATE
-		p3 += f3 / SAMPLE_RATE
-
-		var chime := (sin(p1 * TAU) * 0.45 + sin(p2 * TAU) * 0.35) * pow(1.0 - t, 1.6)
-		var sub := sin(p3 * TAU) * exp(-t * 14.0) * 0.45
-		data[i] = int(clampf(snap + chime + sub, -1.0, 1.0) * 127.0)
-
-	return _make_wav(data, volume_db)
-
 
 func _gen_exo_liquid_splash(volume_db: float = 0.0) -> AudioStreamWAV:
 	# Wet impact, low liquid body, and descending bubble pops (0.85s).
@@ -1313,31 +1245,6 @@ func _gen_electric_buzz(volume_db: float = 0.0) -> AudioStreamWAV:
 
 	return _make_wav(data, volume_db)
 
-
-func _gen_pillar_spit(volume_db: float = 0.0) -> AudioStreamWAV:
-	# Pressurized pneumatic "ptoo!" spit burst + upward pop (0.18s)
-	var count := int(SAMPLE_RATE * 0.18)
-	var data := PackedByteArray()
-	data.resize(count)
-	var phase := 0.0
-	var lp := 0.0
-
-	for i in range(count):
-		var t := float(i) / count
-		# Fast upward pitch pop (110 Hz -> 520 Hz)
-		var freq := lerpf(110.0, 520.0, pow(t, 0.45))
-		phase += freq / SAMPLE_RATE
-		var pop := sin(phase * TAU) * 0.65
-
-		# Filtered air-blast burst
-		var noise := randf_range(-1.0, 1.0)
-		lp = lerpf(lp, noise, 0.35)
-		var air_env := sin(minf(t * 8.0, 1.0) * PI * 0.5) * exp(-t * 14.0)
-
-		var mix := (pop + lp * 0.85) * air_env
-		data[i] = int(clampf(mix * 1.1, -1.0, 1.0) * 127.0)
-
-	return _make_wav(data, volume_db)
 
 func _gen_port_open(volume_db: float = 0.0) -> AudioStreamWAV:
 	# Deep electric servo door hum + pneumatic seal hiss (0.95s)

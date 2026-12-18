@@ -9,6 +9,7 @@
 [ext_resource type="Shader" uid="uid://dnhhfrcdui82v" path="res://shaders/turtle_arms.gdshader" id="7_evoqb"]
 [ext_resource type="PackedScene" uid="uid://paramclgg2am" path="res://scenes/shell.tscn" id="7_g8niy"]
 [ext_resource type="Material" uid="uid://vm67o3mj1fu7" path="res://materials/laser_halo.tres" id="8_c752a"]
+[ext_resource type="PackedScene" uid="uid://cwkf31dbxgajf" path="res://scenes/laser_arrow.tscn" id="9_1xyfo"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_evoqb"]
 render_priority = 0
@@ -22,10 +23,6 @@ shader_parameter/crease_width = 0.12
 shader_parameter/spot_size = 0.40400001919
 shader_parameter/bump_strength = 0.034000001615
 shader_parameter/roughness_val = 0.4110000195225
-
-[sub_resource type="TorusMesh" id="TorusMesh_pytrk"]
-inner_radius = 0.461
-outer_radius = 0.57
 
 [sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_g8niy"]
 animation = &"Idle"
@@ -60,7 +57,7 @@ blend_point_1/name = &"Strafe_R"
 [sub_resource type="AnimationNodeTimeScale" id="AnimationNodeTimeScale_swim"]
 
 [sub_resource type="AnimationNodeBlendTree" id="AnimationNodeBlendTree_t5sv7"]
-graph_offset = Vector2(224.39914, -30.914505)
+graph_offset = Vector2(247.69257, -5.1116943)
 nodes/output/position = Vector2(1280, 140)
 nodes/Locomotion/node = SubResource("AnimationNodeBlendSpace1D_c752a")
 nodes/Locomotion/position = Vector2(340, 40)
@@ -71,6 +68,10 @@ nodes/StrafeMix/position = Vector2(760, 60)
 nodes/SwimSpeed/node = SubResource("AnimationNodeTimeScale_swim")
 nodes/SwimSpeed/position = Vector2(1020, 120)
 node_connections = [&"output", 0, &"SwimSpeed", &"StrafeMix", 0, &"Locomotion", &"StrafeMix", 1, &"Strafe", &"SwimSpeed", 0, &"StrafeMix"]
+
+[sub_resource type="TorusMesh" id="TorusMesh_pytrk"]
+inner_radius = 0.461
+outer_radius = 0.57
 
 [node name="player_ship" unique_id=1614520046 instance=ExtResource("1_wbtlb")]
 
@@ -125,18 +126,18 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.594, -0.36299998, -0.779)
 [node name="TurtleRig" parent="." index="5" unique_id=1650606549 instance=ExtResource("5_yf02v")]
 
 [node name="Skeleton3D" parent="TurtleRig/Body" parent_id_path=PackedInt32Array(1650606549, 1123508276) index="0" unique_id=400747008]
-bones/0/position = Vector3(8.5603447e-10, -0.00389528, 0.61443675)
+bones/0/position = Vector3(-6.70207e-10, -0.035395507, 0.61443675)
 bones/0/rotation = Quaternion(-0.7105012, -2.0971777e-08, 2.1174587e-08, 0.703696)
-bones/1/rotation = Quaternion(-0.008819569, -0.018930897, 0.7864924, 0.6172468)
-bones/2/rotation = Quaternion(0.009628612, -0.012920144, 0.69763654, 0.7162707)
-bones/3/rotation = Quaternion(-0.0081333, 0.015930735, -0.7330049, 0.6799882)
-bones/4/rotation = Quaternion(0.010570133, 0.012610088, -0.75434625, 0.65627056)
-bones/5/rotation = Quaternion(-0.5711634, -0.6130337, 0.500818, 0.21712564)
-bones/6/rotation = Quaternion(-0.2855363, 0.040927228, 0.11449416, 0.9506236)
-bones/7/rotation = Quaternion(0.027628224, 0.03923156, 0.016582815, 0.99871045)
-bones/8/rotation = Quaternion(-0.5659775, 0.61532074, -0.5051473, 0.2141873)
-bones/9/rotation = Quaternion(-0.29115, -0.044076286, -0.10681645, 0.94967324)
-bones/10/rotation = Quaternion(0.025710069, -0.03837324, -0.007320209, 0.99890584)
+bones/1/rotation = Quaternion(-0.0087323375, -0.01876979, 0.78662014, 0.61709005)
+bones/2/rotation = Quaternion(0.012510258, -0.012518221, 0.69313216, 0.7205932)
+bones/3/rotation = Quaternion(-0.008032644, 0.015777806, -0.73314476, 0.6798422)
+bones/4/rotation = Quaternion(0.010679239, 0.012517563, -0.75422347, 0.65641165)
+bones/5/rotation = Quaternion(-0.07069281, -0.091901354, 0.75855863, 0.6412063)
+bones/6/rotation = Quaternion(-0.005058935, -0.002045432, 0.018601263, 0.99981207)
+bones/7/rotation = Quaternion(0.05085912, 0.26026466, 0.07524745, 0.9612562)
+bones/8/rotation = Quaternion(-0.064047985, 0.08764648, -0.76385117, 0.6361976)
+bones/9/rotation = Quaternion(-0.010698138, 0.0009670518, -0.011284715, 0.99987864)
+bones/10/rotation = Quaternion(0.050883494, -0.2594721, -0.06652632, 0.9621119)
 bones/11/position = Vector3(0.035488788, 1.4770228, -0.07593959)
 bones/11/rotation = Quaternion(-0.00021257928, 5.96083e-08, -1.2671514e-11, 1)
 
@@ -145,15 +146,7 @@ surface_material_override/0 = ExtResource("5_c752a")
 surface_material_override/1 = ExtResource("6_evoqb")
 surface_material_override/2 = SubResource("ShaderMaterial_evoqb")
 
-[node name="LaserHalo" type="MeshInstance3D" parent="TurtleRig" index="1" unique_id=120691865]
-transform = Transform3D(1, 0, 0, 0, 0.9659258, 0.25881904, 0, -0.25881904, 0.9659258, 0.08121157, 0.58668494, -1.8446589)
-mesh = SubResource("TorusMesh_pytrk")
-surface_material_override/0 = ExtResource("8_c752a")
-
-[node name="Muzzle" type="Marker3D" parent="TurtleRig/LaserHalo" index="0" unique_id=1670100296]
-transform = Transform3D(1, 0, 0, 0, 0.96592593, -0.25881907, 0, 0.25881907, 0.96592593, -0.0064908266, 0.0042966604, -0.5053673)
-
-[node name="AnimationTree" type="AnimationTree" parent="TurtleRig" index="2" unique_id=1009729018]
+[node name="AnimationTree" type="AnimationTree" parent="TurtleRig" index="1" unique_id=1009729018]
 tree_root = SubResource("AnimationNodeBlendTree_t5sv7")
 anim_player = NodePath("../AnimationPlayer")
 parameters/Locomotion/blend_position = 0.0
@@ -162,6 +155,17 @@ parameters/Strafe/blend_position = 0.0
 parameters/Strafe/observer = null
 parameters/StrafeMix/blend_amount = 0.0
 parameters/SwimSpeed/scale = 1.0
+
+[node name="LaserHalo" type="MeshInstance3D" parent="TurtleRig" index="3" unique_id=120691865]
+transform = Transform3D(1, 0, 0, 0, 0.96592593, 0.25881907, 0, -0.25881907, 0.96592593, 0.08121157, 0.58668494, -1.8446589)
+mesh = SubResource("TorusMesh_pytrk")
+surface_material_override/0 = ExtResource("8_c752a")
+
+[node name="Muzzle" type="Marker3D" parent="TurtleRig/LaserHalo" index="0" unique_id=1670100296]
+transform = Transform3D(1, 0, 0, 0, 0.96592593, -0.25881907, 0, 0.25881907, 0.96592593, -0.0064908266, 0.0042966604, -0.5053673)
+
+[node name="laser_arrow" parent="TurtleRig/LaserHalo" index="1" unique_id=916741586 instance=ExtResource("9_1xyfo")]
+transform = Transform3D(1.4224596, 0, 0, 0, 0.70724666, 0, 0, 0, 0.9215567, 0, -0.0003041029, -0.56372285)
 
 [node name="turret" parent="." index="6" unique_id=1150694231 instance=ExtResource("7_g8niy")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.60494155, 0.66656697)

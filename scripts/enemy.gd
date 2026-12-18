@@ -531,7 +531,7 @@ func _fire_enemy_bolt(bolt_speed: float, yaw_spread_rad: float = 0.0) -> bool:
 	_flash_muzzle()
 	if attack_mode == "eye" and is_instance_valid(_model_root) and _model_root.has_method("eye_cannon_recoil"):
 		_model_root.call("eye_cannon_recoil")
-	SFX.play("tank_cannon" if _is_tank else "enemy_laser", -3.0 if _is_tank else -5.0, 0.10)
+	SFX.play("tank_cannon" if _is_tank else "enemy_laser", -3.0 if _is_tank else -6.0, 0.10)
 	return true
 
 

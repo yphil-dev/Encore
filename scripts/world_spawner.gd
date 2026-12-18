@@ -9,6 +9,9 @@ const EXO_METABALL_SHADER := preload("res://shaders/exo_metaballs.gdshader")
 const EXO_CAGE_SCENE := preload("res://models/exos/Exo1.glb")
 const EXO_CAGE_FACE_MATERIAL := preload("res://materials/exo_cage_faces.tres")
 const EXO_CAGE_WIRE_MATERIAL := preload("res://materials/exo_cage_wire.tres")
+const STARTER_LASER_VIEW_DISTANCE := 86.0
+const STARTER_LASER_SIDE_OFFSETS := [28.0, 36.0, 24.0]
+const STARTER_LASER_CLEARANCE := 7.0
 
 @export var exo_count: int = 35
 @export var area_radius: float = 125.0
@@ -20,6 +23,7 @@ var _bonus_interval: float = 10.0
 var _bonus_duration: float = 10.0
 var _bonus_timer: float = 10.0
 var _active_bonus: Bonus = null
+var _starter_laser_bonus: Bonus
 
 var _exos_total: int = 20
 var _exos_destroyed: int = 0
@@ -35,6 +39,8 @@ func _ready() -> void:
 	_bonus_interval = float(lvl.get("bonus_interval", 10.0))
 	_bonus_duration = float(lvl.get("bonus_duration", 10.0))
 	_bonus_timer = 3.0
+	if GameData.current_level == 1:
+		call_deferred("_spawn_starter_laser_bonus")
 
 	# All enemy squadrons now launch exclusively from GridPillar glowing ports in formation
 
@@ -70,6 +76,52 @@ func _process(delta: float) -> void:
 
 		spawn_bonus(chosen_type, spawn_pos)
 		_bonus_timer = _bonus_interval
+
+
+func _spawn_starter_laser_bonus() -> void:
+	if GameData.current_level != 1 or "laser" in GameData.unlocked_weapons or is_instance_valid(_starter_laser_bonus):
+		return
+	var scene := get_tree().current_scene as Node3D
+	if not is_instance_valid(scene):
+		return
+	var camera := scene.get_node_or_null("PlayerShip/Camera3D") as Camera3D
+	if not is_instance_valid(camera):
+		return
+	var player := camera.get_parent() as Node3D
+	# Keep the required starter apart from the rotating random-bonus slot.
+	_starter_laser_bonus = Bonus.new()
+	_starter_laser_bonus.name = "StarterLaserBonus"
+	_starter_laser_bonus.bonus_type = "laser"
+	_starter_laser_bonus.lifetime = INF
+	_starter_laser_bonus.position = scene.to_local(_choose_starter_laser_position(player, camera))
+	scene.add_child(_starter_laser_bonus)
+
+
+func _choose_starter_laser_position(player: Node3D, camera: Camera3D) -> Vector3:
+	var right := player.global_basis.x.normalized()
+	var view_center := camera.global_position - camera.global_basis.z.normalized() * STARTER_LASER_VIEW_DISTANCE
+	view_center -= right * (view_center - player.global_position).dot(right)
+	var preferred_side := -1.0 if _rng.randf() < 0.5 else 1.0
+	var best_pos := view_center + right * STARTER_LASER_SIDE_OFFSETS[0] * preferred_side
+	var best_clearance := -INF
+	for side: float in [preferred_side, -preferred_side]:
+		for offset: float in STARTER_LASER_SIDE_OFFSETS:
+			var candidate := view_center + right * offset * side
+			if not camera.is_position_in_frustum(candidate):
+				continue
+			var clearance := INF
+			for entry in _exos:
+				var exo: Node3D = entry["node"]
+				if not is_instance_valid(exo):
+					continue
+				var nearest := Geometry3D.get_closest_point_to_segment(exo.global_position, camera.global_position, candidate)
+				clearance = minf(clearance, nearest.distance_to(exo.global_position) - float(exo.call("get_hit_radius")))
+			if clearance >= STARTER_LASER_CLEARANCE:
+				return candidate
+			if clearance > best_clearance:
+				best_clearance = clearance
+				best_pos = candidate
+	return best_pos
 
 
 func spawn_bonus(chosen_type: String, spawn_pos: Vector3) -> void:
