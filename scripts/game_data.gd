@@ -1,5 +1,7 @@
 extends Node
 
+signal fullscreen_changed(enabled: bool)
+
 const MUSIC_FULL_MIX_EXO_RATIO: float = 0.75
 const ENEMY_PLAYER_MIN_DISTANCE: float = 5.0
 const ENEMY_PLAYER_AVOIDANCE_DISTANCE: float = 12.0
@@ -226,14 +228,40 @@ var invert_pitch: bool = true
 var music_volume: float = 0.8
 var sfx_volume: float = 0.8
 var _factory_bindings: Dictionary = {}
+var _last_window_mode := Window.MODE_WINDOWED
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	load_high_score()
 	_ensure_default_kb_bindings()
 	_snapshot_factory_bindings()
 	load_prefs()
 	apply_audio_prefs()
+
+
+func _input(event: InputEvent) -> void:
+	if not event is InputEventKey or not event.pressed or event.echo:
+		return
+	var code: Key = event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
+	if code == KEY_F and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed or event.shift_pressed):
+		toggle_fullscreen()
+		get_viewport().set_input_as_handled()
+
+
+func is_fullscreen() -> bool:
+	var mode := get_tree().root.mode
+	return mode == Window.MODE_FULLSCREEN or mode == Window.MODE_EXCLUSIVE_FULLSCREEN
+
+
+func toggle_fullscreen() -> void:
+	var window := get_tree().root
+	if is_fullscreen():
+		window.mode = _last_window_mode
+	else:
+		_last_window_mode = window.mode
+		window.mode = Window.MODE_FULLSCREEN
+	fullscreen_changed.emit(is_fullscreen())
 
 
 func reset_run() -> void:
@@ -295,7 +323,7 @@ func save_prefs() -> void:
 	cfg.set_value("controls", "auto_stabilize", auto_stabilize)
 
 	for action in InputMap.get_actions():
-		if str(action).begins_with("ui_"):
+		if action == &"pause_menu" or str(action).begins_with("ui_"):
 			continue
 		var kb_events: Array[InputEvent] = []
 		var pad_events: Array[InputEvent] = []
@@ -324,25 +352,35 @@ func load_prefs() -> void:
 	if cfg.has_section("kb_bindings"):
 		for action_str: String in cfg.get_section_keys("kb_bindings"):
 			var action := StringName(action_str)
-			if not InputMap.has_action(action):
+			if action == &"pause_menu" or not InputMap.has_action(action):
 				continue
-			for existing in InputMap.action_get_events(action):
-				if existing is InputEventKey:
-					InputMap.action_erase_event(action, existing)
+			var saved_keys: Array[InputEventKey] = []
+			var had_fullscreen_key := false
 			for ev: InputEvent in cfg.get_value("kb_bindings", action_str, []):
 				if ev is InputEventKey:
 					var key_event := (ev as InputEventKey).duplicate() as InputEventKey
 					if key_event.physical_keycode == KEY_NONE:
 						key_event.physical_keycode = key_event.keycode
+					if key_event.physical_keycode == KEY_F:
+						had_fullscreen_key = true
+						continue
 					key_event.keycode = KEY_NONE
 					key_event.key_label = KEY_NONE
 					key_event.unicode = 0
-					InputMap.action_add_event(action, key_event)
+					saved_keys.append(key_event)
+			# If F was the only saved key, retain this action's default keyboard binding.
+			if had_fullscreen_key and saved_keys.is_empty():
+				continue
+			for existing in InputMap.action_get_events(action):
+				if existing is InputEventKey:
+					InputMap.action_erase_event(action, existing)
+			for key_event in saved_keys:
+				InputMap.action_add_event(action, key_event)
 
 	if cfg.has_section("pad_bindings"):
 		for action_str: String in cfg.get_section_keys("pad_bindings"):
 			var action := StringName(action_str)
-			if not InputMap.has_action(action):
+			if action == &"pause_menu" or not InputMap.has_action(action):
 				continue
 			for existing in InputMap.action_get_events(action):
 				if (existing is InputEventJoypadButton) or (existing is InputEventJoypadMotion):

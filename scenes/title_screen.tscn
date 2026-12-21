@@ -11,6 +11,7 @@
 [ext_resource type="Texture2D" uid="uid://dn0jwimpbplvr" path="res://sprites/ps4.svg" id="6_tex_ps4"]
 [ext_resource type="PackedScene" uid="uid://dgekkysqq5gv" path="res://scenes/two.tscn" id="7_two_intro"]
 [ext_resource type="StyleBox" uid="uid://056cltcqheaj" path="res://materials/UI/rank_button.tres" id="8_u26n3"]
+[ext_resource type="Theme" path="res://materials/UI/system_button_theme.tres" id="9_system_buttons"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_focus"]
 content_margin_left = 18.0
@@ -391,6 +392,7 @@ text = "NORMAL"
 custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
 size_flags_horizontal = 3
+focus_neighbor_right = NodePath("../../SystemButtons/ResetBtn")
 theme_override_fonts/font = ExtResource("3_font_small")
 theme_override_font_sizes/font_size = 17
 theme_override_styles/normal = ExtResource("8_u26n3")
@@ -399,21 +401,27 @@ theme_override_styles/hover = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/focus = SubResource("StyleBoxFlat_btn_focus")
 text = "HARD"
 
-[node name="ResetBtn" type="Button" parent="OptionsView/Panel/Margin/VBox/HeaderRow" unique_id=661018636]
+[node name="SystemGap" type="Control" parent="OptionsView/Panel/Margin/VBox/HeaderRow"]
+custom_minimum_size = Vector2(24, 0)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="SystemButtons" type="HBoxContainer" parent="OptionsView/Panel/Margin/VBox/HeaderRow"]
+layout_mode = 2
+theme = ExtResource("9_system_buttons")
+
+[node name="ResetBtn" type="Button" parent="OptionsView/Panel/Margin/VBox/HeaderRow/SystemButtons" unique_id=661018636]
 custom_minimum_size = Vector2(160, 42)
 layout_mode = 2
+focus_neighbor_left = NodePath("../../DifficultyBox/AceBtn")
 theme_override_colors/font_color = Color(0.75, 0.95, 1, 1)
 theme_override_colors/font_focus_color = Color(0.25, 1, 0.78, 1)
 theme_override_colors/font_hover_color = Color(0.25, 1, 0.78, 1)
 theme_override_fonts/font = ExtResource("3_font_small")
 theme_override_font_sizes/font_size = 18
-theme_override_styles/normal = ExtResource("5_tklts")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_focus")
-theme_override_styles/hover = SubResource("StyleBoxFlat_btn_focus")
-theme_override_styles/focus = SubResource("StyleBoxFlat_btn_focus")
 text = "DEFAULTS"
 
-[node name="BackBtn" type="Button" parent="OptionsView/Panel/Margin/VBox/HeaderRow" unique_id=1253637912]
+[node name="BackBtn" type="Button" parent="OptionsView/Panel/Margin/VBox/HeaderRow/SystemButtons" unique_id=1253637912]
 custom_minimum_size = Vector2(160, 42)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.75, 0.95, 1, 1)
@@ -421,10 +429,6 @@ theme_override_colors/font_focus_color = Color(0.25, 1, 0.78, 1)
 theme_override_colors/font_hover_color = Color(0.25, 1, 0.78, 1)
 theme_override_fonts/font = ExtResource("3_font_small")
 theme_override_font_sizes/font_size = 18
-theme_override_styles/normal = ExtResource("5_tklts")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_focus")
-theme_override_styles/hover = SubResource("StyleBoxFlat_btn_focus")
-theme_override_styles/focus = SubResource("StyleBoxFlat_btn_focus")
 text = "BACK"
 
 [node name="AudioGrid" type="GridContainer" parent="OptionsView/Panel/Margin/VBox" unique_id=1375212273]
@@ -517,6 +521,23 @@ theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/focus = SubResource("StyleBoxFlat_btn_focus")
 text = "AUTO-STABILIZE"
+alignment = 1
+
+[node name="FullScreenBtn" type="CheckButton" parent="OptionsView/Panel/Margin/VBox/TogglesRow"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Toggle fullscreen (F)"
+theme_override_colors/font_color = Color(0.75, 0.95, 1, 1)
+theme_override_colors/font_focus_color = Color(0.25, 1, 0.78, 1)
+theme_override_colors/font_hover_color = Color(0.25, 1, 0.78, 1)
+theme_override_fonts/font = ExtResource("3_font_small")
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = ExtResource("8_u26n3")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_focus")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_focus")
+theme_override_styles/focus = SubResource("StyleBoxFlat_btn_focus")
+text = "FULL SCREEN"
 alignment = 1
 
 [node name="DiagramCanvas" type="HBoxContainer" parent="OptionsView/Panel/Margin/VBox" unique_id=72912516]
@@ -790,7 +811,7 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.25, 1, 0.78, 0.75)
 theme_override_fonts/font = ExtResource("2_font_big")
 theme_override_font_sizes/font_size = 14
-text = "MOUSE (FIXED)"
+text = "MOUSE STEER"
 horizontal_alignment = 1
 
 [node name="MouseIcon" type="TextureRect" parent="OptionsView/Panel/Margin/VBox/DiagramCanvas/MouseCol" unique_id=2017259959]

@@ -19,13 +19,14 @@ signal play_pressed
 
 @onready var _invert_btn: CheckButton = $OptionsView/Panel/Margin/VBox/TogglesRow/InvertPitchBtn
 @onready var _stabilize_btn: CheckButton = $OptionsView/Panel/Margin/VBox/TogglesRow/AutoStabilizeBtn
+@onready var _fullscreen_btn: CheckButton = $OptionsView/Panel/Margin/VBox/TogglesRow/FullScreenBtn
 
 @onready var _cadet_btn: Button = $OptionsView/Panel/Margin/VBox/HeaderRow/DifficultyBox/CadetBtn
 @onready var _pilot_btn: Button = $OptionsView/Panel/Margin/VBox/HeaderRow/DifficultyBox/PilotBtn
 @onready var _ace_btn: Button = $OptionsView/Panel/Margin/VBox/HeaderRow/DifficultyBox/AceBtn
 
-@onready var _reset_btn: Button = $OptionsView/Panel/Margin/VBox/HeaderRow/ResetBtn
-@onready var _back_btn: Button = $OptionsView/Panel/Margin/VBox/HeaderRow/BackBtn
+@onready var _reset_btn: Button = $OptionsView/Panel/Margin/VBox/HeaderRow/SystemButtons/ResetBtn
+@onready var _back_btn: Button = $OptionsView/Panel/Margin/VBox/HeaderRow/SystemButtons/BackBtn
 
 const RESET_CONFIRM_DURATION: float = 3.0
 var _reset_confirm_timer: float = 0.0
@@ -87,7 +88,7 @@ func _ready() -> void:
 		_play_btn, _options_btn,
 		_cadet_btn, _pilot_btn, _ace_btn,
 		_reset_btn, _back_btn,
-		_invert_btn, _stabilize_btn,
+		_invert_btn, _stabilize_btn, _fullscreen_btn,
 		_music_slider, _sfx_slider,
 		$MainView/MenuBox/CreditsRow/YPhilBtn,
 		$MainView/MenuBox/CreditsRow/StudioBtn,
@@ -134,6 +135,8 @@ func _ready() -> void:
 
 	_invert_btn.pressed.connect(_on_invert_pressed)
 	_stabilize_btn.pressed.connect(_on_stabilize_pressed)
+	_fullscreen_btn.pressed.connect(_on_fullscreen_pressed)
+	GameData.fullscreen_changed.connect(_sync_fullscreen_toggle)
 	_cadet_btn.pressed.connect(_on_difficulty_selected.bind("cadet"))
 	_pilot_btn.pressed.connect(_on_difficulty_selected.bind("pilot"))
 	_ace_btn.pressed.connect(_on_difficulty_selected.bind("ace"))
@@ -188,6 +191,8 @@ func _input(event: InputEvent) -> void:
 
 	if event is InputEventKey and event.pressed and not event.echo:
 		var code: Key = event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
+		if code == KEY_F: # Leave the reserved fullscreen shortcut for GameData.
+			return
 		if not _get_kb_markers_for_key(code, event.location).is_empty():
 			var clean_key := InputEventKey.new()
 			clean_key.physical_keycode = code
@@ -469,15 +474,17 @@ func _setup_center_action_buttons() -> void:
 		if btn.name == "pause":
 			action_name = &"pause_menu"
 
+		var can_rebind := action_name != &"pause_menu"
 		btn.flat = true
 		btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
-		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if can_rebind else Control.CURSOR_ARROW
 		btn.add_theme_font_override("font", FONT_TOGGLE_OFF)
 		btn.add_theme_font_size_override("font_size", 14)
 		btn.add_theme_color_override("font_color", Color(0.85, 0.96, 1.0, 0.95))
 		btn.add_theme_color_override("font_hover_color", Color(0.25, 1.0, 0.78, 1.0))
 
-		btn.pressed.connect(_on_center_action_pressed.bind(btn, action_name))
+		if can_rebind:
+			btn.pressed.connect(_on_center_action_pressed.bind(btn, action_name))
 		var on_select := func() -> void:
 			if _hovered_btn != btn:
 				_play_hover_tick()
@@ -667,10 +674,13 @@ func _on_music_changed(val: float) -> void:
 
 
 func _on_sfx_changed(val: float) -> void:
+	var volume_changed := not is_equal_approx(GameData.sfx_volume, val)
 	GameData.sfx_volume = val
 	_sfx_val_lbl.text = "%d%%" % int(roundf(val * 100.0))
 	GameData.apply_audio_prefs()
 	GameData.save_prefs()
+	if volume_changed:
+		SFX.play("ui_beep", 2.0, 0.0)
 
 
 func _on_invert_pressed() -> void:
@@ -685,6 +695,16 @@ func _on_stabilize_pressed() -> void:
 	_refresh_toggle_labels()
 	GameData.save_prefs()
 	SFX.play("ui_beep", 0.0, 0.0)
+
+
+func _on_fullscreen_pressed() -> void:
+	GameData.toggle_fullscreen()
+	SFX.play("ui_beep", 0.0, 0.0)
+
+
+func _sync_fullscreen_toggle(enabled: bool) -> void:
+	_fullscreen_btn.set_pressed_no_signal(enabled)
+	_apply_toggle_style(_fullscreen_btn, enabled)
 
 
 func _bind_slider_selection_font(slider: HSlider, val_lbl: Label) -> void:
@@ -735,6 +755,7 @@ func _refresh_toggle_labels() -> void:
 	_stabilize_btn.text = "AUTO-STABILIZE"
 	_apply_toggle_style(_invert_btn, GameData.invert_pitch)
 	_apply_toggle_style(_stabilize_btn, GameData.auto_stabilize)
+	_sync_fullscreen_toggle(GameData.is_fullscreen())
 	_apply_difficulty_style(_cadet_btn, GameData.difficulty == "cadet")
 	_apply_difficulty_style(_pilot_btn, GameData.difficulty == "pilot")
 	_apply_difficulty_style(_ace_btn, GameData.difficulty == "ace")
