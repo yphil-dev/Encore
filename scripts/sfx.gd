@@ -6,6 +6,10 @@ var _active_music_level: int = 0
 var _incoming_music_level: int = 0
 var _crossfade_ratio: float = 0.0
 var _title_level_fade: Tween
+var _title_return_fade: Tween
+var _title_return_stems: Array[AudioStreamPlayer] = []
+var _title_return_start_amps: Array[float] = []
+var _title_return_gain := 1.0
 
 const MUSIC_BPM := 116.0
 const BEAT_SEC := 60.0 / MUSIC_BPM
@@ -312,7 +316,7 @@ func _advance_title_loop_clock(position: float) -> void:
 
 
 func _apply_title_music_mix(fade: float = 1.0) -> void:
-	var base_amp := db_to_linear(MUSIC_STEM_DB)
+	var base_amp := db_to_linear(MUSIC_STEM_DB) * _title_return_gain
 	var weights := Vector3(1.0, 0.0, 0.0)
 	if _title_options_open and _active_stems.size() > 1:
 		weights = Vector3(0.0, 1.0, 0.0)
@@ -412,27 +416,82 @@ func commit_tunnel_crossfade() -> void:
 
 
 func play_menu_music(options_open: bool = false) -> void:
-	var start_stems := _active_music_level != 0 or _active_stems.is_empty() or is_instance_valid(_title_level_fade)
-	if start_stems:
+	if _active_music_level != 0 or _active_stems.is_empty() or is_instance_valid(_title_level_fade):
 		stop_level_music()
-		_active_stems = _create_level_stems(0, -80.0)
-		_create_title_rare_stems()
-		_title_loop_counts = not options_open
+		_start_title_stems(options_open, 0.0)
+		return
 	_title_options_open = options_open
 	if options_open:
 		_title_loop_counts = false
 		_title_rare_index = -1
 		_title_rare_is_second = false
 	_apply_title_music_mix()
-	if start_stems:
-		for stem in _active_stems + _title_rare_stems:
-			stem.play()
+
+
+func _start_title_stems(options_open: bool, start_offset: float) -> void:
+	_active_stems = _create_level_stems(0, -80.0)
+	_create_title_rare_stems()
+	_title_options_open = options_open
+	# A bar-aligned return can start midway through the base loop; that partial play doesn't count.
+	_title_loop_counts = not options_open and is_zero_approx(start_offset)
+	_apply_title_music_mix()
+	for stem in _active_stems + _title_rare_stems:
+		stem.play(start_offset)
+
+
+func crossfade_to_title_music(duration: float = 0.65) -> void:
+	if _active_stems.is_empty():
+		play_menu_music()
+		return
+	if _active_music_level == 0 and _incoming_stems.is_empty():
+		return
+
+	var start_offset := fmod(_active_stems[0].get_playback_position(), BAR_SEC)
+	# Carry the actual outgoing mix, including both sectors if returning from mid-tunnel.
+	var outgoing := _active_stems + _incoming_stems + _title_rare_stems + _title_return_stems
+	_active_stems = []
+	_incoming_stems = []
+	_title_rare_stems = []
+	_title_return_stems = []
+	stop_level_music()
+	_title_return_stems = outgoing
+	for stem in outgoing:
+		_title_return_start_amps.append(db_to_linear(stem.volume_db))
+
+	_title_return_gain = 0.0
+	_start_title_stems(false, start_offset)
+	_title_return_fade = create_tween()
+	_title_return_fade.tween_method(_set_title_return_mix, 0.0, 1.0, duration)
+	_title_return_fade.tween_callback(_finish_title_return_mix)
+
+
+func _set_title_return_mix(progress: float) -> void:
+	var ratio := smoothstep(CROSSFADE_START_RATIO, CROSSFADE_END_RATIO, progress)
+	var outgoing_gain := cos(ratio * PI * 0.5)
+	for i in range(_title_return_stems.size()):
+		var amp := _title_return_start_amps[i] * outgoing_gain
+		_title_return_stems[i].volume_db = linear_to_db(amp) if amp > 0.0001 else -80.0
+	_title_return_gain = sin(ratio * PI * 0.5)
+	if _active_music_level == 0 and _incoming_stems.is_empty():
+		_apply_title_music_mix()
+	else:
+		update_music_intensity()
+
+
+func _finish_title_return_mix() -> void:
+	_title_return_fade = null
+	_title_return_gain = 1.0
+	_free_stems(_title_return_stems)
+	_title_return_start_amps.clear()
 
 
 func stop_level_music() -> void:
 	if is_instance_valid(_title_level_fade):
 		_title_level_fade.kill()
 		_title_level_fade = null
+	if is_instance_valid(_title_return_fade):
+		_title_return_fade.kill()
+	_finish_title_return_mix()
 	_free_stems(_title_rare_stems)
 	_title_rare_index = -1
 	_title_last_rare_index = -1
@@ -1898,7 +1957,7 @@ func update_music_intensity(speed_ratio: float = -1.0, _is_accel: bool = false, 
 		return
 
 	var weights := _compute_tier_weights()
-	var base_amp := db_to_linear(MUSIC_STEM_DB)
+	var base_amp := db_to_linear(MUSIC_STEM_DB) * _title_return_gain
 	var fade_a := cos(_crossfade_ratio * PI * 0.5)
 	var fade_b := sin(_crossfade_ratio * PI * 0.5)
 	if _active_music_level == 0:

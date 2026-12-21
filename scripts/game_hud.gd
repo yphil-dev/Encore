@@ -101,7 +101,6 @@ var _active_banner_is_priority: bool = false
 var _room_transitioning: bool = false
 var _victory_cinematic: bool = false
 var _victory_ticker: Control = null
-var _final_victory_panel: CenterContainer = null
 
 var font_big: Font = preload("res://fonts/MeromSans-Medium.ttf")
 var font_reg: Font = preload("res://fonts/MeromSans-Regular.ttf")
@@ -112,6 +111,8 @@ func _ready() -> void:
 	layer = 10
 	_bind_joypad_ui_actions()
 	_ensure_built()
+	if GameData.show_splash and GameData.reveal_title_from_victory:
+		_reveal_title_after_victory()
 
 
 func _restart_level() -> void:
@@ -354,7 +355,7 @@ func _build_hud() -> void:
 	p_vbox.add_child(p_restart_btn)
 
 	var p_menu_btn := _create_menu_button("BACK TO MENU", font_small)
-	p_menu_btn.pressed.connect(_return_to_main_menu)
+	p_menu_btn.pressed.connect(_return_to_main_menu.bind(true))
 	p_vbox.add_child(p_menu_btn)
 
 	_bind_vertical_focus_loop([
@@ -449,13 +450,6 @@ func _build_hud() -> void:
 
 func _input(event: InputEvent) -> void:
 	if _victory_cinematic:
-		var exit_requested: bool = (
-			(event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE)
-			or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_START)
-		)
-		if exit_requested:
-			get_viewport().set_input_as_handled()
-			_return_to_main_menu()
 		return
 
 	# Advance to Next Sector when Level Clear screen is showing
@@ -482,8 +476,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		if is_instance_valid(_splash_panel) and _splash_panel.visible:
 			return
+		var in_pause_menu := is_instance_valid(_pause_panel) and _pause_panel.visible
 		var in_overlay: bool = (
-			(is_instance_valid(_pause_panel) and _pause_panel.visible)
+			in_pause_menu
 			or (is_instance_valid(_level_clear_panel) and _level_clear_panel.visible)
 			or (is_instance_valid(_game_over_panel) and _game_over_panel.visible)
 		)
@@ -491,7 +486,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if is_instance_valid(vp):
 			vp.set_input_as_handled()
 		if in_overlay:
-			_return_to_main_menu()
+			_return_to_main_menu(in_pause_menu)
 		else:
 			_toggle_pause()
 		return
@@ -671,86 +666,31 @@ func finish_tunnel_transition(tunnel: Node) -> void:
 	_room_transitioning = false
 
 
-func roll_credits(duration: float = 0.8) -> void:
-	_ensure_built()
-	if not is_instance_valid(_flash_rect):
-		return
-	# AUDIO CUE: slow white-out begins after the ship leaves frame.
-	_flash_rect.visible = true
-	_flash_rect.color = Color(1.0, 1.0, 1.0, 0.0)
-	var tw := create_tween()
-	tw.tween_property(_flash_rect, "color:a", 1.0, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	await tw.finished
-
-
-func begin_victory_cinematic() -> void:
+func fade_victory_to_main_menu(duration: float) -> void:
 	_ensure_built()
 	_victory_cinematic = true
+	_flash_rect.show()
+	_flash_rect.z_index = 100
+	_flash_rect.color = Color(0.0, 0.0, 0.0, 0.0)
+	SFX.crossfade_to_title_music(duration)
+	var fade := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	fade.tween_property(_flash_rect, "color:a", 1.0, duration)
+	await fade.finished
+
 	GameData.try_update_high_score(score)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	for child in get_children():
-		if child == _flash_rect or child == _splash_panel:
-			continue
-		if child is CanvasItem:
-			(child as CanvasItem).visible = false
-	if is_instance_valid(_splash_panel):
-		_splash_panel.visible = false
+	GameData.reveal_title_from_victory = true
+	_return_to_main_menu()
 
 
-func show_final_victory_menu() -> void:
-	if is_instance_valid(_final_victory_panel):
-		_final_victory_panel.visible = true
-		get_tree().paused = true
-		return
-
-	_final_victory_panel = CenterContainer.new()
-	_final_victory_panel.name = "FinalVictoryPanel"
-	_final_victory_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_final_victory_panel.offset_top = 160.0
-	_final_victory_panel.offset_bottom = 160.0
-	_final_victory_panel.process_mode = Node.PROCESS_MODE_ALWAYS
-	add_child(_final_victory_panel)
-
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(440.0, 0.0)
-	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Color(0.01, 0.02, 0.04, 0.76)
-	panel_style.border_color = Color(0.2, 0.95, 1.0, 0.72)
-	panel_style.set_border_width_all(2)
-	panel_style.content_margin_left = 32.0
-	panel_style.content_margin_right = 32.0
-	panel_style.content_margin_top = 24.0
-	panel_style.content_margin_bottom = 24.0
-	panel.add_theme_stylebox_override("panel", panel_style)
-	_final_victory_panel.add_child(panel)
-
-	var content := VBoxContainer.new()
-	content.alignment = BoxContainer.ALIGNMENT_CENTER
-	content.add_theme_constant_override("separation", 14)
-	panel.add_child(content)
-
-	var title := Label.new()
-	title.text = "VICTORY"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_override("font", font_big)
-	title.add_theme_font_size_override("font_size", 42)
-	title.add_theme_color_override("font_color", Color(0.2, 1.0, 0.72))
-	content.add_child(title)
-
-	var subtitle := Label.new()
-	subtitle.text = "YOU DID IT"
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.add_theme_font_override("font", font_reg)
-	subtitle.add_theme_font_size_override("font_size", 22)
-	subtitle.add_theme_color_override("font_color", Color(0.78, 0.92, 1.0))
-	content.add_child(subtitle)
-
-	var menu_button := _create_menu_button("MENU", font_small)
-	menu_button.pressed.connect(_return_to_main_menu)
-	content.add_child(menu_button)
-	menu_button.call_deferred("grab_focus")
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	get_tree().paused = true
+func _reveal_title_after_victory() -> void:
+	GameData.reveal_title_from_victory = false
+	_flash_rect.show()
+	_flash_rect.z_index = 100
+	_flash_rect.color = Color.BLACK
+	var duration := GameData.VICTORY_MENU_REVEAL_DURATION
+	var fade := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	fade.tween_property(_flash_rect, "color:a", 0.0, duration)
+	fade.tween_callback(func() -> void: _flash_rect.z_index = 0)
 
 
 func show_victory_title_and_ticker(fade_duration: float) -> void:
@@ -1143,8 +1083,10 @@ func _set_exos_visible(vis: bool) -> void:
 			(node as Node3D).visible = vis
 
 
-func _return_to_main_menu() -> void:
+func _return_to_main_menu(mix_to_title: bool = false) -> void:
 	SFX.stop_all_sfx()
+	if mix_to_title:
+		SFX.crossfade_to_title_music()
 	GameData.reset_run()
 	GameData.current_level = 1
 	GameData.show_splash = true

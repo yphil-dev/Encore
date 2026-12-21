@@ -83,17 +83,9 @@ func _run_sequence(grid_floor: Node) -> void:
 
 	# The activation coroutine remains referenced in this scope while the ship escapes.
 
-	# AUDIO CUE: ship has left frame; begin the slow white-out.
-	if is_instance_valid(hud) and hud.has_method("roll_credits"):
-		await hud.call("roll_credits", GameData.VICTORY_WHITE_FADE_DURATION)
-	else:
-		await get_tree().create_timer(GameData.VICTORY_WHITE_FADE_DURATION).timeout
-
-	# AUDIO CUE: white-out is complete; reveal the final victory menu.
-	if is_instance_valid(hud) and hud.has_method("begin_victory_cinematic"):
-		hud.call("begin_victory_cinematic")
-	if is_instance_valid(hud) and hud.has_method("show_final_victory_menu"):
-		hud.call("show_final_victory_menu")
+	# Ship has left frame; fade out the room and return directly to the title.
+	if is_instance_valid(hud) and hud.has_method("fade_victory_to_main_menu"):
+		await hud.call("fade_victory_to_main_menu", GameData.VICTORY_BLACK_FADE_DURATION)
 
 
 func _scatter_remaining_octos() -> void:

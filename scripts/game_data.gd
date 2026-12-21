@@ -17,7 +17,8 @@ const VICTORY_ACTIVATION_RECESS_DURATION: float = 0.5
 const VICTORY_SHIP_APPROACH_DURATION: float = 2.4
 const VICTORY_SHIP_IDLE_DURATION: float = 1.0
 const VICTORY_SHIP_ESCAPE_DURATION: float = 2.6
-const VICTORY_WHITE_FADE_DURATION: float = 2.8
+const VICTORY_BLACK_FADE_DURATION: float = 2.8
+const VICTORY_MENU_REVEAL_DURATION: float = 0.65
 const VICTORY_GRID_FLICKER_DURATION: float = 0.6
 const VICTORY_CELL_OSCILLATION_DURATION: float = 0.34
 const VICTORY_CELL_RECOVERY_DURATION: float = 0.28
@@ -458,6 +459,7 @@ var high_score: int = 0
 
 var current_level: int = 1
 var show_splash: bool = true
+var reveal_title_from_victory := false
 
 
 func get_difficulty_preset() -> Dictionary:
