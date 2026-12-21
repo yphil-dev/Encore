@@ -35,12 +35,12 @@ const BONUS_CATALOG := {
 		"levels": [3, 4, 5, 6],
 		"frequency": 0.35, # Rare
 		},
-	"regenerate": {
-		"name": "HULL REGENERATE",
-		"scene": preload("res://models/bonus/regenerate.glb"),
+	"energy": {
+		"name": "HULL ENERGY",
+		"scene": preload("res://models/bonus/energy.glb"),
 		"radar_color": Color(1.0, 0.82, 0.15, 1.0), # Amber / Gold Wrench
 		"use_embedded_mats": true,
-		"audio": "regenerate",
+		"audio": "energy",
 		"levels": [1, 2, 3, 4, 5, 6],
 		"frequency": 1.4, # Common
 		},
@@ -243,7 +243,7 @@ static func pick_bonus_for_level(level: int, player: Node = null) -> String:
 		is_max_lives = player.lives >= player.max_lives
 
 	for key in get_bonus_types_for_level(level):
-		if key == "regenerate" and is_full_hull:
+		if key == "energy" and is_full_hull:
 			continue
 		if key == "life" and is_max_lives:
 			continue
@@ -382,7 +382,7 @@ func _pop_and_collect() -> void:
 			"life":
 				if _player.has_method("add_life"):
 					_player.add_life(1)
-			"regenerate":
+			"energy":
 				if _player.has_method("heal_hull"):
 					_player.heal_hull(heal_amount)
 			"missiles":

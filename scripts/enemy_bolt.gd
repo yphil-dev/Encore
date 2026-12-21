@@ -110,8 +110,8 @@ func _spawn_wall_sparks(pos: Vector3, normal: Vector3) -> void:
 	if root == null:
 		return
 
-	if SFX.has_method("play"):
-		SFX.play("hull_hit", -11.0, 0.25)
+	if SFX.has_method("play_spatial_one_shot"):
+		SFX.play_spatial_one_shot("hull_hit", pos, -11.0, 90.0, 650.0, randf_range(0.75, 1.25))
 
 	var spark_color := Color(_bolt_color.r * 1.8, _bolt_color.g * 1.8, _bolt_color.b * 1.8, 1.0)
 	var dir := normal.normalized() if normal.length_squared() > 0.001 else Vector3.UP

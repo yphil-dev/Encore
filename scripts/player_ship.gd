@@ -26,6 +26,8 @@ signal victory_ship_left_screen
 
 const FLIGHT_MESH_PITCH := deg_to_rad(36.0)
 const FLY_IN_DURATION := 1.65
+const VICTORY_OCTO_SCATTER_LEAD := 0.5
+const BLAST_DRONE_INTERVAL := 0.07
 const BLOOD_MIST := preload("res://scripts/blood_mist.gd")
 const LASER_HALO_HEAT_SHADER := preload("res://shaders/laser_halo_heat.gdshader")
 
@@ -160,6 +162,7 @@ var _base_cam_rot: Vector3
 var _base_cam_fov: float
 
 var _intro_timer: float = 1.2
+var _intro_sound_pending := true
 var _intro_start_rotation := Quaternion.IDENTITY
 var _intro_start_pitch: float = 0.0
 var _intro_turn_start: float = -1.0
@@ -334,6 +337,9 @@ func _physics_process(delta: float) -> void:
 		return
 
 	if _intro_timer > 0.0:
+		if _intro_sound_pending:
+			_intro_sound_pending = false
+			SFX.play("ship_intro", 6, 0)
 		_mouse_look_delta = Vector2.ZERO
 		_intro_timer = maxf(0.0, _intro_timer - delta)
 		var raw_t := 1.0 - (_intro_timer / FLY_IN_DURATION)
@@ -591,7 +597,7 @@ func _update_octo_reminder(delta: float) -> void:
 func play_level_intro() -> void:
 	_intro_timer = FLY_IN_DURATION
 	_intro_turn_start = -1.0
-	SFX.play("ship_intro", 0, 0)
+	_intro_sound_pending = true
 	if is_instance_valid(ship_mesh):
 		ship_mesh.visible = true
 		ship_mesh.position = _base_cam_pos + Vector3(0.0, -4.5, 16.0)
@@ -658,7 +664,7 @@ func enter_victory_cinematic() -> void:
 	SFX.stop_engine()
 
 
-func start_victory_showcase_flight(approach_duration: float = 2.4, idle_duration: float = 1.0) -> void:
+func start_victory_showcase_flight(approach_duration: float = 2.4, idle_duration: float = 1.0, scatter_octos: Callable = Callable()) -> void:
 	enter_victory_cinematic()
 	if not is_instance_valid(ship_mesh):
 		return
@@ -689,6 +695,12 @@ func start_victory_showcase_flight(approach_duration: float = 2.4, idle_duration
 	_victory_sway_time = 0.0
 	_victory_profile_reached = true
 	# AUDIO CUE: ship reaches its camera pose and begins the idle hold.
+	if scatter_octos.is_valid():
+		var scatter_delay := idle_duration - VICTORY_OCTO_SCATTER_LEAD
+		if scatter_delay > 0.0:
+			get_tree().create_timer(scatter_delay).timeout.connect(scatter_octos)
+		else:
+			scatter_octos.call()
 	if idle_duration > 0.0:
 		await get_tree().create_timer(idle_duration).timeout
 
@@ -927,7 +939,6 @@ func _handle_weapons(delta: float) -> void:
 			GameData.blast_charges -= 1
 			if is_instance_valid(_hud) and _hud.has_method("update_blast_magazine"):
 				_hud.update_blast_magazine(GameData.blast_charges, blast_capacity, false)
-			SFX.play("blast_boom", 3.5, 0.04)
 			trigger_nova_blast()
 		else:
 			SFX.play("dry_fire", -2.0, 0.0)
@@ -1730,7 +1741,7 @@ func _spawn_bonus_showcase() -> void:
 
 	# var types := ["life", "regenerate", "missiles", "homing_missiles", "shield", "blast", "turret"]
 
-	var types := ["turret", "homing_missiles"]
+	var types := ["turret", "blast"]
 
 
 	for i in range(types.size()):
@@ -2052,6 +2063,7 @@ func add_blast_charge(amount: int = 1) -> void:
 func trigger_nova_blast() -> void:
 	if _is_dead:
 		return
+	SFX.play("blast_boom", 3.5, 0.04)
 
 	# Clear active target lock before applying the global blast.
 	if "_locked_target" in self:
@@ -2066,14 +2078,21 @@ func trigger_nova_blast() -> void:
 			tw.tween_property(camera, "position", cam_base + offset, 0.04)
 		tw.tween_property(camera, "position", cam_base, 0.04)
 
-	if is_instance_valid(_hud):
-		_hud.trigger_flash(Color(1.0, 0.25, 0.45, 0.65))
+	var scene := get_tree().current_scene
+	var grid := scene.get_node_or_null("GridFloor")
+	if is_instance_valid(grid) and grid.has_method("flash_for_nova_blast"):
+		grid.call("flash_for_nova_blast")
+	var spawner := scene.get_node_or_null("CourseSpawner")
+	if is_instance_valid(spawner) and spawner.has_method("spawn_nova_blast_wave"):
+		var origin := ship_mesh.global_position if is_instance_valid(ship_mesh) else global_position
+		spawner.call("spawn_nova_blast_wave", origin)
 
 	var total_blast_points := 0
 	var damage_amount := maxi(blast_damage, 0)
-	var enemies := get_tree().get_nodes_in_group("enemy_drone").duplicate()
-	for enemy in enemies:
-		if not is_instance_valid(enemy):
+	var doomed: Array[Area3D] = []
+	for node in get_tree().get_nodes_in_group("enemy_drone"):
+		var enemy := node as Area3D
+		if not is_instance_valid(enemy) or enemy.is_queued_for_deletion():
 			continue
 		var current_hp := maxi(int(enemy.get("hp")), 1)
 		if damage_amount < current_hp:
@@ -2081,12 +2100,25 @@ func trigger_nova_blast() -> void:
 			continue
 		var pts := int(enemy.get("score_value"))
 		total_blast_points += pts if pts > 0 else 100
-		if enemy.has_method("_die"):
-			enemy._die(true)
-		elif enemy.has_method("take_damage"):
-			enemy.take_damage(damage_amount)
-		else:
-			enemy.queue_free()
+		# Neutralize the drone now; leave the model in place until its burst.
+		if enemy.has_method("_cancel_hit_flash"):
+			enemy.call("_cancel_hit_flash")
+		enemy.remove_from_group("target")
+		enemy.remove_from_group("enemy_drone")
+		enemy.process_mode = Node.PROCESS_MODE_DISABLED
+		enemy.collision_layer = 0
+		enemy.collision_mask = 0
+		doomed.append(enemy)
+
+	if not doomed.is_empty():
+		var origin := global_position
+		doomed.sort_custom(func(a: Area3D, b: Area3D) -> bool:
+			return origin.distance_squared_to(a.global_position) < origin.distance_squared_to(b.global_position)
+		)
+		var detonations := create_tween()
+		for enemy in doomed:
+			detonations.tween_interval(BLAST_DRONE_INTERVAL)
+			detonations.tween_callback(_detonate_blast_drone.bind(weakref(enemy)))
 
 	if total_blast_points > 0 and is_instance_valid(_hud) and _hud.has_method("add_score"):
 		_hud.add_score(total_blast_points)
@@ -2095,6 +2127,20 @@ func trigger_nova_blast() -> void:
 	for proj in projectiles:
 		if is_instance_valid(proj):
 			proj.queue_free()
+
+
+func _detonate_blast_drone(enemy_ref: WeakRef) -> void:
+	var enemy := enemy_ref.get_ref() as Area3D
+	if not is_instance_valid(enemy) or enemy.is_queued_for_deletion():
+		return
+	var spawner := get_tree().current_scene.get_node_or_null("CourseSpawner")
+	if is_instance_valid(spawner) and spawner.has_method("spawn_blast_drone_explosion"):
+		var radius := float(enemy.call("_get_enemy_body_radius")) if enemy.has_method("_get_enemy_body_radius") else 3.5
+		spawner.call("spawn_blast_drone_explosion", enemy.global_position, radius)
+	if enemy.has_method("_die"):
+		enemy.call("_die", true)
+	else:
+		enemy.queue_free()
 
 
 func _update_turtle_swim_anim(delta: float, forward_speed: float, strafe_dir: float, is_boosting: bool = false) -> void:

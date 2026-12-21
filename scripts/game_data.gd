@@ -49,7 +49,7 @@ const LEVELS := [
 		"max_pillars": 8, "exo_density": 14, "octo_quota": 7, "breach_hp": 10,
 		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 0,
 		"bonus_interval": 10.0, "bonus_duration": 10.0,
-		"max_active_enemies": 7, "enemy_deploy_interval": 5.0, "enemy_deployment_time": 1.0,
+		"max_active_enemies": 8, "enemy_deploy_interval": 5.0, "enemy_deployment_time": 1.0,
 		"enemy_hp_mult": 1.0, "enemy_speed_mult": 1.05,
 		"enemy_waves": [
 			{ "type": "quad", "count": 2, "weight": 3 },
@@ -62,7 +62,7 @@ const LEVELS := [
 		"max_pillars": 8, "exo_density": 16, "octo_quota": 8, "breach_hp": 12,
 		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 1,
 		"bonus_interval": 11.0, "bonus_duration": 9.5,
-		"max_active_enemies": 6, "enemy_deploy_interval": 7.0,
+		"max_active_enemies": 12, "enemy_deploy_interval": 7.0,
 		"enemy_hp_mult": 1.0, "enemy_speed_mult": 1.05,
 		"enemy_waves": [
 			{ "type": "quad", "count": 3, "weight": 3 },
@@ -76,7 +76,7 @@ const LEVELS := [
 		"max_pillars": 10, "exo_density": 18, "octo_quota": 9, "breach_hp": 16,
 		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 2,
 		"bonus_interval": 12.0, "bonus_duration": 9.0,
-		"max_active_enemies": 8, "enemy_deploy_interval": 6.0,
+		"max_active_enemies": 16, "enemy_deploy_interval": 6.0,
 		"enemy_hp_mult": 1.15, "enemy_speed_mult": 1.08,
 		"enemy_waves": [
 			{ "type": "quad", "count": 2, "weight": 2 },
@@ -90,7 +90,7 @@ const LEVELS := [
 		"max_pillars": 12, "exo_density": 22, "octo_quota": 11, "breach_hp": 20,
 		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 2,
 		"bonus_interval": 13.0, "bonus_duration": 8.5,
-		"max_active_enemies": 9, "enemy_deploy_interval": 5.5,
+		"max_active_enemies": 19, "enemy_deploy_interval": 5.5,
 		"enemy_hp_mult": 1.25, "enemy_speed_mult": 1.12,
 		"enemy_waves": [
 			{ "type": "quad", "count": 3, "weight": 2 },
@@ -106,7 +106,7 @@ const LEVELS := [
 		"max_pillars": 14, "exo_density": 26, "octo_quota": 13, "breach_hp": 24,
 		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 2,
 		"bonus_interval": 14.0, "bonus_duration": 8.0,
-		"max_active_enemies": 11, "enemy_deploy_interval": 5.0,
+		"max_active_enemies": 21, "enemy_deploy_interval": 5.0,
 		"enemy_hp_mult": 1.4, "enemy_speed_mult": 1.15,
 		"enemy_waves": [
 			{ "type": "quad", "count": 3, "weight": 2 },
@@ -122,7 +122,7 @@ const LEVELS := [
 		"max_pillars": 16, "exo_density": 30, "octo_quota": 15, "breach_hp": 30,
 		"tunnel_length": Vector3(10, 10, 10), "tunnel_curved_turns": 2,
 		"bonus_interval": 15.0, "bonus_duration": 7.5,
-		"max_active_enemies": 13, "enemy_deploy_interval": 4.5,
+		"max_active_enemies": 23, "enemy_deploy_interval": 4.5,
 		"enemy_hp_mult": 1.6, "enemy_speed_mult": 1.2,
 		"enemy_waves": [
 			{ "type": "quad", "count": 3, "weight": 2 },

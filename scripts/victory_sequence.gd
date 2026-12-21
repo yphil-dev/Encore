@@ -60,7 +60,8 @@ func _run_sequence(grid_floor: Node) -> void:
 		await player.call(
 			"start_victory_showcase_flight",
 			GameData.VICTORY_SHIP_APPROACH_DURATION,
-			GameData.VICTORY_SHIP_IDLE_DURATION
+			GameData.VICTORY_SHIP_IDLE_DURATION,
+			_scatter_remaining_octos
 		)
 	else:
 		await get_tree().create_timer(
@@ -93,6 +94,63 @@ func _run_sequence(grid_floor: Node) -> void:
 		hud.call("begin_victory_cinematic")
 	if is_instance_valid(hud) and hud.has_method("show_final_victory_menu"):
 		hud.call("show_final_victory_menu")
+
+
+func _scatter_remaining_octos() -> void:
+	var scene := get_tree().current_scene
+	if not is_instance_valid(scene) or not scene.is_ancestor_of(self):
+		return
+	var remaining: Array[OctopusSwimmer] = []
+	var flock_center := Vector3.ZERO
+	for node in get_tree().get_nodes_in_group(OctopusSwimmer.FLOCK_GROUP):
+		if node is OctopusSwimmer and node.can_take_enemy_fire():
+			remaining.append(node)
+			flock_center += node.global_position
+	if remaining.is_empty():
+		return
+	flock_center /= remaining.size()
+
+	var groups: Array[Array] = []
+	var centers: Array[Vector3] = []
+	while not remaining.is_empty():
+		# Four survivors must split 2+2; otherwise sizes 2 and 3 never leave a singleton.
+		var count := remaining.size()
+		if count > 3:
+			count = 2 if count == 4 else randi_range(2, 3)
+		var members: Array[OctopusSwimmer] = [remaining.pop_back()]
+		var center := members[0].global_position
+		while members.size() < count:
+			var nearest := 0
+			var nearest_dist := INF
+			for i in range(remaining.size()):
+				var dist := remaining[i].global_position.distance_squared_to(center)
+				if dist < nearest_dist:
+					nearest = i
+					nearest_dist = dist
+			members.append(remaining.pop_at(nearest))
+			center = center.lerp(members.back().global_position, 1.0 / members.size())
+		groups.append(members)
+		centers.append(center)
+
+	var ship := scene.get_node_or_null("PlayerShip/player_ship") as Node3D
+	var courses: Array[Vector3] = []
+	var phase := randf() * TAU
+	for i in range(groups.size()):
+		var angle := phase + TAU * float(i) / float(groups.size())
+		var rise := 0.42 if i % 2 == 0 else -0.34
+		courses.append(Vector3(cos(angle), rise, sin(angle)).normalized())
+
+	for i in range(groups.size()):
+		var outward := (centers[i] - flock_center).normalized()
+		var best := 0
+		for j in range(1, courses.size()):
+			if courses[j].dot(outward) > courses[best].dot(outward):
+				best = j
+		var course: Vector3 = courses.pop_at(best)
+		if groups.size() == 1 and is_instance_valid(ship) and not centers[i].is_equal_approx(ship.global_position):
+			course = (centers[i] - ship.global_position).normalized()
+		for member: OctopusSwimmer in groups[i]:
+			member.begin_victory_scatter(course, centers[i], ship)
 
 
 func _destroy_all_enemies_and_projectiles() -> void:

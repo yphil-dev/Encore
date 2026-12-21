@@ -1,0 +1,10 @@
+[gd_scene format=3 uid="uid://cwkf31dbxgajf"]
+
+[ext_resource type="PackedScene" uid="uid://ctlkvthrmvgog" path="res://models/laser_arrow.glb" id="1_304e2"]
+[ext_resource type="Material" uid="uid://vm67o3mj1fu7" path="res://materials/laser_halo.tres" id="2_qddxu"]
+
+[node name="laser_arrow" unique_id=916741586 instance=ExtResource("1_304e2")]
+
+[node name="Cylinder" parent="." index="0" unique_id=622807056]
+transform = Transform3D(0.165, 0, 0, 0, -7.212379e-09, 0.165, 0, -0.165, -7.212379e-09, 0, 0, 0)
+surface_material_override/0 = ExtResource("2_qddxu")

@@ -172,13 +172,14 @@ func _check_enemy_hits(old_pos: Vector3, new_pos: Vector3) -> bool:
 			if res != null:
 				var hit_pos: Vector3 = res if res is Vector3 else new_pos
 				_spawn_wall_sparks(hit_pos, -vel.normalized())
-				SFX.play("hull_hit", -2.0, 0.1)
+				SFX.play_spatial_one_shot("hull_hit", hit_pos, -2.0, 90.0, 650.0, randf_range(0.90, 1.10))
 				return true
 
 	# 3. Block on RoomTunnel walls, ArenaBounds walls/floor/ceiling, or sphere shell
 	if str(GameData.get_level_data().get("room_shape", "cube")) == "sphere" and new_pos.length() >= 155.0:
-		_spawn_wall_sparks(new_pos.normalized() * 155.0, -new_pos.normalized())
-		SFX.play("hull_hit", -3.0, 0.1)
+		var hit_pos := new_pos.normalized() * 155.0
+		_spawn_wall_sparks(hit_pos, -new_pos.normalized())
+		SFX.play_spatial_one_shot("hull_hit", hit_pos, -3.0, 90.0, 650.0, randf_range(0.90, 1.10))
 		return true
 
 	var space_state := get_world_3d().direct_space_state
@@ -189,8 +190,9 @@ func _check_enemy_hits(old_pos: Vector3, new_pos: Vector3) -> bool:
 		ray.exclude = [(shooter as CollisionObject3D).get_rid()]
 	var wall_hit := space_state.intersect_ray(ray)
 	if not wall_hit.is_empty():
-		_spawn_wall_sparks(wall_hit.get("position", new_pos), wall_hit.get("normal", -vel.normalized()))
-		SFX.play("hull_hit", -3.0, 0.1)
+		var hit_pos: Vector3 = wall_hit.get("position", new_pos)
+		_spawn_wall_sparks(hit_pos, wall_hit.get("normal", -vel.normalized()))
+		SFX.play_spatial_one_shot("hull_hit", hit_pos, -3.0, 90.0, 650.0, randf_range(0.90, 1.10))
 		return true
 
 	return false

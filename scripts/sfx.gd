@@ -108,7 +108,7 @@ func _ready() -> void:
 	_sounds["victory_growl"] = _gen_victory_growl()
 	_sounds["pillar_shatter"] = _gen_pillar_shatter()
 	_sounds["exo_liquid_splash"] = _gen_exo_liquid_splash()
-	_sounds["exo_inferno"] = _gen_exo_inferno()
+	_sounds["exo_break"] = _gen_exo_break()
 	_sounds["port_open"] = _gen_port_open()
 	_sounds["electric_buzz"] = _gen_electric_buzz()
 	_sounds["enemy_laser"] = _gen_enemy_laser()
@@ -163,8 +163,8 @@ func _ready() -> void:
 	if ResourceLoader.exists("res://audio/voice/radio/shield.wav"):
 		_sounds["shield"] = load("res://audio/voice/radio/shield.wav")
 
-	if ResourceLoader.exists("res://audio/voice/radio/regenerate.wav"):
-		_sounds["regenerate"] = load("res://audio/voice/radio/regenerate.wav")
+	if ResourceLoader.exists("res://audio/voice/radio/energy.wav"):
+		_sounds["energy"] = load("res://audio/voice/radio/energy.wav")
 
 	if ResourceLoader.exists("res://audio/voice/radio/blast.wav"):
 		_sounds["blast"] = load("res://audio/voice/radio/blast.wav")
@@ -508,40 +508,6 @@ func play(sound_name: String, volume_db: float = -4.0, pitch_variance: float = 0
 	p.play()
 
 
-func play_exo_liquid_splash(volume_db: float = 0.5, pitch_variance: float = 0.08) -> void:
-	if _isolated_stop_active:
-		return
-	var stream := _sounds.get("exo_liquid_splash", null) as AudioStream
-	if stream == null:
-		return
-	var player := AudioStreamPlayer.new()
-	player.process_mode = Node.PROCESS_MODE_ALWAYS
-	player.bus = &"SFX"
-	player.stream = stream
-	player.volume_db = volume_db + float(stream.get_meta(&"volume_db", 0.0))
-	player.pitch_scale = randf_range(1.0 - pitch_variance, 1.0 + pitch_variance)
-	player.finished.connect(player.queue_free)
-	add_child(player)
-	player.play()
-
-
-func play_exo_inferno(volume_db: float = 2.0, pitch_variance: float = 0.06) -> void:
-	if _isolated_stop_active:
-		return
-	var stream := _sounds.get("exo_inferno", null) as AudioStream
-	if stream == null:
-		return
-	var player := AudioStreamPlayer.new()
-	player.process_mode = Node.PROCESS_MODE_ALWAYS
-	player.bus = &"SFX"
-	player.stream = stream
-	player.volume_db = volume_db + float(stream.get_meta(&"volume_db", 0.0))
-	player.pitch_scale = randf_range(1.0 - pitch_variance, 1.0 + pitch_variance)
-	player.finished.connect(player.queue_free)
-	add_child(player)
-	player.play()
-
-
 func play_new_weapon(weapon_sound: String) -> void:
 	play(weapon_sound, 2.5, 0.0)
 
@@ -656,9 +622,11 @@ func play_attached_spatial_sound(sound_name: String, anchor: Node3D, local_posit
 
 func play_spatial_one_shot(sound_name: String, world_position: Vector3, volume_db: float, unit_size: float, max_distance: float, pitch: float) -> void:
 	var scene := get_tree().current_scene as Node3D
-	if not is_instance_valid(scene):
+	var stream := get_stream(sound_name)
+	if not is_instance_valid(scene) or stream == null:
 		return
-	var player := play_attached_spatial_sound(sound_name, scene, scene.to_local(world_position), volume_db, unit_size, max_distance, pitch)
+	var gain := volume_db + float(stream.get_meta(&"volume_db", 0.0))
+	var player := play_attached_spatial_sound(sound_name, scene, scene.to_local(world_position), gain, unit_size, max_distance, pitch)
 	if player != null:
 		player.finished.connect(player.queue_free)
 
@@ -1172,37 +1140,68 @@ func _gen_exo_liquid_splash(volume_db: float = 0.0) -> AudioStreamWAV:
 	return _make_wav(data, volume_db)
 
 
-func _gen_exo_inferno(volume_db: float = 0.0) -> AudioStreamWAV:
-	# Layered final-sector detonation: deep boom, flame roar, and sharp ember crackle (1.25s).
+func _gen_exo_break(
+	volume_db: float = -6.0,
+	shatter_db: float = 0.0,
+	clicks_db: float = -10.0
+) -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+
 	var count := int(SAMPLE_RATE * 1.25)
 	var data := PackedByteArray()
 	data.resize(count)
-	var boom_phase := 0.0
-	var second_boom_phase := 0.0
-	var filtered_noise := 0.0
+
+	var shatter_gain := db_to_linear(shatter_db)
+	var clicks_gain := 1.15 * db_to_linear(clicks_db)
+
+	# 22 staggered glass panes: wider spread (low weight + high glassy shimmer)
+	# [freq, start_t, decay, amp, phase, pitch_drop]
+	var shards: Array[Array] = []
+	for s in range(22):
+		var start_t := rng.randf_range(0.0, 0.03) if s < 6 else rng.randf_range(0.02, 0.45)
+		var freq := rng.randf_range(140.0, 2200.0) if s < 14 else rng.randf_range(2200.0, 4800.0)
+		var decay := rng.randf_range(16.0, 55.0)
+		var amp := rng.randf_range(0.16, 0.34) * (1.0 - start_t * 1.1)
+		var pitch_drop := rng.randf_range(0.88, 0.98) # Subtle downward bend as heavy panes give way
+		shards.append([freq, start_t, decay, amp, 0.0, pitch_drop])
+
 	var previous_noise := 0.0
+	var thud_phase := 0.0
 
 	for i in range(count):
 		var t := float(i) / count
-		var noise := randf_range(-1.0, 1.0)
-		filtered_noise += (noise - filtered_noise) * 0.035
+		var noise := rng.randf_range(-1.0, 1.0)
 		var high_noise := noise - previous_noise
 		previous_noise = noise
 
-		var boom_frequency := lerpf(105.0, 28.0, pow(t, 0.38))
-		boom_phase += boom_frequency / SAMPLE_RATE
-		var boom := sin(boom_phase * TAU) * exp(-t * 5.4) * 0.82
+		# 1. Heavy structural impact + multi-crack burst + big resonant glass panes
+		var thud_hz := lerpf(165.0, 48.0, pow(minf(t * 5.0, 1.0), 0.45))
+		thud_phase += thud_hz / SAMPLE_RATE
+		var heavy_thud := sin(thud_phase * TAU) * exp(-t * 18.0) * 0.65
 
-		var second_t := maxf(0.0, t - 0.16)
-		second_boom_phase += lerpf(78.0, 24.0, clampf(second_t * 2.2, 0.0, 1.0)) / SAMPLE_RATE
-		var second_env := exp(-second_t * 7.0) if t >= 0.16 else 0.0
-		var second_boom := sin(second_boom_phase * TAU) * second_env * 0.46
+		# Double-snap fracture transient (initial hit + secondary stress fracture at 35ms)
+		var crack_1 := high_noise * exp(-t * 85.0) * 0.95
+		var t2 := maxf(0.0, t - 0.035)
+		var crack_2 := (high_noise * exp(-t2 * 95.0) * 0.70) if t >= 0.035 else 0.0
 
-		var roar_env := minf(t * 22.0, 1.0) * pow(1.0 - t, 1.35)
-		var flame_roar := filtered_noise * roar_env * 2.2
+		var ping_sum := 0.0
+		for shard in shards:
+			var st: float = shard[1]
+			if t >= st:
+				var dt := t - st
+				var current_freq: float = float(shard[0]) * lerpf(1.0, float(shard[5]), minf(dt * 4.0, 1.0))
+				shard[4] += current_freq / SAMPLE_RATE
+				ping_sum += sin(float(shard[4]) * TAU) * exp(-dt * float(shard[2])) * float(shard[3])
+
+		# Soft-saturate the shatter so it sounds thick and powerful without harsh digital clipping
+		var glass_shatter := tanh((heavy_thud + crack_1 + crack_2 + ping_sum) * 1.25) * shatter_gain
+
+		# 2. Rapid clicky part (completely untouched)
 		var crackle_gate := pow(maxf(0.0, sin(t * 173.0) * sin(t * 311.0)), 5.0)
-		var crackle := high_noise * crackle_gate * pow(1.0 - t, 1.8) * 0.72
-		var sample := boom + second_boom + flame_roar + crackle
+		var rapid_clicks := high_noise * crackle_gate * pow(1.0 - t, 1.8) * clicks_gain
+
+		var sample := glass_shatter + rapid_clicks
 		data[i] = int(clampf(sample, -1.0, 1.0) * 127.0)
 
 	return _make_wav(data, volume_db)

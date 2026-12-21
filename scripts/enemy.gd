@@ -827,7 +827,7 @@ func register_hit(impact_from: Vector3, amount: int = 1) -> void:
 	hp -= amount
 	_hit_cooldown = HIT_COOLDOWN
 	if hp <= 0:
-		SFX.play("hull_hit", -3.0, 0.15)
+		SFX.play_spatial_one_shot("hull_hit", global_position, -3.0, 90.0, 650.0, randf_range(0.85, 1.15))
 		_cancel_hit_flash()
 		var spawner := get_tree().current_scene.get_node_or_null("CourseSpawner")
 		if spawner and spawner.has_method("destroy_target"):
@@ -862,7 +862,7 @@ func take_damage(amount: float) -> void:
 	register_hit(src, int(ceilf(amount)))
 
 func flash_hit() -> void:
-	SFX.play("hull_hit", -3.0, 0.15)
+	SFX.play_spatial_one_shot("hull_hit", global_position, -3.0, 90.0, 650.0, randf_range(0.85, 1.15))
 	if not _hit_flash_active:
 		_hit_flash_active = true
 		_hit_flash_base_scale = scale
@@ -916,7 +916,7 @@ func _collect_meshes(node: Node, out: Array[MeshInstance3D]) -> void:
 func _die(silent: bool = false) -> void:
 	_cancel_hit_flash()
 	if not silent:
-		SFX.play("explosion", 1.5, 0.1)
+		SFX.play_spatial_one_shot("explosion", global_position, 1.5, 90.0, 650.0, randf_range(0.90, 1.10))
 	var root := get_tree().current_scene
 	if root and root.has_method("on_enemy_killed"):
 		root.on_enemy_killed(global_position, _color)

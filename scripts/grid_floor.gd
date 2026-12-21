@@ -63,6 +63,8 @@ var _breach_open: bool = false
 var _surface_colliders: Dictionary = {}
 var _surface_visual_panels: Dictionary = {}
 var _victory_started: bool = false
+var _nova_flash_tween: Tween
+var _nova_flash_colors: Dictionary[Material, Color] = {}
 
 func _ready() -> void:
 	position = Vector3.ZERO
@@ -352,6 +354,49 @@ func _build_base_grid() -> void:
 		_add_subdivided_line(imm, Vector3(-half, 0.0, p), Vector3(half, 0.0, p), segs)
 
 	imm.surface_end()
+
+
+func flash_for_nova_blast() -> void:
+	if is_instance_valid(_nova_flash_tween):
+		_nova_flash_tween.kill()
+	_finish_nova_room_flash()
+
+	var surfaces: Array[Node] = [self]
+	var bounds := get_node_or_null("ArenaBounds")
+	if is_instance_valid(bounds):
+		surfaces.append_array(bounds.find_children("*", "MeshInstance3D", true, false))
+	for surface: MeshInstance3D in surfaces:
+		if surface.mesh == null:
+			continue
+		for index in range(surface.mesh.get_surface_count()):
+			var mat := surface.get_active_material(index)
+			if mat is StandardMaterial3D:
+				_nova_flash_colors[mat] = mat.albedo_color
+			elif mat is ShaderMaterial:
+				var tint: Variant = mat.get_shader_parameter(&"tint")
+				if tint is Color:
+					_nova_flash_colors[mat] = tint
+
+	_set_nova_room_flash(1.0)
+	_nova_flash_tween = create_tween()
+	_nova_flash_tween.tween_interval(0.045)
+	_nova_flash_tween.tween_method(_set_nova_room_flash, 1.0, 0.0, 0.43).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_nova_flash_tween.tween_callback(_finish_nova_room_flash)
+
+
+func _set_nova_room_flash(strength: float) -> void:
+	for mat: Material in _nova_flash_colors:
+		var base := _nova_flash_colors[mat]
+		var color := base.lerp(Color(2.1, 1.85, 2.03, base.a), strength)
+		if mat is StandardMaterial3D:
+			mat.albedo_color = color
+		elif mat is ShaderMaterial:
+			mat.set_shader_parameter(&"tint", color)
+
+
+func _finish_nova_room_flash() -> void:
+	_set_nova_room_flash(0.0)
+	_nova_flash_colors.clear()
 
 
 func _build_arena_colliders_and_walls() -> void:

@@ -57,6 +57,9 @@ static var _flock_course := Basis.IDENTITY
 static var _flock_thrust_time := 0.0
 static var _flock_advancing := false
 var _escaping_tunnel := false
+var _victory_scatter_course := Vector3.ZERO
+var _victory_scatter_lane := Vector3.ZERO
+var _victory_scatter_ship: Node3D
 var _hit_points := 3
 var _death_material_overrides: Dictionary[MeshInstance3D, Material] = {}
 
@@ -793,21 +796,58 @@ func swim_tunnel_step(target: Vector3, delta: float, on_rail: bool, roll_step: f
 	return rail_advanced if on_rail else position.distance_squared_to(target) < 0.01
 
 
+func begin_victory_scatter(course: Vector3, group_center: Vector3, ship: Node3D) -> void:
+	if not can_take_enemy_fire() or course.is_zero_approx():
+		return
+	_victory_scatter_course = course.normalized()
+	_victory_scatter_lane = group_center.lerp(global_position, 0.8)
+	_victory_scatter_ship = ship
+	_motion_velocity = Vector3.ZERO
+	_head_heading = global_basis.y.normalized()
+
+
+func _step_victory_scatter(delta: float) -> void:
+	var course := _victory_scatter_course
+	var cruise := swim_speed * 1.35
+	# Keep a little of each octo's lateral offset so a group swims together without merging.
+	var lane_error := (_victory_scatter_lane - global_position).slide(course)
+	var desired := course * cruise + (lane_error * 1.5).limit_length(cruise * 0.35)
+	var wall := _flock_room_hit(global_position, global_position + desired.normalized() * 6.0)
+	if not wall.is_empty():
+		var normal: Vector3 = wall.get("normal", Vector3.UP)
+		var tangent := desired.slide(normal)
+		if tangent.length_squared() < 0.01:
+			tangent = normal.cross(Vector3.UP)
+			if tangent.length_squared() < 0.01:
+				tangent = normal.cross(Vector3.FORWARD)
+		desired = (tangent.normalized() + normal * 0.25).normalized() * cruise
+
+	desired = _avoid_ship_on_step(desired, _victory_scatter_ship, Vector3.ZERO, 0.3)
+	var velocity := _head_first_velocity(desired, delta, 7.0, 3.6)
+	_motion_velocity = Vector3.ZERO
+	var next := global_position + velocity * delta
+	if _ship_step_is_clear(velocity, _victory_scatter_ship, Vector3.ZERO, delta) and _flock_room_hit(global_position, next).is_empty():
+		global_position = next
+		_motion_velocity = velocity
+
+
 func _move_free_follow(delta: float) -> void:
 	var player := _find_player()
 	var ship_velocity := (player as CharacterBody3D).velocity if player is CharacterBody3D else Vector3.ZERO
-	if _free_state == FreeState.CELEBRATE:
+	var scattering := not _victory_scatter_course.is_zero_approx()
+	if scattering:
+		_step_victory_scatter(delta)
+	elif _free_state == FreeState.CELEBRATE:
 		_update_celebration(delta, player, ship_velocity)
 		return
-
-	if is_instance_valid(player):
+	elif is_instance_valid(player):
 		_update_free_formation(player, ship_velocity, delta)
 	else:
 		_free_state = FreeState.FOLLOW_FLOCK
 		_motion_velocity = Vector3.ZERO
 
 	var effort := smoothstep(0.6, 9.0, _motion_velocity.length())
-	var target_blend := lerpf(0.25, 1.0, effort) if is_instance_valid(player) else 0.0
+	var target_blend := lerpf(0.25, 1.0, effort) if scattering or is_instance_valid(player) else 0.0
 	_swim_blend = lerpf(_swim_blend, target_blend, 1.0 - exp(-3.5 * delta))
 	_advance_phase(delta, lerpf(0.52, cycle_rate * 1.1, effort))
 	var thrust := _animate_trapped(delta, _swim_blend)

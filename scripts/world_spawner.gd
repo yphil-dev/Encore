@@ -3,12 +3,15 @@ extends Node3D
 signal octopus_liberated
 
 const OCTOPUS_SCENE := preload("res://scenes/octopus.tscn")
+const NOVA_BLAST_WAVE_SHADER := preload("res://shaders/nova_blast_wave.gdshader")
 
 const EXO_TARGET_SCRIPT := preload("res://scripts/exo_target.gd")
 const EXO_METABALL_SHADER := preload("res://shaders/exo_metaballs.gdshader")
 const EXO_CAGE_SCENE := preload("res://models/exos/Exo1.glb")
 const EXO_CAGE_FACE_MATERIAL := preload("res://materials/exo_cage_faces.tres")
 const EXO_CAGE_WIRE_MATERIAL := preload("res://materials/exo_cage_wire.tres")
+const EXO_SOUND_UNIT_SIZE := 90.0
+const EXO_SOUND_MAX_DISTANCE := 650.0
 const STARTER_LASER_VIEW_DISTANCE := 86.0
 const STARTER_LASER_SIDE_OFFSETS := [28.0, 36.0, 24.0]
 const STARTER_LASER_CLEARANCE := 7.0
@@ -427,6 +430,37 @@ func _spawn_pop(pos: Vector3, col: Color, radius: float) -> void:
 func _spawn_explosion(pos: Vector3, col: Color) -> void:
 	_spawn_explosion_shards(pos, col, 3.0)
 
+
+func spawn_nova_blast_wave(origin: Vector3) -> void:
+	var sphere := SphereMesh.new()
+	sphere.radius = 1.0
+	sphere.height = 2.0
+	sphere.radial_segments = 48
+	sphere.rings = 24
+	var mat := ShaderMaterial.new()
+	mat.shader = NOVA_BLAST_WAVE_SHADER
+	mat.set_shader_parameter(&"strength", 1.0)
+	var wave := MeshInstance3D.new()
+	wave.name = "NovaBlastWave"
+	wave.mesh = sphere
+	wave.material_override = mat
+	wave.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	wave.scale = Vector3.ONE * 3.5
+	add_child(wave)
+	wave.global_position = origin
+
+	var tween := wave.create_tween().set_parallel(true)
+	tween.tween_property(wave, "scale", Vector3.ONE * 240.0, 0.72)
+	tween.tween_method(func(strength: float) -> void:
+		mat.set_shader_parameter(&"strength", strength)
+	, 1.0, 0.0, 0.46).set_delay(0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.chain().tween_callback(wave.queue_free)
+
+
+func spawn_blast_drone_explosion(pos: Vector3, body_radius: float) -> void:
+	_spawn_explosion_shards(pos, Color(3.1, 0.75, 0.16), maxf(4.5, body_radius * 1.2))
+
+
 func has_exos_remaining() -> bool:
 	return _exos_destroyed < _exos_total
 
@@ -452,10 +486,10 @@ func destroy_target(target: Area3D) -> void:
 
 	if is_exo:
 		if exo_destruction_type == "blue_goo":
-			SFX.play_exo_liquid_splash(0.5, 0.08)
+			SFX.play_spatial_one_shot("exo_liquid_splash", pos, 0.5, EXO_SOUND_UNIT_SIZE, EXO_SOUND_MAX_DISTANCE, randf_range(0.92, 1.08))
 			_spawn_blue_goo_splash(pos, exo_visual_size)
 		elif exo_destruction_type == "polygon_inferno":
-			SFX.play_exo_inferno(2.0, 0.06)
+			SFX.play_spatial_one_shot("exo_break", pos, -6.0, EXO_SOUND_UNIT_SIZE, EXO_SOUND_MAX_DISTANCE, randf_range(0.94, 1.06))
 			_spawn_polygon_inferno(pos, exo_visual_size)
 		else:
 			var faces := target.find_child("CageFaces", true, false) as MeshInstance3D
@@ -469,7 +503,7 @@ func destroy_target(target: Area3D) -> void:
 	else:
 		var burst_col := Color(2.6, 0.2, 0.35, 1.0) if is_drone else Color(2.2, 1.1, 0.2, 1.0)
 		var burst_size := 2.6 if is_drone else 3.2
-		SFX.play("explosion", -1.0, 0.15)
+		SFX.play_spatial_one_shot("explosion", pos, -1.0, 90.0, 650.0, randf_range(0.85, 1.15))
 		_spawn_explosion_shards(pos, burst_col, burst_size)
 
 
@@ -861,13 +895,15 @@ func _spawn_exo_face_release(source: MeshInstance3D) -> void:
 		centers.append(center)
 		normals.append(normal)
 
-	SFX.play("cage_off", 0.0, 0.0)
+	SFX.play_spatial_one_shot("cage_off", cage_center, 0.0, EXO_SOUND_UNIT_SIZE, EXO_SOUND_MAX_DISTANCE, 1.0)
 	var tween := effect.create_tween()
 	tween.tween_method(func(offset: float) -> void:
 		for i in range(faces.size()):
 			faces[i].position = centers[i] + normals[i] * offset
 	, 0.0, 3.0, 0.25).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tween.tween_callback(func() -> void: SFX.play_exo_inferno(2.0, 0.06))
+	tween.tween_callback(func() -> void:
+		SFX.play_spatial_one_shot("exo_break", cage_center, 2.0, EXO_SOUND_UNIT_SIZE, EXO_SOUND_MAX_DISTANCE, randf_range(0.94, 1.06))
+	)
 	tween.tween_method(func(progress: float) -> void:
 		var face_scale := Vector3.ONE * lerpf(1.0, 1.5, progress)
 		for face in faces:
