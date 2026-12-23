@@ -1,4 +1,6 @@
-# Encore Again
+# Encore Again 2
+
+https://yphil.itch.io/encore
 
 A 3D retro-vector arcade space shooter built in **Godot 4** (GDScript).
 
