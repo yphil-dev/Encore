@@ -165,14 +165,14 @@ func update_combat(delta: float) -> void:
 	if _hover_timer > 0.0:
 		_hover_timer -= delta
 		var hover_velocity: Vector3 = _combat_host.call("_apply_player_avoidance", Vector3.ZERO, dir, dist)
-		var vel := prev_vel.lerp(hover_velocity, clampf(7.0 * delta, 0.0, 1.0))
-		_combat_host.set("_vel", vel)
+		var hover_vel := prev_vel.lerp(hover_velocity, clampf(7.0 * delta, 0.0, 1.0))
+		_combat_host.set("_vel", hover_vel)
 		_combat_host.call("_move_enemy", delta)
 		_combat_host.call("_enforce_player_clearance")
 		_combat_host.call("_apply_orientation", delta, to_player, prev_vel)
-		var fire_timer: float = float(_combat_host.get("_fire_timer")) - delta
-		_combat_host.set("_fire_timer", fire_timer)
-		if fire_timer <= 0.0 and (dist < 240.0 or octopus_in_range):
+		var hover_fire_timer: float = float(_combat_host.get("_fire_timer")) - delta
+		_combat_host.set("_fire_timer", hover_fire_timer)
+		if hover_fire_timer <= 0.0 and (dist < 240.0 or octopus_in_range):
 			_combat_host.call("_execute_attack_volley", dist)
 		_combat_host.call("_clamp_to_arena")
 		return

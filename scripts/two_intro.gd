@@ -3,7 +3,7 @@ extends Node3D
 const DRONE_ROSTER := [
 	{ "name": "eye",  "path": "res://scenes/enemies/eye.tscn",  "scale_mult": 1.00 },
 	{ "name": "quad", "path": "res://scenes/enemies/quad.tscn", "scale_mult": 0.90 },
-	{ "name": "wing", "path": "res://scenes/enemies/wing.tscn", "scale_mult": 0.68 },
+	# { "name": "wing", "path": "res://scenes/enemies/wing.tscn", "scale_mult": 0.68 },
 	# { "name": "tank", "path": "res://scenes/enemies/tank.tscn", "scale_mult": 0.56 },
 ]
 
@@ -343,19 +343,18 @@ func _wing_avionic_patrol(run_id: int, start_ratio: float, end_ratio: float, dur
 		var r0: float = seg["from"]
 		var r1: float = seg["to"]
 		var seg_dur: float = seg["dur"]
-		var prev_pos := _drone.global_position
-		var last_msec := Time.get_ticks_msec()
+		var segment_start_pos := _drone.global_position
+		var segment_start_msec := Time.get_ticks_msec()
 		var seg_tw := create_tween()
 		seg_tw.tween_method(func(r: float) -> void:
 			_path_follow.progress_ratio = r
 			if is_instance_valid(_drone):
 				var now_msec := Time.get_ticks_msec()
-				var dt := clampf(float(now_msec - last_msec) * 0.001, 0.001, 0.05)
-				last_msec = now_msec
+				var dt := clampf(float(now_msec - segment_start_msec) * 0.001, 0.001, 0.05)
 
 				var cur_pos := _path_follow.global_position
 				_drone.global_position = cur_pos
-				var flat_tangent := cur_pos - prev_pos
+				var flat_tangent := cur_pos - segment_start_pos
 				flat_tangent.y = 0.0
 				if flat_tangent.length_squared() > 0.0000002:
 					var flat_fwd := flat_tangent.normalized()
@@ -371,7 +370,6 @@ func _wing_avionic_patrol(run_id: int, start_ratio: float, end_ratio: float, dur
 					stabilized_rotation.x = 0.0
 					stabilized_rotation.z = clampf(-flat_fwd.x * 0.08, -0.08, 0.08)
 					_drone.global_rotation = stabilized_rotation
-				prev_pos = cur_pos
 		, r0, r1, seg_dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		await seg_tw.finished
 

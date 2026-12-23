@@ -44,7 +44,6 @@ var _pause_music_val_lbl: Label
 var _pause_sfx_slider: HSlider
 var _pause_sfx_val_lbl: Label
 
-var _final_score_label: Label
 var _flash_rect: ColorRect
 var score: int = 0
 
@@ -92,7 +91,6 @@ var _danger_label: Label
 var _splash_panel: Control
 var _level_clear_panel: CenterContainer
 
-var _warn_pulse: float = 0.0
 var _room_warned: bool = false
 
 var _active_banner: Label
@@ -1005,7 +1003,7 @@ func _animate_mag_slide_in(holder: Control, pips: Array[ColorRect], _base_col: C
 		tw.tween_property(pip, "color", target_color, 0.55).set_delay(0.12).set_trans(Tween.TRANS_SINE)
 
 
-func _animate_mag_reload(row: Control, pips: Array[ColorRect], base_col: Color) -> void:
+func _animate_mag_reload(row: Control, pips: Array[ColorRect], _base_col: Color) -> void:
 	row.pivot_offset = row.size * 0.5
 	var tw := create_tween().set_parallel(true)
 	tw.tween_property(row, "scale", Vector2(1.08, 1.15), 0.1)
@@ -1417,13 +1415,10 @@ func _create_volume_slider_row(title: String, initial_val: float, font_res: Font
 	name_lbl.add_theme_font_override("font", font_reg)
 	pct_lbl.add_theme_font_override("font", font_reg)
 
-	var row_hovered := false
-	var was_selected := false
 	var update_row_style := func() -> void:
-		var selected: bool = slider.has_focus() or row_hovered
-		if selected and not was_selected and slider.is_visible_in_tree():
+		var selected := slider.has_focus()
+		if selected and slider.is_visible_in_tree():
 			_play_ui_hover_tick()
-		was_selected = selected
 		var f: Font = font_small if selected else font_reg
 		name_lbl.add_theme_font_override("font", f)
 		pct_lbl.add_theme_font_override("font", f)
@@ -1431,14 +1426,8 @@ func _create_volume_slider_row(title: String, initial_val: float, font_res: Font
 
 	slider.focus_entered.connect(update_row_style)
 	slider.focus_exited.connect(update_row_style)
-	slider.mouse_entered.connect(func() -> void:
-		row_hovered = true
-		update_row_style.call()
-	)
-	slider.mouse_exited.connect(func() -> void:
-		row_hovered = false
-		update_row_style.call()
-	)
+	slider.mouse_entered.connect(update_row_style)
+	slider.mouse_exited.connect(update_row_style)
 
 	if is_music:
 		_pause_music_slider = slider
@@ -1490,12 +1479,10 @@ func _create_menu_button(label_text: String, _font_res: Font) -> Button:
 	btn.add_theme_color_override("font_focus_color", Color(0.25, 1.0, 0.78))
 	btn.add_theme_color_override("font_hover_color", Color(0.25, 1.0, 0.78))
 
-	var was_selected := false
 	var update_btn_font := func() -> void:
 		var selected := btn.has_focus() or btn.is_hovered()
-		if selected and not was_selected and btn.is_visible_in_tree():
+		if selected and btn.is_visible_in_tree():
 			_play_ui_hover_tick()
-		was_selected = selected
 		btn.add_theme_font_override("font", font_small if selected else font_reg)
 
 	btn.focus_entered.connect(update_btn_font)
@@ -1547,8 +1534,6 @@ func _on_toggle_voice_mute() -> void:
 
 
 func _show_critical_capacity_banner() -> void:
-	var font_big: Font = preload("res://fonts/MeromSans-Medium.ttf")
-
 	var banner := Label.new()
 	banner.text = "WARNING: ROOM CAPACITY CRITICAL"
 	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1588,8 +1573,6 @@ func show_banner(banner_text: String, accent_color: Color = Color(0.2, 0.95, 1.0
 		_active_banner.queue_free()
 		_active_banner = null
 
-	var font_big: Font = preload("res://fonts/MeromSans-Medium.ttf")
-
 	var banner := Label.new()
 	banner.text = banner_text
 	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1624,7 +1607,7 @@ func show_banner(banner_text: String, accent_color: Color = Color(0.2, 0.95, 1.0
 	)
 
 
-func update_blast_magazine(count: int, max_charges: int, just_unlocked: bool = false) -> void:
+func update_blast_magazine(count: int, _max_charges: int, just_unlocked: bool = false) -> void:
 	_ensure_built()
 	if not is_instance_valid(_blast_mag_holder):
 		return
@@ -1674,8 +1657,16 @@ func _on_splash_play_pressed() -> void:
 		var focused := get_viewport().gui_get_focus_owner()
 		if focused:
 			focused.release_focus()
-		_splash_panel.visible = false
-		_splash_panel.modulate.a = 1.0
+		_splash_panel.process_mode = Node.PROCESS_MODE_DISABLED
+		var intro_stream := SFX.get_stream("ship_intro")
+		var fade_duration: float = intro_stream.get_length() if is_instance_valid(intro_stream) else 1.65
+		var splash_fade := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		splash_fade.tween_property(_splash_panel, "modulate:a", 0.0, fade_duration)
+		splash_fade.tween_callback(func() -> void:
+			if is_instance_valid(_splash_panel):
+				_splash_panel.visible = false
+				_splash_panel.modulate.a = 1.0
+		)
 
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

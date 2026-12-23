@@ -1,16 +1,4 @@
-[gd_resource type="Theme" format=3]
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_system_normal"]
-content_margin_left = 18.0
-content_margin_top = 10.0
-content_margin_right = 18.0
-content_margin_bottom = 10.0
-bg_color = Color(0.03, 0.09, 0.16, 0.85)
-border_width_left = 2
-border_width_top = 1
-border_width_right = 2
-border_width_bottom = 1
-border_color = Color(1, 0.68, 0.25, 0.8)
+[gd_resource type="Theme" format=3 uid="uid://dpqskh0vytipg"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_system_active"]
 content_margin_left = 18.0
@@ -23,6 +11,18 @@ border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
 border_color = Color(1, 0.78, 0.39, 0.95)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_system_normal"]
+content_margin_left = 18.0
+content_margin_top = 10.0
+content_margin_right = 18.0
+content_margin_bottom = 10.0
+bg_color = Color(0.03, 0.09, 0.16, 0.85)
+border_width_left = 2
+border_width_top = 1
+border_width_right = 2
+border_width_bottom = 1
+border_color = Color(1, 0.68, 0.25, 0.8)
 
 [resource]
 Button/styles/focus = SubResource("StyleBoxFlat_system_active")

@@ -751,7 +751,7 @@ func _on_difficulty_selected(diff_id: String) -> void:
 func _refresh_toggle_labels() -> void:
 	_invert_btn.set_pressed_no_signal(GameData.invert_pitch)
 	_stabilize_btn.set_pressed_no_signal(GameData.auto_stabilize)
-	_invert_btn.text = "INVERT PITCH:"
+	_invert_btn.text = "INVERT PITCH"
 	_stabilize_btn.text = "AUTO-STABILIZE"
 	_apply_toggle_style(_invert_btn, GameData.invert_pitch)
 	_apply_toggle_style(_stabilize_btn, GameData.auto_stabilize)

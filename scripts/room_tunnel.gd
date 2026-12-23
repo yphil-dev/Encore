@@ -126,17 +126,17 @@ func _physics_process(delta: float) -> void:
 		_hatch_sheen.set_shader_parameter("pulse", _hatch_pulse)
 	if not is_instance_valid(_player) or _exited or _spans.is_empty():
 		return
-	var position := to_local(_player.global_position)
-	var span := _find_span(position)
+	var ship_local_pos := to_local(_player.global_position)
+	var span := _find_span(ship_local_pos)
 	if span >= 0:
 		_inside = true
-		_last_safe_position = position
+		_last_safe_position = ship_local_pos
 		if not _flock_dispatched:
 			_dispatch_flock()
 		if not _crossfade_prepared:
 			_crossfade_prepared = true
 			SFX.prepare_tunnel_crossfade(GameData.current_level + 1)
-		SFX.set_tunnel_crossfade(_compute_normalized_progress(position, span))
+		SFX.set_tunnel_crossfade(_compute_normalized_progress(ship_local_pos, span))
 		if not _prepared and span >= _prepare_span:
 			_prepared = true
 			prepare_next_room.emit(self)
@@ -145,13 +145,13 @@ func _physics_process(delta: float) -> void:
 
 	if not _inside:
 		return
-	var exit_pos := _exit_local_transform.affine_inverse() * position
+	var exit_pos := _exit_local_transform.affine_inverse() * ship_local_pos
 	if _prepared and exit_pos.z >= EXIT_CLEARANCE and _in_aperture(exit_pos):
 		_constrain_camera()
 		_exited = true
 		SFX.commit_tunnel_crossfade()
 		tunnel_exited.emit(self)
-	elif not _prepared and position.z < _rings[0].origin.z and _in_aperture(position):
+	elif not _prepared and ship_local_pos.z < _rings[0].origin.z and _in_aperture(ship_local_pos):
 		# The source room is still connected, so the player can back out.
 		_inside = false
 		if _crossfade_prepared:
@@ -184,13 +184,13 @@ func retire_after_flock() -> void:
 func allows_passage(world_position: Vector3) -> bool:
 	if _exited:
 		return false
-	var position := to_local(world_position)
-	if _find_span(position) >= 0:
+	var local_pos := to_local(world_position)
+	if _find_span(local_pos) >= 0:
 		return true
-	if not _prepared and position.z >= _rings[0].origin.z - GATE_APPROACH and position.z < _rings[0].origin.z:
-		return _in_aperture(position)
+	if not _prepared and local_pos.z >= _rings[0].origin.z - GATE_APPROACH and local_pos.z < _rings[0].origin.z:
+		return _in_aperture(local_pos)
 	if _prepared:
-		var exit_pos := _exit_local_transform.affine_inverse() * position
+		var exit_pos := _exit_local_transform.affine_inverse() * local_pos
 		return exit_pos.z >= 0.0 and exit_pos.z <= EXIT_CLEARANCE + _cell_size and _in_aperture(exit_pos)
 	return false
 
@@ -232,8 +232,8 @@ func get_exit_transform() -> Transform3D:
 	return global_transform * _exit_local_transform
 
 
-func _in_aperture(position: Vector3) -> bool:
-	var point := Vector2(position.x, position.y) / _cell_size
+func _in_aperture(local_pos: Vector3) -> bool:
+	var point := Vector2(local_pos.x, local_pos.y) / _cell_size
 	for cell in _cell_offsets:
 		var offset := (point - Vector2(cell)).abs()
 		if maxf(offset.x, offset.y) <= 0.5001:
@@ -284,8 +284,8 @@ func _build_path(leg_lengths: Vector3, curved_turn_count: int, source_sphere_rad
 		for step in range(1, steps + 1):
 			var t := float(step) / float(steps)
 			# Interpolate along the whole leg so the inside edge cannot fold back at a miter.
-			var basis := Basis(start.basis.x.lerp(end_basis.x, t), start.basis.y.lerp(end_basis.y, t), direction.z)
-			_rings.append(Transform3D(basis, start.origin.lerp(end_position, t)))
+			var ring_basis := Basis(start.basis.x.lerp(end_basis.x, t), start.basis.y.lerp(end_basis.y, t), direction.z)
+			_rings.append(Transform3D(ring_basis, start.origin.lerp(end_position, t)))
 		if leg == lengths.size() - 2:
 			_prepare_span = maxi(0, _rings.size() - 3)
 		if curved_turn:
@@ -302,7 +302,7 @@ func _build_path(leg_lengths: Vector3, curved_turn_count: int, source_sphere_rad
 		_ring_distances.append(accum_dist)
 
 
-func _choose_escape_cell(basis: Basis, leg_center: Vector3) -> void:
+func _choose_escape_cell(leg_basis: Basis, leg_center: Vector3) -> void:
 	_escape_side = randi_range(0, 3)
 	var side := CELL_SIDES[_escape_side]
 	var outermost := -INF
@@ -317,9 +317,9 @@ func _choose_escape_cell(basis: Basis, leg_center: Vector3) -> void:
 	if candidates.is_empty():
 		return
 	_escape_cell = candidates.pick_random()
-	_escape_axis = basis.z
-	_escape_normal = basis.x * float(side.x) + basis.y * float(side.y)
-	_escape_center = leg_center + (basis.x * float(_escape_cell.x) + basis.y * float(_escape_cell.y) + _escape_normal * 0.5) * _cell_size
+	_escape_axis = leg_basis.z
+	_escape_normal = leg_basis.x * float(side.x) + leg_basis.y * float(side.y)
+	_escape_center = leg_center + (leg_basis.x * float(_escape_cell.x) + leg_basis.y * float(_escape_cell.y) + _escape_normal * 0.5) * _cell_size
 
 
 func _build_escape_rail() -> void:
@@ -541,12 +541,12 @@ func _compute_normalized_progress(local_position: Vector3, span: int) -> float:
 	return clampf(current_dist / total_length, 0.0, 1.0)
 
 
-func _ring_skew(basis: Basis, forward: Vector3) -> float:
+func _ring_skew(ring_basis: Basis, forward: Vector3) -> float:
 	var depth := 0.0
 	for cell in _cell_offsets:
 		for corner in CELL_CORNERS:
 			var point := (Vector2(cell) + corner) * _cell_size
-			depth = maxf(depth, absf((basis.x * point.x + basis.y * point.y).dot(forward)))
+			depth = maxf(depth, absf((ring_basis.x * point.x + ring_basis.y * point.y).dot(forward)))
 	return depth
 
 
@@ -567,7 +567,7 @@ func _turned_basis(path_basis: Basis, choice: int) -> Basis:
 		_: return Basis(right, forward, -up)
 
 
-func _add_curve(position: Vector3, incoming: Basis, outgoing: Basis) -> void:
+func _add_curve(start_pos: Vector3, incoming: Basis, outgoing: Basis) -> void:
 	var axis := incoming.z.cross(outgoing.z)
 	# The inside of the curve must stay on the same side of its rotation axis.
 	var inward_extent := 0.0
@@ -576,12 +576,12 @@ func _add_curve(position: Vector3, incoming: Basis, outgoing: Basis) -> void:
 			var point := (Vector2(cell) + corner) * _cell_size
 			inward_extent = maxf(inward_extent, (incoming.x * point.x + incoming.y * point.y).dot(outgoing.z))
 	var radius := maxf(2.0 * _cell_size, inward_extent + _cell_size)
-	var center := position + outgoing.z * radius
+	var center := start_pos + outgoing.z * radius
 	for step in range(1, CURVE_SEGMENTS + 1):
 		var angle := PI * 0.5 * float(step) / float(CURVE_SEGMENTS)
-		var basis := Basis(axis, angle) * incoming
+		var ring_basis := Basis(axis, angle) * incoming
 		var ring_position := center + (-outgoing.z * radius).rotated(axis, angle)
-		_rings.append(Transform3D(basis, ring_position))
+		_rings.append(Transform3D(ring_basis, ring_position))
 
 
 func _cell_ring(ring: Transform3D, cell: Vector2i) -> PackedVector3Array:
@@ -839,16 +839,16 @@ func _outward_plane(a: Vector3, b: Vector3, c: Vector3, inside_point: Vector3) -
 	return Vector4(normal.x, normal.y, normal.z, normal.dot(a))
 
 
-func _find_span(position: Vector3) -> int:
+func _find_span(local_pos: Vector3) -> int:
 	for index in range(_spans.size()):
 		var span := _spans[index]
 		var bounds: AABB = span["bounds"]
-		if not bounds.has_point(position):
+		if not bounds.has_point(local_pos):
 			continue
 		for volume: PackedVector4Array in span["volumes"]:
 			var inside := true
 			for plane in volume:
-				if Vector3(plane.x, plane.y, plane.z).dot(position) - plane.w > 0.02:
+				if Vector3(plane.x, plane.y, plane.z).dot(local_pos) - plane.w > 0.02:
 					inside = false
 					break
 			if inside:
@@ -965,8 +965,8 @@ func _append_edge(edges: Array[Transform3D], a: Vector3, b: Vector3) -> void:
 	var hint := Vector3.UP if absf(axis.dot(Vector3.UP)) < 0.95 else Vector3.RIGHT
 	var side := hint.cross(axis).normalized()
 	var up := axis.cross(side)
-	var basis := Basis(side * EDGE_WIDTH, up * EDGE_WIDTH, axis * (a.distance_to(b) + EDGE_WIDTH))
-	edges.append(Transform3D(basis, (a + b) * 0.5))
+	var edge_basis := Basis(side * EDGE_WIDTH, up * EDGE_WIDTH, axis * (a.distance_to(b) + EDGE_WIDTH))
+	edges.append(Transform3D(edge_basis, (a + b) * 0.5))
 
 
 func _build_vertex_edges(edges: Array[Transform3D]) -> void:

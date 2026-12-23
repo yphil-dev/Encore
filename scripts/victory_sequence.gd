@@ -48,9 +48,9 @@ func _run_sequence(grid_floor: Node) -> void:
 
 	# AUDIO CUE: wobble ends; enemies vanish and full-room breach activation begins.
 	_destroy_all_enemies_and_projectiles()
-	var activation_state = null
+	var _activation_state = null
 	if is_instance_valid(grid_floor) and grid_floor.has_method("run_full_room_breach_activation"):
-		activation_state = grid_floor.call(
+		_activation_state = grid_floor.call(
 			"run_full_room_breach_activation",
 			GameData.VICTORY_ACTIVATION_GROW_DURATION,
 			GameData.VICTORY_ACTIVATION_RECESS_DURATION

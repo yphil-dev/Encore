@@ -95,7 +95,6 @@ var _tiles: Array[MeshInstance3D] = []
 var _tile_materials: Array[ShaderMaterial] = []
 var _portal: Node3D
 var _perimeter_edges: Array[Dictionary] = []
-var _arc_timer: float = 0.12
 var _arc_core_mat: StandardMaterial3D
 var _arc_glow_mat: StandardMaterial3D
 var _arc_core_mesh: CylinderMesh
@@ -837,7 +836,7 @@ func _trim_arc_tail_section(section: Node3D) -> void:
 	if not is_instance_valid(section) or section.has_meta("tail_trimmed"):
 		return
 	section.set_meta("tail_trimmed", true)
-	var segment_count := int(section.get_child_count() / 2)
+	var segment_count := section.get_child_count() >> 1
 	if segment_count <= 1:
 		return
 	var hidden_segments := randi_range(1, maxi(1, ceili(float(segment_count) * randf_range(0.25, 0.55))))
@@ -937,34 +936,34 @@ func _add_arc_segment(
 
 func _add_arc_flash(
 	root: Node3D,
-	position: Vector3,
+	flash_position: Vector3,
 	core_mat: StandardMaterial3D,
 	glow_mat: StandardMaterial3D
 ) -> void:
 	var glow := MeshInstance3D.new()
 	glow.mesh = _arc_glow_flash_mesh
 	glow.material_override = glow_mat
-	glow.position = position
+	glow.position = flash_position
 	glow.scale = Vector3.ONE * randf_range(0.8, 1.20)
 	root.add_child(glow)
 	var core := MeshInstance3D.new()
 	core.mesh = _arc_core_flash_mesh
 	core.material_override = core_mat
-	core.position = position
+	core.position = flash_position
 	core.scale = Vector3.ONE * randf_range(0.7, 1.05)
 	root.add_child(core)
 
 
 func _spawn_arc_vertex_flash(
 	root: Node3D,
-	position: Vector3,
+	flash_position: Vector3,
 	core_mat: StandardMaterial3D,
 	glow_mat: StandardMaterial3D
 ) -> void:
 	if not is_instance_valid(root):
 		return
 	var flash := Node3D.new()
-	flash.position = position
+	flash.position = flash_position
 	root.add_child(flash)
 	_add_arc_flash(flash, Vector3.ZERO, core_mat, glow_mat)
 	flash.scale = Vector3.ONE * 1.25

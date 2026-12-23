@@ -95,11 +95,6 @@ var _mouse_look_delta := Vector2.ZERO
 @onready var wound_left: Marker3D = $player_ship/WoundL
 @onready var wound_right: Marker3D = $player_ship/WoundR
 
-var _turtle_shader_mats: Array[ShaderMaterial] = []
-var _hull_mat_orig_albedo: Color = Color.WHITE
-var _hull_mat_orig_roughness: float = 0.5
-var _hull_mat_orig_metallic: float = 0.0
-
 @export_group("Ship")
 var max_lives: int = GameData.PLAYER_MAX_LIVES
 @export var max_hull: int = 8
@@ -395,7 +390,7 @@ func _physics_process(delta: float) -> void:
 
 			# Rapid flicker during the final 2 seconds as an expiry warning
 			if _shield_timer < 2.0:
-				_shield_visual.visible = int(Time.get_ticks_msec() / 65) % 2 == 0
+				_shield_visual.visible = int(float(Time.get_ticks_msec()) / 65.0) % 2 == 0
 			else:
 				_shield_visual.visible = true
 
@@ -407,7 +402,7 @@ func _physics_process(delta: float) -> void:
 
 	if is_instance_valid(ship_mesh) and not _is_dead:
 		if _invuln_timer > 0.0:
-			ship_mesh.visible = int(Time.get_ticks_msec() / 55) % 2 == 0
+			ship_mesh.visible = int(float(Time.get_ticks_msec()) / 55.0) % 2 == 0
 		else:
 			ship_mesh.visible = true
 
@@ -1716,7 +1711,9 @@ func _spawn_enemy_showcase() -> void:
 	if enemy_scene == null:
 		return
 
-	var cam: Node3D = camera if is_instance_valid(camera) else self
+	var cam: Node3D = self
+	if is_instance_valid(camera):
+		cam = camera
 	var fwd: Vector3 = -cam.global_transform.basis.z.normalized()
 	var right: Vector3 = cam.global_transform.basis.x.normalized()
 	var base_center: Vector3 = cam.global_position + fwd * 145.0
@@ -1734,7 +1731,9 @@ func _spawn_enemy_showcase() -> void:
 
 
 func _spawn_bonus_showcase() -> void:
-	var cam: Node3D = camera if is_instance_valid(camera) else self
+	var cam: Node3D = self
+	if is_instance_valid(camera):
+		cam = camera
 	var fwd: Vector3 = -cam.global_transform.basis.z.normalized()
 	var right: Vector3 = cam.global_transform.basis.x.normalized()
 	var base_center: Vector3 = cam.global_position + fwd * 110.0

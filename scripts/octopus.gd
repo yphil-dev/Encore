@@ -44,7 +44,6 @@ var _celebrate_entry_speed: float = 0.0
 var _celebrate_spin_dir: float = 1.0
 var _motion_velocity: Vector3 = Vector3.ZERO
 var _flock_slot: int = -1
-var _hover_ship_heading := Vector3.FORWARD
 var _hover_roll_time := 0.0
 var _hover_roll_sign := 1.0
 var _hover_blink_pending := false
@@ -107,7 +106,6 @@ var _swim_dir: Vector3 = Vector3.FORWARD
 var _wander_timer: float = 0.0
 var _phase: float = 0.0
 var _phase_rate: float = 0.42
-var _velocity_boost: float = 0.0
 
 var _rng := RandomNumberGenerator.new()
 

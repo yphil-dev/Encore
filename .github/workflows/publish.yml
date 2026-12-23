@@ -1,0 +1,75 @@
+name: Publish Encore to itch.io
+
+on:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: itch-encore
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install Godot 4.8 beta 4 and release templates
+        run: |
+          version=4.8-beta4
+          release="https://github.com/godotengine/godot-builds/releases/download/$version"
+          tools="$RUNNER_TEMP/godot"
+          templates="${XDG_DATA_HOME:-$HOME/.local/share}/godot/export_templates/4.8.beta4"
+          mkdir -p "$tools" "$templates"
+          curl -fsSL --retry 3 "$release/Godot_v${version}_linux.x86_64.zip" -o "$tools/editor.zip"
+          curl -fsSL --retry 3 "$release/Godot_v${version}_export_templates.tpz" -o "$tools/templates.tpz"
+          unzip -q "$tools/editor.zip" -d "$tools"
+          unzip -qj "$tools/templates.tpz" \
+            templates/web_nothreads_release.zip \
+            templates/linux_release.x86_64 \
+            templates/windows_release_x86_64.exe \
+            templates/windows_release_x86_64_console.exe \
+            templates/macos.zip \
+            -d "$templates"
+          ln -s "$tools/Godot_v${version}_linux.x86_64" "$tools/godot"
+          echo "$tools" >> "$GITHUB_PATH"
+
+      - name: Export Web, Linux, Windows, and macOS releases
+        run: |
+          output="$RUNNER_TEMP/encore"
+          mkdir -p "$output"/{web,linux,windows}
+          godot --headless --editor --path "$GITHUB_WORKSPACE" --import
+          godot --headless --path "$GITHUB_WORKSPACE" --export-release Web "$output/web/index.html"
+          godot --headless --path "$GITHUB_WORKSPACE" --export-release Linux "$output/linux/Encore.x86_64"
+          godot --headless --path "$GITHUB_WORKSPACE" --export-release "Windows Desktop" "$output/windows/Encore.exe"
+          godot --headless --path "$GITHUB_WORKSPACE" --export-release macOS "$output/Encore-macOS.zip"
+          for artifact in web/index.html web/index.pck web/index.wasm linux/Encore.x86_64 linux/Encore.pck windows/Encore.exe windows/Encore.pck Encore-macOS.zip; do
+            test -s "$output/$artifact"
+          done
+
+      - name: Install Butler
+        run: |
+          tools="$RUNNER_TEMP/butler"
+          mkdir -p "$tools"
+          curl -fsSL --retry 3 https://github.com/itchio/butler/releases/download/v15.32.0/butler-linux-amd64.zip -o "$tools/butler.zip"
+          unzip -q "$tools/butler.zip" -d "$tools"
+          echo "$tools/linux-amd64" >> "$GITHUB_PATH"
+
+      - name: Deploy to itch.io
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          output="$RUNNER_TEMP/encore"
+          butler push "$output/web" yphil/encore:html5
+          butler push "$output/linux" yphil/encore:linux-x86_64
+          butler push "$output/windows" yphil/encore:windows-x86_64
+          butler push "$output/Encore-macOS.zip" yphil/encore:macos

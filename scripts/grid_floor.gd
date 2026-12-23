@@ -1,8 +1,6 @@
 @tool
 extends MeshInstance3D
 
-signal victory_room_cells_launched
-
 @export var grid_size: float = 320.0
 @export var cell_size: float = 20.0
 @export var wall_height: float = 160.0
@@ -41,10 +39,7 @@ var pillar_spawn_interval: float = 7.5
 var _timer: float = 2.5
 var _occupied: Dictionary = {}
 
-var _perf_timer: float = 0.0
-
 var _pillars_destroyed: int = 0
-var _level_cleared: bool = false
 
 const SPHERE_RADIUS: float = 155.0
 
@@ -346,9 +341,9 @@ func _build_base_grid() -> void:
 	imm.surface_begin(Mesh.PRIMITIVE_LINES)
 
 	var half := grid_size * 0.5
-	var steps := int(grid_size / cell_size)
+	var half_steps := int(grid_size / cell_size * 0.5)
 	var segs := 16 if _room_shape == "wobbly_cube" else 1
-	for i in range(-steps / 2, steps / 2 + 1):
+	for i in range(-half_steps, half_steps + 1):
 		var p := i * cell_size
 		_add_subdivided_line(imm, Vector3(p, 0.0, -half), Vector3(p, 0.0, half), segs)
 		_add_subdivided_line(imm, Vector3(-half, 0.0, p), Vector3(half, 0.0, p), segs)
@@ -460,11 +455,11 @@ func _build_arena_colliders_and_walls() -> void:
 	wall_mesh.mesh = imm
 	imm.surface_begin(Mesh.PRIMITIVE_LINES)
 
-	var steps := int(grid_size / cell_size)
+	var half_steps := int(grid_size / cell_size * 0.5)
 	var v_steps := int(wall_height / cell_size)
 	var segs := 16 if _room_shape == "wobbly_cube" else 1
 
-	for i in range(-steps / 2, steps / 2 + 1):
+	for i in range(-half_steps, half_steps + 1):
 		var p := i * cell_size
 		_add_subdivided_line(imm, Vector3(p, 0.0, -half), Vector3(p, wall_height, -half), segs)
 		_add_subdivided_line(imm, Vector3(p, 0.0, half), Vector3(p, wall_height, half), segs)
@@ -831,9 +826,9 @@ func run_full_room_breach_activation(grow_duration: float = 4.5, recess_duration
 		for i in range(positions.size()):
 			var cur_len := maxf(beam_lengths[i] * scale_z_frac, 0.05)
 			var inward := -normals[i]
-			var basis := Basis(axes_x[i] * 1.0, axes_y[i] * 1.0, inward * cur_len)
+			var beam_basis := Basis(axes_x[i] * 1.0, axes_y[i] * 1.0, inward * cur_len)
 			var center := positions[i] + inward * (cur_len * 0.5 + 0.08)
-			mm.set_instance_transform(i, Transform3D(basis, center))
+			mm.set_instance_transform(i, Transform3D(beam_basis, center))
 
 	update_beams.call(0.01)
 	var grow_tw := create_tween()

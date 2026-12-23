@@ -57,7 +57,6 @@ const ENEMY_SOUNDS := [
 	"quad_wind", "tank_cannon", "tank_missile", "tank_rumble", "tank_thruster_burst", "wing_hum",
 ]
 
-var _level_music: Dictionary = {}
 var _current_speed: float = 0.0
 var _max_speed: float = 1.0
 
@@ -592,7 +591,7 @@ func _concat_wavs(a: AudioStreamWAV, b: AudioStreamWAV) -> AudioStreamWAV:
 		return a
 	var b_pcm := _resample_16bit_mono(b, a.mix_rate) if (a.mix_rate != b.mix_rate or a.format != b.format or a.stereo != b.stereo) else b.data
 
-	var trim_bytes := mini(int(a.mix_rate * 0.08) * 2, a.data.size() / 3)
+	var trim_bytes := mini(int(a.mix_rate * 0.08) * 2, int(float(a.data.size()) / 3.0))
 	var a_slice := a.data.slice(0, a.data.size() - trim_bytes)
 
 	var merged := PackedByteArray()
@@ -609,7 +608,7 @@ func _concat_wavs(a: AudioStreamWAV, b: AudioStreamWAV) -> AudioStreamWAV:
 
 
 func _resample_16bit_mono(src: AudioStreamWAV, target_rate: int) -> PackedByteArray:
-	var src_samples := src.data.size() / 2
+	var src_samples := src.data.size() >> 1
 	if src_samples <= 1:
 		return src.data
 	var dst_samples := int(roundf(float(src_samples) * float(target_rate) / float(src.mix_rate)))
@@ -1941,8 +1940,8 @@ func _compute_tier_weights() -> Vector3:
 	if ratio <= 0.5:
 		var t := clampf(ratio / 0.5, 0.0, 1.0)
 		return Vector3(cos(t * PI * 0.5), sin(t * PI * 0.5), 0.0)
-	var t := clampf((ratio - 0.5) / 0.5, 0.0, 1.0)
-	return Vector3(0.0, cos(t * PI * 0.5), sin(t * PI * 0.5))
+	var upper_blend := clampf((ratio - 0.5) / 0.5, 0.0, 1.0)
+	return Vector3(0.0, cos(upper_blend * PI * 0.5), sin(upper_blend * PI * 0.5))
 
 
 func update_music_intensity(speed_ratio: float = -1.0, _is_accel: bool = false, _delta: float = 0.0) -> void:

@@ -183,7 +183,7 @@ func spawn_squadron_by_name(target_name: String) -> void:
 		drone.set("debug_catalog_index", cat_idx)
 		get_tree().current_scene.add_child(drone)
 		var off: Vector2 = offsets[i % offsets.size()]
-		var trail := float(i / 2) * -8.0
+		var trail := float(i >> 1) * -8.0
 		var pos := center_pos + (right_vec * off.x) + (Vector3.UP * off.y) + (fwd_vec * trail)
 		drone.global_position = Vector3(
 			clampf(pos.x, -128.0, 128.0),

@@ -575,7 +575,6 @@ func _build_enemy_visual() -> void:
 	_is_ship = entry.get("is_ship", false)
 	_is_tank = entry.get("is_tank", false)
 	_hitbox_scale = 1.0
-	var collision_shape := get_node_or_null("CollisionShape3D") as CollisionShape3D
 
 	enemy_name = str(entry.get("name", "DRONE")).to_upper()
 	hp = int(profile.get("hit_points", 1))

@@ -48,7 +48,6 @@ var _wobble_colliders: Array[CollisionShape3D] = []
 var _wobble_base_ys: Array[float] = []
 var _wobble_ports: Array[Dictionary] = []
 var _age: float = 0.0
-var _hit_flash: float = 0.0
 
 var _enemy_deploy_timer: float = 1.5
 
@@ -721,7 +720,7 @@ void fragment() {
 
 			# V-formation lateral & vertical offsets inside the glowing port aperture
 			var side_dir := -1.0 if (i % 2 == 1) else 1.0
-			var rank := float((i + 1) / 2)
+			var rank := float((i + 1) >> 1)
 			var lateral_off := port_right * (side_dir * rank * 5.2) if i > 0 else Vector3.ZERO
 			var vert_off := port_up * ((rank * 2.2) - 1.0) if i > 0 else Vector3.ZERO
 			var trail_off := -world_normal * (rank * 3.5)

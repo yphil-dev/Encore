@@ -16,7 +16,6 @@ var _exhaust_right: Node3D = null
 var _exhaust_base_scales: Dictionary = {}
 var _prev_pos: Vector3 = Vector3.ZERO
 var _has_prev_pos: bool = false
-var _smooth_fwd: Vector3 = Vector3.ZERO
 
 var _throttle: float = 0.0
 var _lateral_thrust: float = 0.0

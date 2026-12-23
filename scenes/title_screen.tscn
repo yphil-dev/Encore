@@ -11,7 +11,7 @@
 [ext_resource type="Texture2D" uid="uid://dn0jwimpbplvr" path="res://sprites/ps4.svg" id="6_tex_ps4"]
 [ext_resource type="PackedScene" uid="uid://dgekkysqq5gv" path="res://scenes/two.tscn" id="7_two_intro"]
 [ext_resource type="StyleBox" uid="uid://056cltcqheaj" path="res://materials/UI/rank_button.tres" id="8_u26n3"]
-[ext_resource type="Theme" path="res://materials/UI/system_button_theme.tres" id="9_system_buttons"]
+[ext_resource type="Theme" uid="uid://dpqskh0vytipg" path="res://materials/UI/system_button_theme.tres" id="9_system_buttons"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_focus"]
 content_margin_left = 18.0
@@ -32,6 +32,30 @@ border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
 border_color = Color(0.2, 0.95, 1, 0.65)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_6777q"]
+content_margin_left = 18.0
+content_margin_top = 10.0
+content_margin_right = 18.0
+content_margin_bottom = 10.0
+bg_color = Color(0.03, 0.09, 0.16, 0.85)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.9911013, 0.3221944, 1, 0.6313726)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_jtdqp"]
+content_margin_left = 18.0
+content_margin_top = 10.0
+content_margin_right = 18.0
+content_margin_bottom = 10.0
+bg_color = Color(0.03, 0.09, 0.16, 0.85)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 0.68, 0.25, 0.8)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_confirm_panel"]
 bg_color = Color(0.015, 0.045, 0.085, 0.98)
@@ -382,7 +406,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_fonts/font = ExtResource("3_font_small")
 theme_override_font_sizes/font_size = 17
-theme_override_styles/normal = ExtResource("8_u26n3")
+theme_override_styles/normal = SubResource("StyleBoxFlat_6777q")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/focus = SubResource("StyleBoxFlat_btn_focus")
@@ -401,12 +425,12 @@ theme_override_styles/hover = SubResource("StyleBoxFlat_btn_focus")
 theme_override_styles/focus = SubResource("StyleBoxFlat_btn_focus")
 text = "HARD"
 
-[node name="SystemGap" type="Control" parent="OptionsView/Panel/Margin/VBox/HeaderRow"]
+[node name="SystemGap" type="Control" parent="OptionsView/Panel/Margin/VBox/HeaderRow" unique_id=489350784]
 custom_minimum_size = Vector2(24, 0)
 layout_mode = 2
 mouse_filter = 2
 
-[node name="SystemButtons" type="HBoxContainer" parent="OptionsView/Panel/Margin/VBox/HeaderRow"]
+[node name="SystemButtons" type="HBoxContainer" parent="OptionsView/Panel/Margin/VBox/HeaderRow" unique_id=1576950972]
 layout_mode = 2
 theme = ExtResource("9_system_buttons")
 
@@ -419,6 +443,7 @@ theme_override_colors/font_focus_color = Color(0.25, 1, 0.78, 1)
 theme_override_colors/font_hover_color = Color(0.25, 1, 0.78, 1)
 theme_override_fonts/font = ExtResource("3_font_small")
 theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBoxFlat_jtdqp")
 text = "DEFAULTS"
 
 [node name="BackBtn" type="Button" parent="OptionsView/Panel/Margin/VBox/HeaderRow/SystemButtons" unique_id=1253637912]
@@ -523,7 +548,7 @@ theme_override_styles/focus = SubResource("StyleBoxFlat_btn_focus")
 text = "AUTO-STABILIZE"
 alignment = 1
 
-[node name="FullScreenBtn" type="CheckButton" parent="OptionsView/Panel/Margin/VBox/TogglesRow"]
+[node name="FullScreenBtn" type="CheckButton" parent="OptionsView/Panel/Margin/VBox/TogglesRow" unique_id=1970111093]
 custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
 size_flags_horizontal = 3

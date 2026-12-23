@@ -43,7 +43,7 @@ func _draw() -> void:
 	# Exos remain hidden until only the final target is left.
 	if valid_exos.size() == 1:
 		var exo_node := valid_exos[0]
-		var blink_index := int(Time.get_ticks_msec() / 120) % 2
+		var blink_index := int(float(Time.get_ticks_msec()) / 120.0) % 2
 		if blink_index == 0:
 			var exo_col := Color(1.0, 0.12, 0.04, 1.0)
 			var local_exo := inv_basis * (exo_node.global_position - ship_pos)
@@ -194,11 +194,11 @@ func _draw_edge_arrow(vp_size: Vector2, world_pos: Vector3, col: Color, is_shoot
 	var edge_pos := screen_center + dir * minf(tx, ty)
 
 	# Draw sleek directional chevron triangle pointing toward the threat
-	var size := 11.0 if is_shooter else 8.0
+	var arrow_size := 11.0 if is_shooter else 8.0
 	var perp := Vector2(-dir.y, dir.x)
-	var tip := edge_pos + dir * size
-	var left_wing := edge_pos - dir * (size * 0.65) + perp * (size * 0.65)
-	var right_wing := edge_pos - dir * (size * 0.65) - perp * (size * 0.65)
+	var tip := edge_pos + dir * arrow_size
+	var left_wing := edge_pos - dir * (arrow_size * 0.65) + perp * (arrow_size * 0.65)
+	var right_wing := edge_pos - dir * (arrow_size * 0.65) - perp * (arrow_size * 0.65)
 
 	var tri := PackedVector2Array([tip, left_wing, right_wing])
 	draw_colored_polygon(tri, Color(col.r, col.g, col.b, 0.9))
